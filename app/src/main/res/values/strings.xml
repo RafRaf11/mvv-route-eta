@@ -35,6 +35,10 @@
 
     <!-- Settings screen -->
     <string name="settings_title">Settings</string>
+    <string name="settings_appearance_header">Appearance</string>
+    <string name="theme_mode_system">System</string>
+    <string name="theme_mode_light">Light</string>
+    <string name="theme_mode_dark">Dark</string>
     <string name="settings_timetable_data_header">Timetable data</string>
     <string name="settings_update_timetable">Update timetable</string>
     <string name="settings_timetable_description">This downloads MVV\'s official full-network timetable (~20 MB) over your current connection. MVV updates it every few weeks; you only need to do this again if your routes stop finding departures.</string>

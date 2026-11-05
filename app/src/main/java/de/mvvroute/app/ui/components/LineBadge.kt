@@ -26,7 +26,10 @@ fun LineBadge(lineShortName: String, color: Color, modifier: Modifier = Modifier
         fontWeight = FontWeight.Bold,
         style = MaterialTheme.typography.labelMedium,
         modifier = modifier
-            .background(color, RoundedCornerShape(6.dp))
-            .padding(horizontal = 8.dp, vertical = 4.dp),
+            // A full capsule/pill (percent-based, so it stays fully rounded at any badge width),
+            // matching the reference trip-planner apps' line chips rather than a slightly-rounded
+            // rectangle.
+            .background(color, RoundedCornerShape(percent = 50))
+            .padding(horizontal = 10.dp, vertical = 4.dp),
     )
 }

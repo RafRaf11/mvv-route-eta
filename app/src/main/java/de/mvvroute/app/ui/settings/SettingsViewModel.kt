@@ -5,13 +5,23 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.mvvroute.app.data.preferences.ThemeMode
+import de.mvvroute.app.data.preferences.ThemePreferences
 import de.mvvroute.app.data.repository.GtfsRefreshProgress
 import de.mvvroute.app.data.repository.GtfsRefreshResult
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import java.time.LocalDate
+import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
 
-class SettingsViewModel(private val gtfsSyncRepository: GtfsSyncRepository) : ViewModel() {
+class SettingsViewModel(
+    private val gtfsSyncRepository: GtfsSyncRepository,
+    private val themePreferences: ThemePreferences,
+) : ViewModel() {
+
+    val themeMode: StateFlow<ThemeMode> = themePreferences.themeMode
+
+    fun setThemeMode(mode: ThemeMode) = themePreferences.setThemeMode(mode)
 
     var isRefreshing by mutableStateOf(false)
     var statusText by mutableStateOf("Checking for local timetable data…")

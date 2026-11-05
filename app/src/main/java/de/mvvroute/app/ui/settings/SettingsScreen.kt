@@ -1,12 +1,15 @@
 package de.mvvroute.app.ui.settings
 
+import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material3.Button
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -15,10 +18,13 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.mvvroute.app.R
+import de.mvvroute.app.data.preferences.ThemeMode
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.BottomTab
 import de.mvvroute.app.ui.components.MvvBottomNavBar
@@ -26,7 +32,8 @@ import de.mvvroute.app.ui.components.MvvBottomNavBar
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
-    val viewModel = appViewModel { container -> SettingsViewModel(container.gtfsSyncRepository) }
+    val viewModel = appViewModel { container -> SettingsViewModel(container.gtfsSyncRepository, container.themePreferences) }
+    val themeMode by viewModel.themeMode.collectAsState()
 
     Scaffold(
         topBar = {
@@ -49,6 +56,16 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxWidth().padding(padding).padding(16.dp)) {
+            Text(stringResource(R.string.settings_appearance_header), style = MaterialTheme.typography.titleMedium)
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                modifier = Modifier.padding(top = 4.dp, bottom = 16.dp),
+            ) {
+                ThemeModeChip(ThemeMode.SYSTEM, stringResource(R.string.theme_mode_system), themeMode, viewModel::setThemeMode)
+                ThemeModeChip(ThemeMode.LIGHT, stringResource(R.string.theme_mode_light), themeMode, viewModel::setThemeMode)
+                ThemeModeChip(ThemeMode.DARK, stringResource(R.string.theme_mode_dark), themeMode, viewModel::setThemeMode)
+            }
+
             Text(stringResource(R.string.settings_timetable_data_header), style = MaterialTheme.typography.titleMedium)
             Text(viewModel.statusText, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
 
@@ -78,4 +95,14 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             )
         }
     }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ThemeModeChip(mode: ThemeMode, label: String, selected: ThemeMode, onSelect: (ThemeMode) -> Unit) {
+    FilterChip(
+        selected = mode == selected,
+        onClick = { onSelect(mode) },
+        label = { Text(label) },
+    )
 }

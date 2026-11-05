@@ -1,5 +1,6 @@
 package de.mvvroute.app.ui.estimate
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -7,11 +8,14 @@ import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
 import androidx.compose.material3.CircularProgressIndicator
@@ -25,9 +29,16 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
 import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.LegEstimate
 import de.mvvroute.app.domain.model.RouteEstimate
@@ -161,11 +172,44 @@ private fun EstimateSuccess(estimate: RouteEstimate, lineColors: Map<String, Str
         items(estimate.legEstimates) { legEstimate -> LegRow(legEstimate, lineColors) }
 
         if (mapData != null) {
-            item {
-                // A bounded, rounded-corner thumbnail rather than a full-bleed interactive map
-                // strip, matching how the official app shows it: a small preview, not the focus.
-                Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    RouteMapView(mapData, lineColors)
+            item { ExpandableMap(mapData, lineColors) }
+        }
+    }
+}
+
+/**
+ * The map thumbnail, tappable to open a full-screen version. [RouteMapView] itself owns no
+ * MapView state keyed to size, so swapping between the small and large instance on open/close is
+ * just two independent compositions of the same composable at different sizes, not a resize.
+ */
+@Composable
+private fun ExpandableMap(mapData: RouteMapData, lineColors: Map<String, String>) {
+    var expanded by remember { mutableStateOf(false) }
+
+    // A bounded, rounded-corner thumbnail rather than a full-bleed interactive map strip,
+    // matching how the official app shows it: a small preview, not the focus - until tapped.
+    Card(
+        onClick = { expanded = true },
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    ) {
+        RouteMapView(mapData, lineColors, modifier = Modifier.fillMaxWidth().height(120.dp))
+    }
+
+    if (expanded) {
+        Dialog(
+            onDismissRequest = { expanded = false },
+            properties = DialogProperties(usePlatformDefaultWidth = false),
+        ) {
+            Box(modifier = Modifier.fillMaxSize()) {
+                RouteMapView(mapData, lineColors, modifier = Modifier.fillMaxSize())
+                IconButton(
+                    onClick = { expanded = false },
+                    modifier = Modifier
+                        .align(Alignment.TopEnd)
+                        .padding(12.dp)
+                        .background(MaterialTheme.colorScheme.surface, CircleShape),
+                ) {
+                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_map))
                 }
             }
         }

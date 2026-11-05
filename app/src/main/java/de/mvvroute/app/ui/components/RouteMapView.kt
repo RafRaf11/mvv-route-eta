@@ -1,7 +1,5 @@
 package de.mvvroute.app.ui.components
 
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -9,7 +7,6 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
-import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -41,7 +38,9 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
     val stopMarkerIcon = remember(context) { ContextCompat.getDrawable(context, R.drawable.marker_stop) }
 
     AndroidView(
-        modifier = modifier.fillMaxWidth().height(120.dp),
+        // Sizing is entirely up to the caller - a small thumbnail in one place, a full-screen
+        // view in another - rather than a fixed height baked in here.
+        modifier = modifier,
         factory = { context ->
             Configuration.getInstance().load(context, android.preference.PreferenceManager.getDefaultSharedPreferences(context))
             MapView(context).apply {

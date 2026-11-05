@@ -3,6 +3,7 @@
 
     <!-- Shared -->
     <string name="cd_back">Back</string>
+    <string name="cd_close_map">Close map</string>
 
     <!-- Bottom nav -->
     <string name="nav_routes">Routes</string>

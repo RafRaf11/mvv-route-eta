@@ -2,25 +2,37 @@ package de.mvvroute.app
 
 import android.app.Application
 import de.mvvroute.app.data.db.AppDatabase
+import de.mvvroute.app.data.gtfs.GtfsDownloader
+import de.mvvroute.app.data.mvg.MvgApiClient
 import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.data.repository.RoutePlanningRepository
 import de.mvvroute.app.data.repository.StopSearchRepository
 import java.io.File
+import okhttp3.OkHttpClient
 
 class AppContainer(application: Application) {
     private val db = AppDatabase.get(application)
     private val gtfsRootDir = File(application.filesDir, "gtfs")
 
+    // Shared across every network caller so the app keeps one connection pool / dispatcher
+    // thread pool instead of each client (GTFS download, MVG live data) spinning up its own.
+    private val httpClient = OkHttpClient()
+
     val routeRepository = PreferredRouteRepository(db.preferredRouteDao())
     val stopSearchRepository = StopSearchRepository(db.gtfsCacheDao())
-    val estimationRepository = EstimationRepository(db.legTripCandidateDao(), db.gtfsCacheDao())
+    val estimationRepository = EstimationRepository(
+        candidateDao = db.legTripCandidateDao(),
+        cacheDao = db.gtfsCacheDao(),
+        mvgApiClient = MvgApiClient(httpClient),
+    )
     val gtfsSyncRepository = GtfsSyncRepository(
         gtfsRootDir = gtfsRootDir,
         routeDao = db.preferredRouteDao(),
         legTripCandidateDao = db.legTripCandidateDao(),
         cacheDao = db.gtfsCacheDao(),
+        downloader = GtfsDownloader(httpClient),
     )
     val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao())
 }

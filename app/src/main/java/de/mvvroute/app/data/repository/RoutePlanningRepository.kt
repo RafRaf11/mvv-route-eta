@@ -3,9 +3,12 @@ package de.mvvroute.app.data.repository
 import de.mvvroute.app.data.db.dao.GtfsCacheDao
 import de.mvvroute.app.data.gtfs.GtfsImporter
 import de.mvvroute.app.domain.model.ConnectionScanRouter
+import de.mvvroute.app.domain.model.Connection
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.PlannedLeg
+import de.mvvroute.app.domain.model.ServiceCalendar
 import java.io.File
+import java.time.LocalDate
 import java.time.LocalDateTime
 
 sealed interface RoutePlanResult {
@@ -27,6 +30,14 @@ class RoutePlanningRepository(
 ) {
     private val extractedDir: File get() = File(gtfsRootDir, "extracted")
 
+    // The full network scan streams the ~260MB stop_times.txt, so cache its result per calendar
+    // day: a user trying a few origin/destination pairs in one sitting shouldn't re-pay that cost
+    // each time. Keyed on the feed's import timestamp too, so a fresh "Update timetable" (which
+    // can change calendars/trips) never serves a stale cached result.
+    private data class ConnectionsCacheKey(val date: LocalDate, val feedImportedAtEpochMillis: Long)
+    private var cachedKey: ConnectionsCacheKey? = null
+    private var cachedConnections: List<Connection>? = null
+
     suspend fun planFastestRoute(
         originStationId: String,
         originStationName: String,
@@ -38,7 +49,7 @@ class RoutePlanningRepository(
 
         val calendar = loadServiceCalendar(cacheDao)
         val today = now.toLocalDate()
-        val connections = importer.buildConnectionsForPlanning(extractedDir, today, calendar)
+        val connections = connectionsForDate(today, calendar)
 
         val startSeconds = now.toLocalTime().toSecondOfDay()
         val plannedLegs = ConnectionScanRouter.findFastestRoute(
@@ -61,6 +72,17 @@ class RoutePlanningRepository(
             )
         }
         return RoutePlanResult.Success(legs)
+    }
+
+    private suspend fun connectionsForDate(date: LocalDate, calendar: ServiceCalendar): List<Connection> {
+        val feedImportedAt = cacheDao.getFeedMeta()?.importedAtEpochMillis ?: 0L
+        val key = ConnectionsCacheKey(date, feedImportedAt)
+        cachedConnections?.let { if (cachedKey == key) return it }
+
+        val connections = importer.buildConnectionsForPlanning(extractedDir, date, calendar)
+        cachedKey = key
+        cachedConnections = connections
+        return connections
     }
 
     private suspend fun resolveStationNames(

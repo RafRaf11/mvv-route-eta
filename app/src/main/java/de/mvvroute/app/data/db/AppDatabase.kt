@@ -29,7 +29,7 @@ import de.mvvroute.app.data.db.entities.StationStopEntity
         LineColorEntity::class,
         FeedMetaEntity::class,
     ],
-    version = 3,
+    version = 4,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {

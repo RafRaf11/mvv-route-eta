@@ -5,6 +5,8 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.mvvroute.app.data.repository.GtfsRefreshProgress
+import de.mvvroute.app.data.repository.GtfsRefreshResult
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import java.time.LocalDate
 import kotlinx.coroutines.launch
@@ -13,6 +15,8 @@ class SettingsViewModel(private val gtfsSyncRepository: GtfsSyncRepository) : Vi
 
     var isRefreshing by mutableStateOf(false)
     var statusText by mutableStateOf("Checking for local timetable data…")
+    /** Live step description while [isRefreshing] is true; irrelevant once it's false. */
+    var progressText by mutableStateOf("")
     var errorMessage by mutableStateOf<String?>(null)
 
     init {
@@ -27,8 +31,15 @@ class SettingsViewModel(private val gtfsSyncRepository: GtfsSyncRepository) : Vi
         errorMessage = null
         viewModelScope.launch {
             try {
-                val info = gtfsSyncRepository.refreshFeed()
-                statusText = "MVV feed v${info.version}, valid ${info.startDate} to ${info.endDate}. Imported just now."
+                val result = gtfsSyncRepository.refreshFeed { progress -> progressText = describe(progress) }
+                statusText = when (result) {
+                    is GtfsRefreshResult.Updated ->
+                        "MVV feed v${result.feedInfo.version}, valid ${result.feedInfo.startDate} to " +
+                            "${result.feedInfo.endDate}. Imported just now."
+                    is GtfsRefreshResult.UpToDate ->
+                        "MVV feed v${result.feedInfo.version}, valid ${result.feedInfo.startDate} to " +
+                            "${result.feedInfo.endDate}. Already up to date - nothing to download."
+                }
             } catch (e: Exception) {
                 errorMessage = "Update failed: ${e.message ?: e::class.simpleName}"
             } finally {
@@ -41,5 +52,12 @@ class SettingsViewModel(private val gtfsSyncRepository: GtfsSyncRepository) : Vi
         val start = LocalDate.ofEpochDay(meta.startDateEpochDay)
         val end = LocalDate.ofEpochDay(meta.endDateEpochDay)
         return "MVV feed v${meta.version}, valid $start to $end."
+    }
+
+    private fun describe(progress: GtfsRefreshProgress): String = when (progress) {
+        GtfsRefreshProgress.CHECKING -> "Checking for a newer timetable…"
+        GtfsRefreshProgress.DOWNLOADING -> "Downloading timetable (this can take a minute)…"
+        GtfsRefreshProgress.IMPORTING_STATIONS -> "Importing stations and lines…"
+        GtfsRefreshProgress.MATCHING_ROUTES -> "Matching your saved routes…"
     }
 }

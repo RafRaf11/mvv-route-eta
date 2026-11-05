@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A fixed route between two stops, the app's whole premise: a straight line (the known route)
+     connecting a board stop and an alight stop, in the app's brand green (MvvGreen). Kept inside
+     the ~66dp safe zone of the 108dp adaptive-icon canvas so launchers that crop to a circle or
+     squircle don't clip it. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+    <path
+        android:pathData="M33,75 L75,33"
+        android:strokeColor="#C0D101"
+        android:strokeWidth="9"
+        android:strokeLineCap="round" />
+    <path
+        android:pathData="M33,75 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
+        android:fillColor="#C0D101" />
+    <path
+        android:pathData="M75,33 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
+        android:fillColor="#C0D101" />
+</vector>

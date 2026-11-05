@@ -11,6 +11,8 @@ import androidx.compose.material3.NavigationBarItemDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.res.stringResource
+import de.mvvroute.app.R
 
 enum class BottomTab { ROUTES, SETTINGS }
 
@@ -22,14 +24,14 @@ fun MvvBottomNavBar(selected: BottomTab, onSelect: (BottomTab) -> Unit) {
             selected = selected == BottomTab.ROUTES,
             onClick = { onSelect(BottomTab.ROUTES) },
             icon = { Icon(Icons.Filled.Home, contentDescription = null) },
-            label = { Text("Routes") },
+            label = { Text(stringResource(R.string.nav_routes)) },
             colors = mvvNavItemColors(),
         )
         NavigationBarItem(
             selected = selected == BottomTab.SETTINGS,
             onClick = { onSelect(BottomTab.SETTINGS) },
             icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
-            label = { Text("Settings") },
+            label = { Text(stringResource(R.string.nav_settings)) },
             colors = mvvNavItemColors(),
         )
     }

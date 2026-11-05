@@ -23,8 +23,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
-import de.mvvroute.app.domain.model.EstimateFailureReason
+import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.LegEstimate
 import de.mvvroute.app.domain.model.RouteEstimate
 import de.mvvroute.app.domain.model.RouteEstimateResult
@@ -46,10 +47,10 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(viewModel.route?.name ?: "Estimate") },
+                title = { Text(viewModel.route?.name ?: stringResource(R.string.estimate_title_fallback)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -65,7 +66,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
-                Text("Live delay data")
+                Text(stringResource(R.string.estimate_live_delay_label))
                 Switch(checked = viewModel.useLiveData, onCheckedChange = viewModel::toggleLiveData)
             }
 
@@ -74,7 +75,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                 modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
                 enabled = !viewModel.isLoading,
             ) {
-                Text(if (viewModel.isLoading) "Checking…" else "Refresh estimate")
+                Text(stringResource(if (viewModel.isLoading) R.string.estimate_checking else R.string.estimate_refresh))
             }
 
             if (viewModel.isLoading) {
@@ -85,12 +86,14 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                 null -> Unit
                 is RouteEstimateResult.Success -> EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData)
                 is RouteEstimateResult.Failure -> Text(
-                    "No upcoming departure found for leg ${result.failure.legIndex + 1} " +
-                        "(${result.failure.leg.lineShortName} from ${result.failure.leg.boardStopName})." +
-                        when (result.failure.reason) {
-                            EstimateFailureReason.NO_UPCOMING_DEPARTURE_FOUND ->
-                                " The timetable may be out of date, or the line/stop names don't match the GTFS feed - check Settings."
-                        },
+                    // Only one EstimateFailureReason exists today; the string already spells out
+                    // what it means, so there's nothing to branch on yet.
+                    stringResource(
+                        R.string.estimate_failure_message,
+                        result.failure.legIndex + 1,
+                        result.failure.leg.lineShortName,
+                        result.failure.leg.boardStopName,
+                    ),
                     color = MaterialTheme.colorScheme.error,
                     modifier = Modifier.padding(top = 16.dp),
                 )
@@ -111,13 +114,18 @@ private fun EstimateSuccess(estimate: RouteEstimate, lineColors: Map<String, Str
             Column(modifier = Modifier.padding(16.dp)) {
                 val minutes = estimate.effectiveTotalDuration.toMinutes()
                 Text(
-                    "${estimate.effectiveDeparture.format(timeFormatter)} – ${estimate.effectiveArrival.format(timeFormatter)} · $minutes min",
+                    stringResource(
+                        R.string.estimate_time_summary,
+                        estimate.effectiveDeparture.format(timeFormatter),
+                        estimate.effectiveArrival.format(timeFormatter),
+                        minutes,
+                    ),
                     style = MaterialTheme.typography.titleLarge,
                     color = MaterialTheme.colorScheme.onPrimaryContainer,
                 )
                 if (estimate.hasLiveData && estimate.effectiveTotalDuration != estimate.scheduledTotalDuration) {
                     Text(
-                        "Scheduled would be ${estimate.scheduledTotalDuration.toMinutes()} min",
+                        stringResource(R.string.estimate_scheduled_duration, estimate.scheduledTotalDuration.toMinutes()),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
@@ -150,23 +158,30 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>) {
             Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
                 LineBadge(leg.leg.lineShortName, lineColors)
                 Text(
-                    "  → ${leg.headsign.ifBlank { leg.leg.alightStopName }}",
+                    stringResource(R.string.estimate_leg_arrow, leg.headsign.ifBlank { leg.leg.alightStopName }),
                     style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(start = 4.dp),
                 )
             }
             Text(
-                "${leg.leg.boardStopName} ${leg.effectiveDeparture.format(timeFormatter)} → ${leg.leg.alightStopName} ${leg.effectiveArrival.format(timeFormatter)}",
+                stringResource(
+                    R.string.estimate_leg_times,
+                    leg.leg.boardStopName,
+                    leg.effectiveDeparture.format(timeFormatter),
+                    leg.leg.alightStopName,
+                    leg.effectiveArrival.format(timeFormatter),
+                ),
                 modifier = Modifier.padding(top = 4.dp),
             )
             if (leg.liveDelayMinutes != null) {
                 val delay = leg.liveDelayMinutes
                 Text(
-                    if (delay > 0) "+$delay min delay (live)" else "On time (live)",
+                    if (delay > 0) stringResource(R.string.estimate_leg_delay, delay) else stringResource(R.string.estimate_leg_on_time),
                     color = if (delay > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
                     style = MaterialTheme.typography.bodySmall,
                 )
             } else {
-                Text("No live data - scheduled time shown", style = MaterialTheme.typography.bodySmall)
+                Text(stringResource(R.string.estimate_leg_no_live_data), style = MaterialTheme.typography.bodySmall)
             }
         }
     }

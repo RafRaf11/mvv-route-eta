@@ -30,8 +30,10 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
+import de.mvvroute.app.R
 import de.mvvroute.app.data.gtfs.StationStop
 import de.mvvroute.app.ui.appViewModel
 
@@ -60,10 +62,12 @@ fun RouteEditScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(if (routeId == null) "New route" else "Edit route") },
+                title = {
+                    Text(stringResource(if (routeId == null) R.string.route_edit_title_new else R.string.route_edit_title_edit))
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -80,14 +84,17 @@ fun RouteEditScreen(
                 verticalArrangement = Arrangement.Center,
                 horizontalAlignment = Alignment.CenterHorizontally,
             ) {
-                Text("No timetable downloaded yet", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
                 Text(
-                    "Stop names can't be matched until the MVV timetable is downloaded once. Go to Settings and tap \"Update timetable\", then come back.",
+                    stringResource(R.string.route_edit_no_timetable_title),
+                    style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                )
+                Text(
+                    stringResource(R.string.route_edit_no_timetable_body),
                     modifier = Modifier.padding(top = 8.dp, bottom = 16.dp),
                 )
-                Button(onClick = onGoToSettings) { Text("Go to Settings") }
+                Button(onClick = onGoToSettings) { Text(stringResource(R.string.route_edit_go_to_settings)) }
                 TextButton(onClick = viewModel::recheckTimetable, modifier = Modifier.padding(top = 8.dp)) {
-                    Text("I've updated it - check again")
+                    Text(stringResource(R.string.route_edit_recheck))
                 }
             }
             return@Scaffold
@@ -98,7 +105,7 @@ fun RouteEditScreen(
                 OutlinedTextField(
                     value = viewModel.routeName,
                     onValueChange = { viewModel.routeName = it },
-                    label = { Text("Route name (e.g. \"Home to Work\")") },
+                    label = { Text(stringResource(R.string.route_edit_name_label)) },
                     modifier = Modifier.fillMaxWidth(),
                 )
             }
@@ -119,7 +126,7 @@ fun RouteEditScreen(
             }
             item {
                 OutlinedButton(onClick = viewModel::addLeg, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-                    Text("Add leg")
+                    Text(stringResource(R.string.route_edit_add_leg))
                 }
             }
             viewModel.errorMessage?.let { message ->
@@ -133,7 +140,7 @@ fun RouteEditScreen(
                     enabled = !viewModel.isSaving,
                     modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 ) {
-                    Text(if (viewModel.isSaving) "Saving…" else "Save route")
+                    Text(stringResource(if (viewModel.isSaving) R.string.route_edit_saving else R.string.route_edit_save))
                 }
             }
         }
@@ -145,23 +152,22 @@ fun RouteEditScreen(
 private fun FindFastestRouteCard(viewModel: RouteEditViewModel) {
     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         Column(modifier = Modifier.padding(12.dp)) {
-            Text("Don't know the route?", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.route_edit_find_header), style = MaterialTheme.typography.titleMedium)
             Text(
-                "Pick a start and end stop and the app will search the whole timetable for the fastest connection right now, " +
-                    "then fill in the legs below for you to review before saving.",
+                stringResource(R.string.route_edit_find_body),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
             )
 
             StopAutocompleteField(
-                label = "From",
+                label = stringResource(R.string.route_edit_from_label),
                 query = viewModel.planOriginQuery,
                 results = viewModel.planOriginResults,
                 onQueryChanged = viewModel::onPlanOriginQueryChanged,
                 onSelected = viewModel::selectPlanOrigin,
             )
             StopAutocompleteField(
-                label = "To",
+                label = stringResource(R.string.route_edit_to_label),
                 query = viewModel.planDestinationQuery,
                 results = viewModel.planDestinationResults,
                 onQueryChanged = viewModel::onPlanDestinationQueryChanged,
@@ -173,11 +179,11 @@ private fun FindFastestRouteCard(viewModel: RouteEditViewModel) {
                 enabled = !viewModel.isPlanning,
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             ) {
-                Text(if (viewModel.isPlanning) "Searching timetable…" else "Find fastest route")
+                Text(stringResource(if (viewModel.isPlanning) R.string.route_edit_searching else R.string.route_edit_find_fastest))
             }
             if (viewModel.isPlanning) {
                 Text(
-                    "This can take up to a minute - it's searching the whole network, not just your usual lines.",
+                    stringResource(R.string.route_edit_find_wait_note),
                     style = MaterialTheme.typography.bodySmall,
                     modifier = Modifier.padding(top = 4.dp),
                 )
@@ -187,7 +193,7 @@ private fun FindFastestRouteCard(viewModel: RouteEditViewModel) {
                 Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
             }
             Text(
-                "This replaces any legs you've already entered below.",
+                stringResource(R.string.route_edit_find_replaces_note),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )
@@ -216,15 +222,18 @@ private fun LegEditor(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
                 ) {
-                    Text("Leg $index", style = androidx.compose.material3.MaterialTheme.typography.titleMedium)
+                    Text(
+                        stringResource(R.string.route_edit_leg_number, index),
+                        style = androidx.compose.material3.MaterialTheme.typography.titleMedium,
+                    )
                     IconButton(onClick = onRemove) {
-                        Icon(Icons.Filled.Delete, contentDescription = "Remove leg")
+                        Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.route_edit_remove_leg_cd))
                     }
                 }
             }
 
             StopAutocompleteField(
-                label = "Board at",
+                label = stringResource(R.string.route_edit_board_label),
                 query = leg.boardQuery,
                 results = leg.boardResults,
                 onQueryChanged = onBoardQueryChanged,
@@ -240,7 +249,7 @@ private fun LegEditor(
             )
 
             StopAutocompleteField(
-                label = "Alight at",
+                label = stringResource(R.string.route_edit_alight_label),
                 query = leg.alightQuery,
                 results = leg.alightResults,
                 onQueryChanged = onAlightQueryChanged,
@@ -250,7 +259,7 @@ private fun LegEditor(
             OutlinedTextField(
                 value = if (leg.minTransferMinutes == 0) "" else leg.minTransferMinutes.toString(),
                 onValueChange = onTransferChanged,
-                label = { Text("Min. minutes to make this connection (optional)") },
+                label = { Text(stringResource(R.string.route_edit_transfer_label)) },
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
@@ -271,9 +280,9 @@ private fun LineAutocompleteField(
         OutlinedTextField(
             value = query,
             onValueChange = onQueryChanged,
-            label = { Text("Line (e.g. U3, S1, 19, 100)") },
+            label = { Text(stringResource(R.string.route_edit_line_label)) },
             supportingText = if (!hasBoardStop) {
-                { Text("Pick a board stop first to see which lines actually serve it") }
+                { Text(stringResource(R.string.route_edit_line_hint)) }
             } else {
                 null
             },

@@ -16,7 +16,9 @@ import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import de.mvvroute.app.R
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.BottomTab
 import de.mvvroute.app.ui.components.MvvBottomNavBar
@@ -29,10 +31,10 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("Settings") },
+                title = { Text(stringResource(R.string.settings_title)) },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
-                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                        Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
@@ -47,11 +49,11 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
         },
     ) { padding ->
         Column(modifier = Modifier.fillMaxWidth().padding(padding).padding(16.dp)) {
-            Text("Timetable data", style = MaterialTheme.typography.titleMedium)
+            Text(stringResource(R.string.settings_timetable_data_header), style = MaterialTheme.typography.titleMedium)
             Text(viewModel.statusText, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
 
             Button(onClick = viewModel::refresh, enabled = !viewModel.isRefreshing, modifier = Modifier.fillMaxWidth()) {
-                Text(if (viewModel.isRefreshing) "Downloading (this can take a minute)…" else "Update timetable")
+                Text(if (viewModel.isRefreshing) viewModel.progressText else stringResource(R.string.settings_update_timetable))
             }
 
             viewModel.errorMessage?.let {
@@ -59,22 +61,18 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             }
 
             Text(
-                "This downloads MVV's official full-network timetable (~20 MB) over your current connection. " +
-                    "MVV updates it every few weeks; you only need to do this again if your routes stop finding departures.",
+                stringResource(R.string.settings_timetable_description),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp),
             )
 
             Text(
-                "Attribution & data sources",
+                stringResource(R.string.settings_attribution_header),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(top = 24.dp),
             )
             Text(
-                "Timetable data: Münchner Verkehrs- und Tarifverbund GmbH (MVV), CC-BY. " +
-                    "Live delay data: an unofficial interface used by mvg.de - it is not a documented public API, " +
-                    "may change or stop working without notice, and MVG's terms reserve the right to restrict automated access. " +
-                    "Turn off \"Live delay data\" on the estimate screen to rely on the official schedule only.",
+                stringResource(R.string.settings_attribution_body),
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )

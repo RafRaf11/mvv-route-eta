@@ -1,3 +1,68 @@
 <resources>
     <string name="app_name">MVV Route ETA</string>
+
+    <!-- Shared -->
+    <string name="cd_back">Back</string>
+
+    <!-- Bottom nav -->
+    <string name="nav_routes">Routes</string>
+    <string name="nav_settings">Settings</string>
+
+    <!-- Route list -->
+    <string name="routes_title">My Routes</string>
+    <string name="routes_add_cd">Add route</string>
+    <string name="routes_no_timetable">No timetable data yet. Open Settings and tap \"Update timetable\" first.</string>
+    <string name="routes_empty">No routes yet. Tap + to add the route you actually take.</string>
+    <string name="routes_no_legs">No legs defined</string>
+    <string name="routes_edit_cd">Edit route</string>
+    <string name="routes_delete_cd">Delete route</string>
+
+    <!-- Estimate screen -->
+    <string name="estimate_title_fallback">Estimate</string>
+    <string name="estimate_live_delay_label">Live delay data</string>
+    <string name="estimate_checking">Checking…</string>
+    <string name="estimate_refresh">Refresh estimate</string>
+    <string name="estimate_failure_message">No upcoming departure found for leg %1$d (%2$s from %3$s). The timetable may be out of date, or the line/stop names don\'t match the GTFS feed - check Settings.</string>
+    <string name="estimate_time_summary">%1$s – %2$s · %3$d min</string>
+    <string name="estimate_scheduled_duration">Scheduled would be %1$d min</string>
+    <string name="estimate_leg_arrow">→ %1$s</string>
+    <string name="estimate_leg_times">%1$s %2$s → %3$s %4$s</string>
+    <string name="estimate_leg_delay">+%1$d min delay (live)</string>
+    <string name="estimate_leg_on_time">On time (live)</string>
+    <string name="estimate_leg_no_live_data">No live data - scheduled time shown</string>
+
+    <!-- Settings screen -->
+    <string name="settings_title">Settings</string>
+    <string name="settings_timetable_data_header">Timetable data</string>
+    <string name="settings_update_timetable">Update timetable</string>
+    <string name="settings_timetable_description">This downloads MVV\'s official full-network timetable (~20 MB) over your current connection. MVV updates it every few weeks; you only need to do this again if your routes stop finding departures.</string>
+    <string name="settings_attribution_header">Attribution &amp; data sources</string>
+    <string name="settings_attribution_body">Timetable data: Münchner Verkehrs- und Tarifverbund GmbH (MVV), CC-BY. Live delay data: an unofficial interface used by mvg.de - it is not a documented public API, may change or stop working without notice, and MVG\'s terms reserve the right to restrict automated access. Turn off \"Live delay data\" on the estimate screen to rely on the official schedule only.</string>
+
+    <!-- Route edit screen -->
+    <string name="route_edit_title_new">New route</string>
+    <string name="route_edit_title_edit">Edit route</string>
+    <string name="route_edit_no_timetable_title">No timetable downloaded yet</string>
+    <string name="route_edit_no_timetable_body">Stop names can\'t be matched until the MVV timetable is downloaded once. Go to Settings and tap \"Update timetable\", then come back.</string>
+    <string name="route_edit_go_to_settings">Go to Settings</string>
+    <string name="route_edit_recheck">I\'ve updated it - check again</string>
+    <string name="route_edit_name_label">Route name (e.g. \"Home to Work\")</string>
+    <string name="route_edit_add_leg">Add leg</string>
+    <string name="route_edit_saving">Saving…</string>
+    <string name="route_edit_save">Save route</string>
+    <string name="route_edit_find_header">Don\'t know the route?</string>
+    <string name="route_edit_find_body">Pick a start and end stop and the app will search the whole timetable for the fastest connection right now, then fill in the legs below for you to review before saving.</string>
+    <string name="route_edit_from_label">From</string>
+    <string name="route_edit_to_label">To</string>
+    <string name="route_edit_searching">Searching timetable…</string>
+    <string name="route_edit_find_fastest">Find fastest route</string>
+    <string name="route_edit_find_wait_note">This can take up to a minute - it\'s searching the whole network, not just your usual lines.</string>
+    <string name="route_edit_find_replaces_note">This replaces any legs you\'ve already entered below.</string>
+    <string name="route_edit_leg_number">Leg %1$d</string>
+    <string name="route_edit_remove_leg_cd">Remove leg</string>
+    <string name="route_edit_board_label">Board at</string>
+    <string name="route_edit_alight_label">Alight at</string>
+    <string name="route_edit_transfer_label">Min. minutes to make this connection (optional)</string>
+    <string name="route_edit_line_label">Line (e.g. U3, S1, 19, 100)</string>
+    <string name="route_edit_line_hint">Pick a board stop first to see which lines actually serve it</string>
 </resources>

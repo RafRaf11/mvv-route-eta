@@ -239,6 +239,22 @@ class RouteEditViewModel(
         planDestinationResults = emptyList()
     }
 
+    fun swapPlanStops() {
+        val originQuery = planOriginQuery
+        val originStopId = planOriginStopId
+        val originStopName = planOriginStopName
+        planOriginQuery = planDestinationQuery
+        planOriginStopId = planDestinationStopId
+        planOriginStopName = planDestinationStopName
+        planDestinationQuery = originQuery
+        planDestinationStopId = originStopId
+        planDestinationStopName = originStopName
+        // Either side's suggestion dropdown only makes sense for whatever was just typed there -
+        // after a swap neither field is mid-edit, so both should be closed.
+        planOriginResults = emptyList()
+        planDestinationResults = emptyList()
+    }
+
     fun findFastestRoute() {
         if (planOriginStopId.isBlank() || planDestinationStopId.isBlank()) {
             planError = "Pick both a start and an end stop from the suggestions."

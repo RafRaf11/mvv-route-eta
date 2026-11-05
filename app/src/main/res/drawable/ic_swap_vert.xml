@@ -1,0 +1,13 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- Standard "swap vertical" glyph (two opposing arrows). Plain black fill, overridden by
+     Icon()'s tint at call sites - app doesn't depend on material-icons-extended, so this is a
+     reliable, version-independent way to get this specific icon. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="24dp"
+    android:height="24dp"
+    android:viewportWidth="24"
+    android:viewportHeight="24">
+    <path
+        android:fillColor="#FF000000"
+        android:pathData="M9,3L5,6.99h3V14h2V6.99h3L9,3z M16,17.01V10h-2v7.01h-3L15,21l4,-3.99h-3z" />
+</vector>

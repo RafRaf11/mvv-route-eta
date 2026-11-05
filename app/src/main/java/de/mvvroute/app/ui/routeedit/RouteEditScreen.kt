@@ -1,12 +1,20 @@
 package de.mvvroute.app.ui.routeedit
 
+import androidx.compose.foundation.BorderStroke
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
@@ -16,6 +24,7 @@ import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
@@ -24,12 +33,16 @@ import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
 import androidx.compose.material3.TextButton
+import androidx.compose.material3.TextField
+import androidx.compose.material3.TextFieldDefaults
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
@@ -159,19 +172,16 @@ private fun FindFastestRouteCard(viewModel: RouteEditViewModel) {
                 modifier = Modifier.padding(top = 4.dp, bottom = 4.dp),
             )
 
-            StopAutocompleteField(
-                label = stringResource(R.string.route_edit_from_label),
-                query = viewModel.planOriginQuery,
-                results = viewModel.planOriginResults,
-                onQueryChanged = viewModel::onPlanOriginQueryChanged,
-                onSelected = viewModel::selectPlanOrigin,
-            )
-            StopAutocompleteField(
-                label = stringResource(R.string.route_edit_to_label),
-                query = viewModel.planDestinationQuery,
-                results = viewModel.planDestinationResults,
-                onQueryChanged = viewModel::onPlanDestinationQueryChanged,
-                onSelected = viewModel::selectPlanDestination,
+            SwappableStopSearchBox(
+                originQuery = viewModel.planOriginQuery,
+                originResults = viewModel.planOriginResults,
+                onOriginQueryChanged = viewModel::onPlanOriginQueryChanged,
+                onOriginSelected = viewModel::selectPlanOrigin,
+                destinationQuery = viewModel.planDestinationQuery,
+                destinationResults = viewModel.planDestinationResults,
+                onDestinationQueryChanged = viewModel::onPlanDestinationQueryChanged,
+                onDestinationSelected = viewModel::selectPlanDestination,
+                onSwap = viewModel::swapPlanStops,
             )
 
             Button(
@@ -197,6 +207,115 @@ private fun FindFastestRouteCard(viewModel: RouteEditViewModel) {
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 4.dp),
             )
+        }
+    }
+}
+
+/**
+ * A single bordered box holding both the origin and destination search fields (divided by a thin
+ * line) with a circular swap button anchored to the trailing edge, spanning both rows - the
+ * trip-planner "from/to with swap" input style, instead of two separately-bordered text fields.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun SwappableStopSearchBox(
+    originQuery: String,
+    originResults: List<StationStop>,
+    onOriginQueryChanged: (String) -> Unit,
+    onOriginSelected: (StationStop) -> Unit,
+    destinationQuery: String,
+    destinationResults: List<StationStop>,
+    onDestinationQueryChanged: (String) -> Unit,
+    onDestinationSelected: (StationStop) -> Unit,
+    onSwap: () -> Unit,
+) {
+    Box(
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(top = 8.dp)
+            .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(16.dp))
+            .clip(RoundedCornerShape(16.dp)),
+    ) {
+        Column(modifier = Modifier.fillMaxWidth().padding(end = 48.dp)) {
+            StopSearchRow(
+                markerColor = MaterialTheme.colorScheme.outline,
+                placeholder = stringResource(R.string.route_edit_from_label),
+                query = originQuery,
+                results = originResults,
+                onQueryChanged = onOriginQueryChanged,
+                onSelected = onOriginSelected,
+            )
+            HorizontalDivider()
+            StopSearchRow(
+                markerColor = MaterialTheme.colorScheme.primary,
+                placeholder = stringResource(R.string.route_edit_to_label),
+                query = destinationQuery,
+                results = destinationResults,
+                onQueryChanged = onDestinationQueryChanged,
+                onSelected = onDestinationSelected,
+            )
+        }
+        IconButton(
+            onClick = onSwap,
+            modifier = Modifier
+                .align(Alignment.CenterEnd)
+                .padding(end = 6.dp)
+                .size(36.dp)
+                .background(MaterialTheme.colorScheme.primaryContainer, CircleShape),
+        ) {
+            Icon(
+                painter = painterResource(R.drawable.ic_swap_vert),
+                contentDescription = stringResource(R.string.route_edit_swap_cd),
+                tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.size(18.dp),
+            )
+        }
+    }
+}
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun StopSearchRow(
+    markerColor: androidx.compose.ui.graphics.Color,
+    placeholder: String,
+    query: String,
+    results: List<StationStop>,
+    onQueryChanged: (String) -> Unit,
+    onSelected: (StationStop) -> Unit,
+) {
+    Column {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                modifier = Modifier
+                    .padding(start = 14.dp)
+                    .size(10.dp)
+                    .background(markerColor, CircleShape),
+            )
+            TextField(
+                value = query,
+                onValueChange = onQueryChanged,
+                placeholder = { Text(placeholder) },
+                singleLine = true,
+                colors = TextFieldDefaults.colors(
+                    focusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedContainerColor = androidx.compose.ui.graphics.Color.Transparent,
+                    focusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                    unfocusedIndicatorColor = androidx.compose.ui.graphics.Color.Transparent,
+                ),
+                modifier = Modifier.fillMaxWidth(),
+            )
+        }
+        DropdownMenu(
+            expanded = results.isNotEmpty(),
+            onDismissRequest = { /* collapses once a selection narrows results to empty */ },
+            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+        ) {
+            results.forEach { stop ->
+                DropdownMenuItem(
+                    text = { Text(stop.name) },
+                    onClick = { onSelected(stop) },
+                )
+            }
         }
     }
 }

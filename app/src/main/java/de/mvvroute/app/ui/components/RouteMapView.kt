@@ -16,8 +16,11 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import de.mvvroute.app.R
+import de.mvvroute.app.domain.model.MapPoint
 import de.mvvroute.app.domain.model.RouteMapData
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -30,6 +33,7 @@ import org.osmdroid.views.overlay.Polyline
 
 private const val SEGMENT_STROKE_WIDTH_PX = 10f
 private const val BOUNDING_BOX_PADDING_PX = 48
+private const val USER_LOCATION_ZOOM = 16.0
 
 /**
  * A pannable OSM-tile map showing a journey's legs as colored lines through every real stop each
@@ -38,13 +42,25 @@ private const val BOUNDING_BOX_PADDING_PX = 48
  * is straight hops stop-to-stop, not the actual route geometry.
  */
 @Composable
-fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifier: Modifier = Modifier) {
+fun RouteMapView(
+    mapData: RouteMapData,
+    lineColors: Map<String, String>,
+    modifier: Modifier = Modifier,
+    userLocation: MapPoint? = null,
+    /** Increment to recentre the map on [userLocation]; each new value triggers one recentre. */
+    centerOnUserRequest: Int = 0,
+) {
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapViewHolder = remember { arrayOfNulls<MapView>(1) }
     // Each label's text differs, so the marker icon has to be generated per station name - cache
     // by name so panning/zooming (which re-runs `update`) doesn't redraw every bitmap each time.
     val labelIconCache = remember { HashMap<String, LabeledStopIcon>() }
+    val userLocationIcon = remember(context) { ContextCompat.getDrawable(context, R.drawable.ic_user_location) }
+    // `update` re-runs on every recomposition, so fitting the route each time would yank the map
+    // back and undo any panning or zooming. Fit once per set of route data instead.
+    val fittedRoute = remember { arrayOfNulls<RouteMapData>(1) }
+    val handledCenterRequest = remember { intArrayOf(0) }
 
     AndroidView(
         // Sizing is entirely up to the caller - a small thumbnail in one place, a full-screen
@@ -87,14 +103,34 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
                 mapView.overlays.add(marker)
             }
 
+            if (userLocation != null) {
+                val marker = Marker(mapView).apply {
+                    position = GeoPoint(userLocation.lat, userLocation.lon)
+                    icon = userLocationIcon
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                }
+                mapView.overlays.add(marker)
+            }
+
             // OSM's tile usage policy requires visible attribution on the map; this also credits
             // bus legs' road-snapped routing, which is computed from the same OSM road network.
             mapView.overlays.add(CopyrightOverlay(context))
 
-            val points = mapData.stops.map { GeoPoint(it.point.lat, it.point.lon) }
-            if (points.isNotEmpty()) {
-                val box = BoundingBox.fromGeoPoints(points).increaseByScale(1.3f)
-                mapView.post { mapView.zoomToBoundingBox(box, false, BOUNDING_BOX_PADDING_PX) }
+            if (fittedRoute[0] !== mapData) {
+                fittedRoute[0] = mapData
+                val points = mapData.stops.map { GeoPoint(it.point.lat, it.point.lon) }
+                if (points.isNotEmpty()) {
+                    val box = BoundingBox.fromGeoPoints(points).increaseByScale(1.3f)
+                    mapView.post { mapView.zoomToBoundingBox(box, false, BOUNDING_BOX_PADDING_PX) }
+                }
+            }
+
+            if (centerOnUserRequest != handledCenterRequest[0] && userLocation != null) {
+                handledCenterRequest[0] = centerOnUserRequest
+                mapView.post {
+                    mapView.controller.animateTo(GeoPoint(userLocation.lat, userLocation.lon))
+                    mapView.controller.setZoom(USER_LOCATION_ZOOM)
+                }
             }
 
             mapView.invalidate()

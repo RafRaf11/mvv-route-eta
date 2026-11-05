@@ -5,6 +5,8 @@
     <string name="cd_back">Back</string>
     <string name="cd_close_map">Close map</string>
     <string name="cd_expand_map">Expand map</string>
+    <string name="cd_show_my_location">Show my location</string>
+    <string name="map_location_unavailable">No recent location available. Check that location is turned on.</string>
     <string name="cd_expand_stops">Show stops along the way</string>
     <string name="cd_collapse_stops">Hide stops along the way</string>
 

@@ -2,6 +2,8 @@ package de.mvvroute.app.ui.estimate
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
@@ -14,6 +16,7 @@ import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.heightIn
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
@@ -25,24 +28,29 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
 import androidx.compose.material3.Button
+import androidx.compose.material3.BottomSheetScaffold
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
+import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
@@ -53,8 +61,10 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.mvvroute.app.R
 import de.mvvroute.app.data.repository.LegStopDetail
+import de.mvvroute.app.data.location.DeviceLocationProvider
 import de.mvvroute.app.domain.model.LegEstimate
 import de.mvvroute.app.domain.model.LegTransfer
+import de.mvvroute.app.domain.model.MapPoint
 import de.mvvroute.app.domain.model.RouteEstimate
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteMapData
@@ -161,43 +171,7 @@ private fun EstimateSuccess(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
-        item {
-            // Styled after the MVV-App's own trip-result summary: a colored card with the time
-            // range + total duration, then a row of line badges giving an at-a-glance journey shape.
-            Card(
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-            ) {
-                Column(modifier = Modifier.padding(16.dp)) {
-                    val minutes = estimate.effectiveTotalDuration.toMinutes()
-                    Text(
-                        stringResource(
-                            R.string.estimate_time_summary,
-                            estimate.effectiveDeparture.format(timeFormatter),
-                            estimate.effectiveArrival.format(timeFormatter),
-                            minutes,
-                        ),
-                        style = MaterialTheme.typography.titleLarge,
-                        color = MaterialTheme.colorScheme.onPrimaryContainer,
-                    )
-                    if (estimate.hasLiveData && estimate.effectiveTotalDuration != estimate.scheduledTotalDuration) {
-                        Text(
-                            stringResource(R.string.estimate_scheduled_duration, estimate.scheduledTotalDuration.toMinutes()),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onPrimaryContainer,
-                        )
-                    }
-                    Row(
-                        horizontalArrangement = Arrangement.spacedBy(6.dp),
-                        modifier = Modifier.padding(top = 8.dp),
-                    ) {
-                        for (legEstimate in estimate.legEstimates) {
-                            LineBadge(legEstimate.leg.lineShortName, lineColors)
-                        }
-                    }
-                }
-            }
-        }
+        item { RouteSummaryCard(estimate, lineColors) }
 
         itemsIndexed(estimate.legEstimates) { index, legEstimate ->
             // The transfer belongs to the gap before this leg, so it renders above it.
@@ -206,7 +180,15 @@ private fun EstimateSuccess(
         }
 
         if (mapData != null) {
-            item { ExpandableMap(mapData, lineColors) }
+            item {
+                ExpandableMap(
+                    mapData = mapData,
+                    lineColors = lineColors,
+                    estimate = estimate,
+                    stopDetails = stopDetails,
+                    transfers = transfers,
+                )
+            }
         }
     }
 }
@@ -217,7 +199,13 @@ private fun EstimateSuccess(
  * just two independent compositions of the same composable at different sizes, not a resize.
  */
 @Composable
-private fun ExpandableMap(mapData: RouteMapData, lineColors: Map<String, String>) {
+private fun ExpandableMap(
+    mapData: RouteMapData,
+    lineColors: Map<String, String>,
+    estimate: RouteEstimate,
+    stopDetails: List<LegStopDetail?>,
+    transfers: List<LegTransfer>,
+) {
     var expanded by remember { mutableStateOf(false) }
 
     // A bounded, rounded-corner thumbnail rather than a full-bleed interactive map strip,
@@ -250,18 +238,14 @@ private fun ExpandableMap(mapData: RouteMapData, lineColors: Map<String, String>
             onDismissRequest = { expanded = false },
             properties = DialogProperties(usePlatformDefaultWidth = false),
         ) {
-            Box(modifier = Modifier.fillMaxSize()) {
-                RouteMapView(mapData, lineColors, modifier = Modifier.fillMaxSize())
-                IconButton(
-                    onClick = { expanded = false },
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(12.dp)
-                        .background(MaterialTheme.colorScheme.surface, CircleShape),
-                ) {
-                    Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_map))
-                }
-            }
+            FullScreenRouteMap(
+                mapData = mapData,
+                lineColors = lineColors,
+                estimate = estimate,
+                stopDetails = stopDetails,
+                transfers = transfers,
+                onClose = { expanded = false },
+            )
         }
     }
 }
@@ -380,6 +364,156 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 28.dp, top = 4.dp),
                 )
+            }
+        }
+    }
+}
+
+/**
+ * The journey at a glance, styled after the MVV-App's own trip-result summary: time range and
+ * total duration, then a badge per leg. Shared by the estimate list and the expanded map's sheet.
+ */
+@Composable
+private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, String>) {
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+    ) {
+        Column(modifier = Modifier.padding(16.dp)) {
+            Text(
+                stringResource(
+                    R.string.estimate_time_summary,
+                    estimate.effectiveDeparture.format(timeFormatter),
+                    estimate.effectiveArrival.format(timeFormatter),
+                    estimate.effectiveTotalDuration.toMinutes(),
+                ),
+                style = MaterialTheme.typography.titleLarge,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            if (estimate.hasLiveData && estimate.effectiveTotalDuration != estimate.scheduledTotalDuration) {
+                Text(
+                    stringResource(R.string.estimate_scheduled_duration, estimate.scheduledTotalDuration.toMinutes()),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 8.dp),
+            ) {
+                for (legEstimate in estimate.legEstimates) {
+                    LineBadge(legEstimate.leg.lineShortName, lineColors)
+                }
+            }
+        }
+    }
+}
+
+/**
+ * The expanded map: the route filling the screen, with the itinerary in a sheet that drags up
+ * over it. The sheet peeks by default so the map stays the focus until you pull the details up.
+ *
+ * Location is only ever read when the locate button is tapped, and only then is permission asked
+ * for - the map is fully usable without it, just without the "you are here" dot.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun FullScreenRouteMap(
+    mapData: RouteMapData,
+    lineColors: Map<String, String>,
+    estimate: RouteEstimate,
+    stopDetails: List<LegStopDetail?>,
+    transfers: List<LegTransfer>,
+    onClose: () -> Unit,
+) {
+    val context = LocalContext.current
+    val locationProvider = remember(context) { DeviceLocationProvider(context) }
+    var userLocation by remember { mutableStateOf<MapPoint?>(null) }
+    var centerRequest by remember { mutableIntStateOf(0) }
+    var locationUnavailable by remember { mutableStateOf(false) }
+
+    fun locateUser() {
+        val location = locationProvider.lastKnownLocation()
+        userLocation = location
+        locationUnavailable = location == null
+        if (location != null) centerRequest++
+    }
+
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { granted ->
+        // Either permission is enough - coarse is plenty to place a dot on a city map.
+        if (granted.values.any { it }) locateUser() else locationUnavailable = true
+    }
+
+    val scaffoldState = rememberBottomSheetScaffoldState()
+
+    BottomSheetScaffold(
+        scaffoldState = scaffoldState,
+        sheetPeekHeight = 140.dp,
+        sheetContent = {
+            LazyColumn(
+                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
+                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
+            ) {
+                item { RouteSummaryCard(estimate, lineColors) }
+                itemsIndexed(estimate.legEstimates) { index, legEstimate ->
+                    if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it) }
+                    LegRow(legEstimate, lineColors, stopDetails.getOrNull(index))
+                }
+            }
+        },
+    ) { sheetPadding ->
+        Box(modifier = Modifier.fillMaxSize().padding(sheetPadding)) {
+            RouteMapView(
+                mapData = mapData,
+                lineColors = lineColors,
+                modifier = Modifier.fillMaxSize(),
+                userLocation = userLocation,
+                centerOnUserRequest = centerRequest,
+            )
+
+            IconButton(
+                onClick = onClose,
+                modifier = Modifier
+                    .align(Alignment.TopEnd)
+                    .padding(12.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape),
+            ) {
+                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_map))
+            }
+
+            Column(
+                horizontalAlignment = Alignment.End,
+                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
+            ) {
+                if (locationUnavailable) {
+                    Text(
+                        stringResource(R.string.map_location_unavailable),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        modifier = Modifier
+                            .padding(bottom = 8.dp)
+                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
+                            .padding(horizontal = 8.dp, vertical = 4.dp),
+                    )
+                }
+                IconButton(
+                    onClick = {
+                        locationUnavailable = false
+                        if (locationProvider.hasPermission()) {
+                            locateUser()
+                        } else {
+                            permissionLauncher.launch(DeviceLocationProvider.PERMISSIONS)
+                        }
+                    },
+                    modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape),
+                ) {
+                    Icon(
+                        painter = painterResource(R.drawable.ic_my_location),
+                        contentDescription = stringResource(R.string.cd_show_my_location),
+                    )
+                }
             }
         }
     }

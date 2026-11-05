@@ -4,6 +4,7 @@ import android.app.Application
 import de.mvvroute.app.data.db.AppDatabase
 import de.mvvroute.app.data.gtfs.GtfsDownloader
 import de.mvvroute.app.data.mvg.MvgApiClient
+import de.mvvroute.app.data.preferences.RecentRoutePreferences
 import de.mvvroute.app.data.preferences.ThemePreferences
 import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.routing.OsrmRoutingClient
@@ -40,6 +41,7 @@ class AppContainer(application: Application) {
     )
     val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao())
     val themePreferences = ThemePreferences(application)
+    val recentRoutePreferences = RecentRoutePreferences(application)
 }
 
 class MvvRouteApplication : Application() {

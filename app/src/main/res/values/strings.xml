@@ -16,6 +16,8 @@
     <string name="routes_title">My Routes</string>
     <string name="routes_add_cd">Add route</string>
     <string name="routes_no_timetable">No timetable data yet. Open Settings and tap \"Update timetable\" first.</string>
+    <string name="routes_recent_header">Recently used</string>
+    <string name="routes_all_header">All routes</string>
     <string name="routes_empty">No routes yet. Tap + to add the route you actually take.</string>
     <string name="routes_no_legs">No legs defined</string>
     <string name="routes_edit_cd">Edit route</string>

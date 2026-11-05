@@ -45,10 +45,18 @@ fun RouteListScreen(
     onEditRoute: (Long) -> Unit,
     onOpenSettings: () -> Unit,
 ) {
-    val viewModel = appViewModel { container -> RouteListViewModel(container.routeRepository, container.gtfsSyncRepository) }
+    val viewModel = appViewModel { container ->
+        RouteListViewModel(container.routeRepository, container.gtfsSyncRepository, container.recentRoutePreferences)
+    }
     val routes by viewModel.routes.collectAsState()
+    val recentRoutes by viewModel.recentRoutes.collectAsState()
     val hasTimetable by viewModel.hasTimetable.collectAsState()
     val lineColors by viewModel.lineColors.collectAsState()
+
+    val openRoute: (PreferredRoute) -> Unit = { route ->
+        viewModel.markRouteOpened(route)
+        onOpenRoute(route.id)
+    }
 
     Scaffold(
         topBar = {
@@ -88,14 +96,64 @@ fun RouteListScreen(
                 }
             } else {
                 LazyColumn {
+                    // Only worth a separate section once there's more than one route to choose
+                    // between - otherwise it would just list the same single route twice.
+                    if (recentRoutes.isNotEmpty() && routes.size > 1) {
+                        item { SectionHeader(stringResource(R.string.routes_recent_header)) }
+                        items(recentRoutes, key = { "recent-${it.id}" }) { route ->
+                            RecentRouteRow(
+                                route,
+                                lineColors = lineColors,
+                                onClick = { openRoute(route) },
+                            )
+                        }
+                        item { SectionHeader(stringResource(R.string.routes_all_header)) }
+                    }
                     items(routes, key = { it.id }) { route ->
                         RouteRow(
                             route,
                             lineColors = lineColors,
-                            onClick = { onOpenRoute(route.id) },
+                            onClick = { openRoute(route) },
                             onEdit = { onEditRoute(route.id) },
                             onDelete = { viewModel.deleteRoute(route) },
                         )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun SectionHeader(text: String) {
+    Text(
+        text,
+        style = MaterialTheme.typography.titleSmall,
+        color = MaterialTheme.colorScheme.onSurfaceVariant,
+        modifier = Modifier.padding(start = 16.dp, end = 16.dp, top = 16.dp, bottom = 4.dp),
+    )
+}
+
+/**
+ * A compact card for a recently-opened route: name and line badges only. No edit/delete here -
+ * this section exists to get you straight back into a route you just used, and those actions stay
+ * on the full list below.
+ */
+@Composable
+private fun RecentRouteRow(route: PreferredRoute, lineColors: Map<String, String>, onClick: () -> Unit) {
+    Card(
+        onClick = onClick,
+        modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(route.name, style = MaterialTheme.typography.titleSmall)
+            if (route.legs.isNotEmpty()) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 6.dp),
+                ) {
+                    for (leg in route.legs) {
+                        LineBadge(leg.lineShortName, lineColors)
                     }
                 }
             }

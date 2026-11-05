@@ -2,22 +2,36 @@ package de.mvvroute.app.ui.routelist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.mvvroute.app.data.preferences.RecentRoutePreferences
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.domain.model.PreferredRoute
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
 import kotlinx.coroutines.launch
 
 class RouteListViewModel(
     private val routeRepository: PreferredRouteRepository,
     private val gtfsSyncRepository: GtfsSyncRepository,
+    private val recentRoutePreferences: RecentRoutePreferences,
 ) : ViewModel() {
 
     val routes: StateFlow<List<PreferredRoute>> = routeRepository.observeRoutes()
         .stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    /**
+     * The routes opened most recently, in that order. Ids of routes that have since been deleted
+     * simply drop out, so a stale id never shows up as a missing row.
+     */
+    val recentRoutes: StateFlow<List<PreferredRoute>> =
+        combine(routeRepository.observeRoutes(), recentRoutePreferences.recentRouteIds) { routes, recentIds ->
+            recentIds.mapNotNull { id -> routes.firstOrNull { it.id == id } }
+        }.stateIn(viewModelScope, SharingStarted.WhileSubscribed(5000), emptyList())
+
+    fun markRouteOpened(route: PreferredRoute) = recentRoutePreferences.markOpened(route.id)
 
     private val _hasTimetable = MutableStateFlow(true)
     val hasTimetable: StateFlow<Boolean> = _hasTimetable

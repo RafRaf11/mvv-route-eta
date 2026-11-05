@@ -41,12 +41,15 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
     val stopMarkerIcon = remember(context) { ContextCompat.getDrawable(context, R.drawable.marker_stop) }
 
     AndroidView(
-        modifier = modifier.fillMaxWidth().height(160.dp),
+        modifier = modifier.fillMaxWidth().height(120.dp),
         factory = { context ->
             Configuration.getInstance().load(context, android.preference.PreferenceManager.getDefaultSharedPreferences(context))
             MapView(context).apply {
                 setTileSource(TileSourceFactory.MAPNIK)
                 setMultiTouchControls(true)
+                // Pinch-to-zoom (above) is enough at thumbnail size; the +/- button overlay just
+                // ate into the little space this view has, unlike the official app's plain preview.
+                setBuiltInZoomControls(false)
                 mapViewHolder[0] = this
             }
         },

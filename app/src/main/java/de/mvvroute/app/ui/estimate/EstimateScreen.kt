@@ -161,7 +161,13 @@ private fun EstimateSuccess(estimate: RouteEstimate, lineColors: Map<String, Str
         items(estimate.legEstimates) { legEstimate -> LegRow(legEstimate, lineColors) }
 
         if (mapData != null) {
-            item { RouteMapView(mapData, lineColors, modifier = Modifier.padding(top = 8.dp)) }
+            item {
+                // A bounded, rounded-corner thumbnail rather than a full-bleed interactive map
+                // strip, matching how the official app shows it: a small preview, not the focus.
+                Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                    RouteMapView(mapData, lineColors)
+                }
+            }
         }
     }
 }

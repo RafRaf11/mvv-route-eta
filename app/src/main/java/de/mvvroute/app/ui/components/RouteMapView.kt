@@ -41,7 +41,7 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
     val stopMarkerIcon = remember(context) { ContextCompat.getDrawable(context, R.drawable.marker_stop) }
 
     AndroidView(
-        modifier = modifier.fillMaxWidth().height(260.dp),
+        modifier = modifier.fillMaxWidth().height(160.dp),
         factory = { context ->
             Configuration.getInstance().load(context, android.preference.PreferenceManager.getDefaultSharedPreferences(context))
             MapView(context).apply {

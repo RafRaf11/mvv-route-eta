@@ -158,11 +158,11 @@ private fun EstimateSuccess(estimate: RouteEstimate, lineColors: Map<String, Str
             }
         }
 
-        if (mapData != null) {
-            item { RouteMapView(mapData, lineColors, modifier = Modifier.padding(bottom = 8.dp)) }
-        }
-
         items(estimate.legEstimates) { legEstimate -> LegRow(legEstimate, lineColors) }
+
+        if (mapData != null) {
+            item { RouteMapView(mapData, lineColors, modifier = Modifier.padding(top = 8.dp)) }
+        }
     }
 }
 

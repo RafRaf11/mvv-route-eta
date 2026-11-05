@@ -1,0 +1,114 @@
+# MVV Route ETA — Project Documentation
+
+A native Android app (Kotlin, Jetpack Compose) that gives a time estimate for a **known, fixed
+route** through the MVV (Munich) transit network — the thing the official MVV-App doesn't do well,
+since it insists on recomputing its own (sometimes worse) route every time. Styled to visually
+match the official MVV-App.
+
+## Why this exists
+
+The user found that MVV's own app sometimes recommends routes with more transfers and longer
+total time than a route they already know works. This app lets them define that known route once
+(an ordered list of "board stop → line → alight stop" legs) and get an accurate ETA for it,
+optionally adjusted with live delay data.
+
+## Architecture
+
+- **UI**: Jetpack Compose, Material3, single-Activity app with a Navigation-Compose graph.
+  Bottom tab bar (Routes / Settings) for the two top-level screens; Route Edit and Estimate are
+  push-navigation screens on top.
+- **Data layer**: Room (SQLite) for local storage; a hand-written streaming CSV parser for GTFS
+  files (no full-file buffering — matters because `stop_times.txt` is ~260MB).
+- **No backend server** — everything runs on-device. The app talks directly to:
+  1. MVV's official GTFS static timetable feed (download URL in `GtfsDownloader.kt`).
+  2. MVG's **unofficial** live-departures API (`www.mvg.de/api/bgw-pt/v3`) — not documented, not
+     guaranteed stable; the app always degrades gracefully to schedule-only if it fails.
+- **Domain logic is pure Kotlin** and unit-tested without needing an Android emulator:
+  `RouteEstimationEngine` (chains fixed legs, re-picks a trip if a live delay breaks a connection)
+  and `ConnectionScanRouter` (a from-scratch implementation of the Connection Scan Algorithm for
+  "find the fastest route" when the user doesn't specify legs themselves).
+
+## Feature history
+
+1. **Core app**: define a route as an ordered list of legs (board stop / line / alight stop,
+   autocompleted against the downloaded timetable); get a live-delay-adjusted ETA.
+2. **GTFS import pipeline**: targeted (not full-feed) parsing — only lines/stops the user's routes
+   actually use get pulled out of the ~2.33M-row `stop_times.txt`.
+3. **Bug fixes from real-world testing**:
+   - Stop-name resolution now falls back to an exact/unique match at save time, so a missed
+     dropdown tap (or keyboard autocorrect re-editing a field right after a tap) doesn't silently
+     leave a blank stop ID.
+   - The app now blocks route creation with a clear message if the timetable hasn't been
+     downloaded yet, instead of letting you fill in a form that could never save correctly.
+   - Line-name matching is now case-insensitive with a fallback, and any line that still doesn't
+     match a real GTFS route is reported by name at save time (previously failed silently, only
+     surfacing later as a vague "no departure found").
+   - Each leg's board-stop selection now shows line-name **suggestions** limited to lines that
+     actually serve that stop (precomputed once per feed import, not a live query).
+   - A new leg's board stop now auto-fills from the previous leg's alight stop.
+4. **"Find fastest route" planner**: pick just an origin and destination and the app searches the
+   *entire* network for the fastest connection (unlimited transfers, same-station transfers only,
+   same-day), then fills in the discovered legs for review — same underlying leg-matching/ETA
+   machinery as a hand-built route from then on.
+5. **Performance fix**: the GTFS CSV parser was reading its input `Reader` one character at a time,
+   which is a classic JVM slow path (each single-char read is a synchronized call — ~262 million
+   of them for the full timetable file). Switched to bulk buffered reads: **measured 4.3x faster**
+   (14.7s → 3.4s parsing the real 260MB file on a desktop-class CPU) — this is what "Save route"
+   and "Update timetable" both bottleneck on.
+6. **Visual redesign to match the official MVV-App**: pixel-sampled the real app's colors directly
+   from user-provided screenshots (not guessed) — green `#C0D101` and navy `#00355C` now drive the
+   whole theme. Colored line badges throughout, using real GTFS `route_color` data where the feed
+   actually has it (verified exact-match for at least one regional bus line) and verified/reasoned
+   built-in colors otherwise (see `LineColors.kt` for exactly which colors are verified vs.
+   best-effort). Bottom tab bar styled to match.
+7. **Route map view**: after a successful ETA search, a pannable OpenStreetMap-tile map appears
+   showing the journey as colored lines with stop markers, auto-zoomed to fit. Uses osmdroid (free,
+   no API key — same underlying map data source the official app's own attribution credits).
+
+## Known limitations (be aware of these)
+
+- **No GTFS shape data**: the downloaded MVV feed's `shapes.txt` is empty (header row only, no
+  actual geometry). The map draws **straight lines** between each leg's board/alight stops, not
+  the real street/rail path the official app shows.
+- **Live delay data is unofficial**: MVG's terms reserve the right to restrict automated access,
+  and the endpoint has changed before. The in-app toggle lets you fall back to schedule-only data
+  if it ever breaks.
+- **Route planning is same-day only**, with a flat 2-minute minimum transfer buffer (no real
+  transfer-time data exists in the feed to do better), and only considers transfers at the exact
+  same station (no walking between nearby-but-different stops).
+- **Tram badge color is an unverified guess** (falls back to the same orange used for buses) —
+  no tram line appeared in any screenshot sampled so far.
+- Some per-line colors (most U-Bahn/S-Bahn lines beyond what was directly screenshotted) use
+  reasoned built-in defaults, not pixel-verified values.
+
+## Database schema history
+
+The local Room database has been wiped and rebuilt three times during development as new tables
+were added (`station_lines`, `line_colors`). Each time, this means: re-download the timetable in
+Settings, and re-enter any saved routes. As of this writing the schema is stable at version 3;
+future feature work may require another bump (and another local wipe) — check `AppDatabase.kt`'s
+`version` field and the migration comment there.
+
+## Build & install
+
+```bash
+cd /home/user/mvvroute
+./gradlew :app:testDebugUnitTest :app:assembleDebug
+```
+
+Output APK: `app/build/outputs/apk/debug/app-debug.apk`. It's a debug build (unsigned, for
+sideloading) — install it directly on an Android device with "install unknown apps" allowed for
+whichever app you use to open the file.
+
+Requires an Android SDK (`local.properties` → `sdk.dir`) with platform 36 and build-tools 35.0.0
+installed, plus a JDK 17+.
+
+## Test coverage
+
+58 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
+service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
+re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),
+the MVG live API client (against real captured JSON, not invented fixtures), and line-color
+resolution. No instrumented/UI tests — this environment has no Android emulator, so UI correctness
+has been verified by the user on a real device after each build.

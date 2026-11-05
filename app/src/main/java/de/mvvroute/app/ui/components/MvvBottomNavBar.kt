@@ -1,0 +1,45 @@
+package de.mvvroute.app.ui.components
+
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.NavigationBar
+import androidx.compose.material3.NavigationBarItem
+import androidx.compose.material3.NavigationBarItemDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.graphics.Color
+
+enum class BottomTab { ROUTES, SETTINGS }
+
+/** Bottom tab bar styled like the MVV-App's own: white background, navy active icon/label. */
+@Composable
+fun MvvBottomNavBar(selected: BottomTab, onSelect: (BottomTab) -> Unit) {
+    NavigationBar(containerColor = Color.White) {
+        NavigationBarItem(
+            selected = selected == BottomTab.ROUTES,
+            onClick = { onSelect(BottomTab.ROUTES) },
+            icon = { Icon(Icons.Filled.Home, contentDescription = null) },
+            label = { Text("Routes") },
+            colors = mvvNavItemColors(),
+        )
+        NavigationBarItem(
+            selected = selected == BottomTab.SETTINGS,
+            onClick = { onSelect(BottomTab.SETTINGS) },
+            icon = { Icon(Icons.Filled.Settings, contentDescription = null) },
+            label = { Text("Settings") },
+            colors = mvvNavItemColors(),
+        )
+    }
+}
+
+@Composable
+private fun mvvNavItemColors() = NavigationBarItemDefaults.colors(
+    selectedIconColor = MaterialTheme.colorScheme.onPrimary,
+    selectedTextColor = MaterialTheme.colorScheme.onPrimary,
+    indicatorColor = MaterialTheme.colorScheme.primaryContainer,
+    unselectedIconColor = MaterialTheme.colorScheme.onSurfaceVariant,
+    unselectedTextColor = MaterialTheme.colorScheme.onSurfaceVariant,
+)

@@ -1,0 +1,302 @@
+package de.mvvroute.app.ui.routeedit
+
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.setValue
+import androidx.lifecycle.ViewModel
+import androidx.lifecycle.viewModelScope
+import de.mvvroute.app.data.gtfs.StationStop
+import de.mvvroute.app.data.repository.GtfsSyncRepository
+import de.mvvroute.app.data.repository.MUNICH_ZONE
+import de.mvvroute.app.data.repository.PreferredRouteRepository
+import de.mvvroute.app.data.repository.RoutePlanResult
+import de.mvvroute.app.data.repository.RoutePlanningRepository
+import de.mvvroute.app.data.repository.StopSearchRepository
+import de.mvvroute.app.domain.model.Leg
+import de.mvvroute.app.domain.model.PreferredRoute
+import java.time.LocalDateTime
+import kotlinx.coroutines.launch
+
+class RouteEditViewModel(
+    private val routeId: Long?,
+    private val routeRepository: PreferredRouteRepository,
+    private val stopSearchRepository: StopSearchRepository,
+    private val gtfsSyncRepository: GtfsSyncRepository,
+    private val routePlanningRepository: RoutePlanningRepository,
+) : ViewModel() {
+
+    var routeName by mutableStateOf("")
+    val legs = mutableStateListOf<LegDraft>()
+    var isLoading by mutableStateOf(routeId != null)
+    var isSaving by mutableStateOf(false)
+    var saved by mutableStateOf(false)
+    var errorMessage by mutableStateOf<String?>(null)
+    var hasTimetable by mutableStateOf(true)
+
+    // "Find the fastest route" - an alternative to manually building legs: pick just an origin
+    // and destination and let the Connection Scan Algorithm fill the legs in for review.
+    var planOriginQuery by mutableStateOf("")
+    var planOriginStopId by mutableStateOf("")
+    var planOriginStopName by mutableStateOf("")
+    var planOriginResults by mutableStateOf<List<StationStop>>(emptyList())
+    var planDestinationQuery by mutableStateOf("")
+    var planDestinationStopId by mutableStateOf("")
+    var planDestinationStopName by mutableStateOf("")
+    var planDestinationResults by mutableStateOf<List<StationStop>>(emptyList())
+    var isPlanning by mutableStateOf(false)
+    var planError by mutableStateOf<String?>(null)
+
+    init {
+        recheckTimetable()
+        if (routeId != null) {
+            viewModelScope.launch {
+                val route = routeRepository.getRoute(routeId)
+                if (route != null) {
+                    routeName = route.name
+                    legs.clear()
+                    legs.addAll(
+                        route.legs.map { leg ->
+                            LegDraft(
+                                boardStopId = leg.boardStopId,
+                                boardStopName = leg.boardStopName,
+                                lineShortName = leg.lineShortName,
+                                alightStopId = leg.alightStopId,
+                                alightStopName = leg.alightStopName,
+                                minTransferMinutes = leg.minTransferMinutes,
+                            )
+                        },
+                    )
+                    for (leg in legs) loadAvailableLines(leg)
+                }
+                isLoading = false
+            }
+        } else {
+            legs.add(LegDraft())
+        }
+    }
+
+    fun recheckTimetable() {
+        viewModelScope.launch {
+            hasTimetable = gtfsSyncRepository.hasLocalFeed()
+        }
+    }
+
+    fun addLeg() {
+        val previous = legs.lastOrNull()
+        val draft = LegDraft(
+            boardStopId = previous?.alightStopId.orEmpty(),
+            boardStopName = previous?.alightStopName.orEmpty(),
+        )
+        legs.add(draft)
+        loadAvailableLines(draft)
+    }
+
+    fun removeLeg(leg: LegDraft) {
+        legs.remove(leg)
+    }
+
+    fun onBoardQueryChanged(leg: LegDraft, query: String) {
+        leg.boardQuery = query
+        leg.boardStopId = ""
+        // The old board stop's line list no longer applies once the stop itself is being re-typed.
+        leg.availableLines = emptyList()
+        viewModelScope.launch {
+            leg.boardResults = stopSearchRepository.search(query)
+        }
+    }
+
+    fun onAlightQueryChanged(leg: LegDraft, query: String) {
+        leg.alightQuery = query
+        leg.alightStopId = ""
+        viewModelScope.launch {
+            leg.alightResults = stopSearchRepository.search(query)
+        }
+    }
+
+    fun selectBoardStop(leg: LegDraft, stop: StationStop) {
+        leg.boardStopId = stop.stationId
+        leg.boardStopName = stop.name
+        leg.boardQuery = stop.name
+        leg.boardResults = emptyList()
+        loadAvailableLines(leg)
+    }
+
+    private fun loadAvailableLines(leg: LegDraft) {
+        if (leg.boardStopId.isBlank()) return
+        viewModelScope.launch {
+            leg.availableLines = stopSearchRepository.linesForStation(leg.boardStopId)
+            // Offer every line straight away if nothing's been typed yet, rather than making the
+            // user guess a number before suggestions appear.
+            if (leg.lineShortName.isBlank()) {
+                leg.lineResults = leg.availableLines
+            }
+        }
+    }
+
+    fun onLineQueryChanged(leg: LegDraft, text: String) {
+        leg.lineShortName = text
+        leg.lineResults = if (text.isBlank()) {
+            leg.availableLines
+        } else {
+            leg.availableLines.filter { it.contains(text, ignoreCase = true) }
+        }
+    }
+
+    fun selectLine(leg: LegDraft, line: String) {
+        leg.lineShortName = line
+        leg.lineResults = emptyList()
+    }
+
+    fun selectAlightStop(leg: LegDraft, stop: StationStop) {
+        leg.alightStopId = stop.stationId
+        leg.alightStopName = stop.name
+        leg.alightQuery = stop.name
+        leg.alightResults = emptyList()
+    }
+
+    fun save() {
+        if (routeName.isBlank()) {
+            errorMessage = "Give the route a name."
+            return
+        }
+        if (legs.isEmpty()) {
+            errorMessage = "Add at least one leg."
+            return
+        }
+        errorMessage = null
+        isSaving = true
+        viewModelScope.launch {
+            // A tapped suggestion sets the stop id directly, but typing the exact stop name and
+            // never tapping a suggestion (or a keyboard autocorrect re-editing the field right
+            // after a tap) leaves the id blank even though the text looks right. Resolve those
+            // against the known stop list before failing validation.
+            for (leg in legs) {
+                resolveStopIfNeeded(leg, isBoard = true)
+                resolveStopIfNeeded(leg, isBoard = false)
+            }
+
+            val firstIncomplete = legs.indexOfFirst { !it.isComplete }
+            if (firstIncomplete != -1) {
+                isSaving = false
+                errorMessage = "Leg ${firstIncomplete + 1}: couldn't match a stop name to a known MVV stop, " +
+                    "or the line is empty. Pick a stop from the suggestions, or check the spelling."
+                return@launch
+            }
+
+            val route = PreferredRoute(
+                id = routeId ?: 0,
+                name = routeName.trim(),
+                legs = legs.map { d ->
+                    Leg(
+                        boardStopId = d.boardStopId,
+                        boardStopName = d.boardStopName,
+                        lineShortName = d.lineShortName.trim(),
+                        alightStopId = d.alightStopId,
+                        alightStopName = d.alightStopName,
+                        minTransferMinutes = d.minTransferMinutes,
+                    )
+                },
+            )
+            val persisted = routeRepository.saveRoute(route)
+            val unmatchedLines = gtfsSyncRepository.importCandidatesFor(persisted.legs)
+            isSaving = false
+            if (unmatchedLines.isNotEmpty()) {
+                // The route is saved (names/stops are valid), but these line names don't match
+                // any line in the downloaded timetable, so those legs will never find a trip.
+                errorMessage = "Saved, but this line name wasn't found in the timetable: " +
+                    unmatchedLines.joinToString(", ") { "\"$it\"" } +
+                    ". Check the spelling/case (e.g. \"U3\", \"S1\", \"19\", \"100\") and save again."
+            } else {
+                saved = true
+            }
+        }
+    }
+
+    fun onPlanOriginQueryChanged(query: String) {
+        planOriginQuery = query
+        planOriginStopId = ""
+        viewModelScope.launch { planOriginResults = stopSearchRepository.search(query) }
+    }
+
+    fun selectPlanOrigin(stop: StationStop) {
+        planOriginStopId = stop.stationId
+        planOriginStopName = stop.name
+        planOriginQuery = stop.name
+        planOriginResults = emptyList()
+    }
+
+    fun onPlanDestinationQueryChanged(query: String) {
+        planDestinationQuery = query
+        planDestinationStopId = ""
+        viewModelScope.launch { planDestinationResults = stopSearchRepository.search(query) }
+    }
+
+    fun selectPlanDestination(stop: StationStop) {
+        planDestinationStopId = stop.stationId
+        planDestinationStopName = stop.name
+        planDestinationQuery = stop.name
+        planDestinationResults = emptyList()
+    }
+
+    fun findFastestRoute() {
+        if (planOriginStopId.isBlank() || planDestinationStopId.isBlank()) {
+            planError = "Pick both a start and an end stop from the suggestions."
+            return
+        }
+        if (planOriginStopId == planDestinationStopId) {
+            planError = "Start and end are the same stop."
+            return
+        }
+        planError = null
+        isPlanning = true
+        viewModelScope.launch {
+            val result = routePlanningRepository.planFastestRoute(
+                originStationId = planOriginStopId,
+                originStationName = planOriginStopName,
+                destinationStationId = planDestinationStopId,
+                destinationStationName = planDestinationStopName,
+                now = LocalDateTime.now(MUNICH_ZONE),
+            )
+            isPlanning = false
+            when (result) {
+                is RoutePlanResult.Success -> {
+                    legs.clear()
+                    legs.addAll(
+                        result.legs.map { leg ->
+                            LegDraft(
+                                boardStopId = leg.boardStopId,
+                                boardStopName = leg.boardStopName,
+                                lineShortName = leg.lineShortName,
+                                alightStopId = leg.alightStopId,
+                                alightStopName = leg.alightStopName,
+                            )
+                        },
+                    )
+                    for (leg in legs) loadAvailableLines(leg)
+                    if (routeName.isBlank()) {
+                        routeName = "$planOriginStopName to $planDestinationStopName"
+                    }
+                }
+                RoutePlanResult.NotFound ->
+                    planError = "No route found today between these stops within the next 30 hours. " +
+                        "Try again closer to when you'd actually travel."
+                RoutePlanResult.NoTimetable ->
+                    planError = "No timetable downloaded yet - go to Settings and tap \"Update timetable\" first."
+            }
+        }
+    }
+
+    private suspend fun resolveStopIfNeeded(leg: LegDraft, isBoard: Boolean) {
+        val currentId = if (isBoard) leg.boardStopId else leg.alightStopId
+        val query = if (isBoard) leg.boardQuery else leg.alightQuery
+        if (currentId.isNotBlank() || query.isBlank()) return
+
+        val results = stopSearchRepository.search(query)
+        val match = results.firstOrNull { it.name.equals(query.trim(), ignoreCase = true) }
+            ?: results.singleOrNull()
+        if (match != null) {
+            if (isBoard) selectBoardStop(leg, match) else selectAlightStop(leg, match)
+        }
+    }
+}

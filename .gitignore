@@ -1,0 +1,23 @@
+# Build outputs
+/app/build/
+/build/
+*.apk
+*.aab
+
+# Gradle
+.gradle/
+gradle-app.setting
+
+# Kotlin
+.kotlin/
+
+# Local machine-specific config (SDK path etc.) - never commit this
+local.properties
+
+# IDE
+.idea/
+*.iml
+.vscode/
+
+# OS
+.DS_Store

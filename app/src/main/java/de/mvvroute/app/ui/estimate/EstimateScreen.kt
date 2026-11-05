@@ -1,0 +1,173 @@
+package de.mvvroute.app.ui.estimate
+
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material3.Button
+import androidx.compose.material3.Card
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.Icon
+import androidx.compose.material3.IconButton
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Scaffold
+import androidx.compose.material3.Switch
+import androidx.compose.material3.Text
+import androidx.compose.material3.TopAppBar
+import androidx.compose.material3.TopAppBarDefaults
+import androidx.compose.runtime.Composable
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import de.mvvroute.app.domain.model.EstimateFailureReason
+import de.mvvroute.app.domain.model.LegEstimate
+import de.mvvroute.app.domain.model.RouteEstimate
+import de.mvvroute.app.domain.model.RouteEstimateResult
+import de.mvvroute.app.domain.model.RouteMapData
+import de.mvvroute.app.ui.appViewModel
+import de.mvvroute.app.ui.components.LineBadge
+import de.mvvroute.app.ui.components.RouteMapView
+import java.time.format.DateTimeFormatter
+
+private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
+    val viewModel = appViewModel { container ->
+        EstimateViewModel(routeId, container.routeRepository, container.estimationRepository, container.gtfsSyncRepository)
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text(viewModel.route?.name ?: "Estimate") },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, contentDescription = "Back")
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(
+                    containerColor = MaterialTheme.colorScheme.primary,
+                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
+                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
+                ),
+            )
+        },
+    ) { padding ->
+        Column(modifier = Modifier.fillMaxWidth().padding(padding).padding(16.dp)) {
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+            ) {
+                Text("Live delay data")
+                Switch(checked = viewModel.useLiveData, onCheckedChange = viewModel::toggleLiveData)
+            }
+
+            Button(
+                onClick = viewModel::estimateNow,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                enabled = !viewModel.isLoading,
+            ) {
+                Text(if (viewModel.isLoading) "Checking…" else "Refresh estimate")
+            }
+
+            if (viewModel.isLoading) {
+                CircularProgressIndicator(modifier = Modifier.padding(16.dp))
+            }
+
+            when (val result = viewModel.result) {
+                null -> Unit
+                is RouteEstimateResult.Success -> EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData)
+                is RouteEstimateResult.Failure -> Text(
+                    "No upcoming departure found for leg ${result.failure.legIndex + 1} " +
+                        "(${result.failure.leg.lineShortName} from ${result.failure.leg.boardStopName})." +
+                        when (result.failure.reason) {
+                            EstimateFailureReason.NO_UPCOMING_DEPARTURE_FOUND ->
+                                " The timetable may be out of date, or the line/stop names don't match the GTFS feed - check Settings."
+                        },
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 16.dp),
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun EstimateSuccess(estimate: RouteEstimate, lineColors: Map<String, String>, mapData: RouteMapData?) {
+    Column {
+        // Styled after the MVV-App's own trip-result summary: a colored card with the time
+        // range + total duration, then a row of line badges giving an at-a-glance journey shape.
+        Card(
+            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        ) {
+            Column(modifier = Modifier.padding(16.dp)) {
+                val minutes = estimate.effectiveTotalDuration.toMinutes()
+                Text(
+                    "${estimate.effectiveDeparture.format(timeFormatter)} – ${estimate.effectiveArrival.format(timeFormatter)} · $minutes min",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+                if (estimate.hasLiveData && estimate.effectiveTotalDuration != estimate.scheduledTotalDuration) {
+                    Text(
+                        "Scheduled would be ${estimate.scheduledTotalDuration.toMinutes()} min",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(6.dp),
+                    modifier = Modifier.padding(top = 8.dp),
+                ) {
+                    for (legEstimate in estimate.legEstimates) {
+                        LineBadge(legEstimate.leg.lineShortName, lineColors)
+                    }
+                }
+            }
+        }
+
+        if (mapData != null) {
+            RouteMapView(mapData, lineColors, modifier = Modifier.padding(bottom = 8.dp))
+        }
+
+        LazyColumn {
+            items(estimate.legEstimates) { legEstimate -> LegRow(legEstimate, lineColors) }
+        }
+    }
+}
+
+@Composable
+private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>) {
+    Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
+                LineBadge(leg.leg.lineShortName, lineColors)
+                Text(
+                    "  → ${leg.headsign.ifBlank { leg.leg.alightStopName }}",
+                    style = MaterialTheme.typography.titleSmall,
+                )
+            }
+            Text(
+                "${leg.leg.boardStopName} ${leg.effectiveDeparture.format(timeFormatter)} → ${leg.leg.alightStopName} ${leg.effectiveArrival.format(timeFormatter)}",
+                modifier = Modifier.padding(top = 4.dp),
+            )
+            if (leg.liveDelayMinutes != null) {
+                val delay = leg.liveDelayMinutes
+                Text(
+                    if (delay > 0) "+$delay min delay (live)" else "On time (live)",
+                    color = if (delay > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
+                    style = MaterialTheme.typography.bodySmall,
+                )
+            } else {
+                Text("No live data - scheduled time shown", style = MaterialTheme.typography.bodySmall)
+            }
+        }
+    }
+}

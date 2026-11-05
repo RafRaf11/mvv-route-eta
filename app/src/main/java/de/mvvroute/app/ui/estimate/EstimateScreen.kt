@@ -1,8 +1,11 @@
 package de.mvvroute.app.ui.estimate
 
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.lazy.LazyColumn
@@ -61,9 +64,9 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
             )
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxWidth().padding(padding).padding(16.dp)) {
+        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 Text(stringResource(R.string.estimate_live_delay_label))
@@ -82,21 +85,27 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                 CircularProgressIndicator(modifier = Modifier.padding(16.dp))
             }
 
-            when (val result = viewModel.result) {
-                null -> Unit
-                is RouteEstimateResult.Success -> EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData)
-                is RouteEstimateResult.Failure -> Text(
-                    // Only one EstimateFailureReason exists today; the string already spells out
-                    // what it means, so there's nothing to branch on yet.
-                    stringResource(
-                        R.string.estimate_failure_message,
-                        result.failure.legIndex + 1,
-                        result.failure.leg.lineShortName,
-                        result.failure.leg.boardStopName,
-                    ),
-                    color = MaterialTheme.colorScheme.error,
-                    modifier = Modifier.padding(top = 16.dp),
-                )
+            // The result below (map + every leg) can be taller than the screen, so it needs its
+            // own scrollable region - without this, a route with several legs got the tail end of
+            // its leg list clipped by the bottom of the screen with no way to reach it (only the
+            // toggle/button above stayed fixed; nothing below them could scroll as a whole).
+            Box(modifier = Modifier.weight(1f)) {
+                when (val result = viewModel.result) {
+                    null -> Unit
+                    is RouteEstimateResult.Success -> EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData)
+                    is RouteEstimateResult.Failure -> Text(
+                        // Only one EstimateFailureReason exists today; the string already spells out
+                        // what it means, so there's nothing to branch on yet.
+                        stringResource(
+                            R.string.estimate_failure_message,
+                            result.failure.legIndex + 1,
+                            result.failure.leg.lineShortName,
+                            result.failure.leg.boardStopName,
+                        ),
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 16.dp),
+                    )
+                }
             }
         }
     }
@@ -104,50 +113,56 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
 
 @Composable
 private fun EstimateSuccess(estimate: RouteEstimate, lineColors: Map<String, String>, mapData: RouteMapData?) {
-    Column {
-        // Styled after the MVV-App's own trip-result summary: a colored card with the time
-        // range + total duration, then a row of line badges giving an at-a-glance journey shape.
-        Card(
-            modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-            colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
-        ) {
-            Column(modifier = Modifier.padding(16.dp)) {
-                val minutes = estimate.effectiveTotalDuration.toMinutes()
-                Text(
-                    stringResource(
-                        R.string.estimate_time_summary,
-                        estimate.effectiveDeparture.format(timeFormatter),
-                        estimate.effectiveArrival.format(timeFormatter),
-                        minutes,
-                    ),
-                    style = MaterialTheme.typography.titleLarge,
-                    color = MaterialTheme.colorScheme.onPrimaryContainer,
-                )
-                if (estimate.hasLiveData && estimate.effectiveTotalDuration != estimate.scheduledTotalDuration) {
+    // One scrollable column for everything (summary card, map, every leg) so a route with enough
+    // legs to overflow the screen can still be scrolled all the way to the last one, instead of
+    // only the leg list being its own cramped, easy-to-miss scroll region below a fixed map.
+    LazyColumn(
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(bottom = 24.dp),
+    ) {
+        item {
+            // Styled after the MVV-App's own trip-result summary: a colored card with the time
+            // range + total duration, then a row of line badges giving an at-a-glance journey shape.
+            Card(
+                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
+                colors = androidx.compose.material3.CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+            ) {
+                Column(modifier = Modifier.padding(16.dp)) {
+                    val minutes = estimate.effectiveTotalDuration.toMinutes()
                     Text(
-                        stringResource(R.string.estimate_scheduled_duration, estimate.scheduledTotalDuration.toMinutes()),
-                        style = MaterialTheme.typography.bodySmall,
+                        stringResource(
+                            R.string.estimate_time_summary,
+                            estimate.effectiveDeparture.format(timeFormatter),
+                            estimate.effectiveArrival.format(timeFormatter),
+                            minutes,
+                        ),
+                        style = MaterialTheme.typography.titleLarge,
                         color = MaterialTheme.colorScheme.onPrimaryContainer,
                     )
-                }
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    modifier = Modifier.padding(top = 8.dp),
-                ) {
-                    for (legEstimate in estimate.legEstimates) {
-                        LineBadge(legEstimate.leg.lineShortName, lineColors)
+                    if (estimate.hasLiveData && estimate.effectiveTotalDuration != estimate.scheduledTotalDuration) {
+                        Text(
+                            stringResource(R.string.estimate_scheduled_duration, estimate.scheduledTotalDuration.toMinutes()),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onPrimaryContainer,
+                        )
+                    }
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        modifier = Modifier.padding(top = 8.dp),
+                    ) {
+                        for (legEstimate in estimate.legEstimates) {
+                            LineBadge(legEstimate.leg.lineShortName, lineColors)
+                        }
                     }
                 }
             }
         }
 
         if (mapData != null) {
-            RouteMapView(mapData, lineColors, modifier = Modifier.padding(bottom = 8.dp))
+            item { RouteMapView(mapData, lineColors, modifier = Modifier.padding(bottom = 8.dp)) }
         }
 
-        LazyColumn {
-            items(estimate.legEstimates) { legEstimate -> LegRow(legEstimate, lineColors) }
-        }
+        items(estimate.legEstimates) { legEstimate -> LegRow(legEstimate, lineColors) }
     }
 }
 

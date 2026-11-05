@@ -7,11 +7,14 @@ import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
+import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.RouteMapData
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -32,8 +35,10 @@ private const val BOUNDING_BOX_PADDING_PX = 48
  */
 @Composable
 fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifier: Modifier = Modifier) {
+    val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapViewHolder = remember { arrayOfNulls<MapView>(1) }
+    val stopMarkerIcon = remember(context) { ContextCompat.getDrawable(context, R.drawable.marker_stop) }
 
     AndroidView(
         modifier = modifier.fillMaxWidth().height(260.dp),
@@ -67,7 +72,8 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
                 val marker = Marker(mapView).apply {
                     position = GeoPoint(stop.point.lat, stop.point.lon)
                     title = stop.name
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_BOTTOM)
+                    icon = stopMarkerIcon
+                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
                 }
                 mapView.overlays.add(marker)
             }

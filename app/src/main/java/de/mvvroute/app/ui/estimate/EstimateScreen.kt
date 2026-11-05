@@ -1,19 +1,25 @@
 package de.mvvroute.app.ui.estimate
 
+import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.IntrinsicSize
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Close
@@ -36,8 +42,10 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
@@ -49,6 +57,9 @@ import de.mvvroute.app.domain.model.RouteMapData
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.LineBadge
 import de.mvvroute.app.ui.components.RouteMapView
+import de.mvvroute.app.ui.components.resolveLineColor
+import java.time.Duration
+import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
@@ -105,7 +116,8 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
             Box(modifier = Modifier.weight(1f)) {
                 when (val result = viewModel.result) {
                     null -> Unit
-                    is RouteEstimateResult.Success -> EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData)
+                    is RouteEstimateResult.Success ->
+                        EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData, viewModel.legStopCounts)
                     is RouteEstimateResult.Failure -> Text(
                         // Only one EstimateFailureReason exists today; the string already spells out
                         // what it means, so there's nothing to branch on yet.
@@ -125,7 +137,12 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
 }
 
 @Composable
-private fun EstimateSuccess(estimate: RouteEstimate, lineColors: Map<String, String>, mapData: RouteMapData?) {
+private fun EstimateSuccess(
+    estimate: RouteEstimate,
+    lineColors: Map<String, String>,
+    mapData: RouteMapData?,
+    stopCounts: List<Int?>,
+) {
     // One scrollable column for everything (summary card, map, every leg) so a route with enough
     // legs to overflow the screen can still be scrolled all the way to the last one, instead of
     // only the leg list being its own cramped, easy-to-miss scroll region below a fixed map.
@@ -171,7 +188,9 @@ private fun EstimateSuccess(estimate: RouteEstimate, lineColors: Map<String, Str
             }
         }
 
-        items(estimate.legEstimates) { legEstimate -> LegRow(legEstimate, lineColors) }
+        itemsIndexed(estimate.legEstimates) { index, legEstimate ->
+            LegRow(legEstimate, lineColors, stopCounts.getOrNull(index))
+        }
 
         if (mapData != null) {
             item { ExpandableMap(mapData, lineColors) }
@@ -234,37 +253,124 @@ private fun ExpandableMap(mapData: RouteMapData, lineColors: Map<String, String>
     }
 }
 
+/**
+ * One leg as a timeline card: board stop and alight stop on their own rows with times aligned
+ * right, joined by a vertical rail in the line's own color, with the line badge and direction in
+ * a boxed row between them - the itinerary-detail layout the reference trip planners use, rather
+ * than one run-on "A 10:00 → B 10:15" line.
+ */
 @Composable
-private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>) {
+private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopCount: Int?) {
+    val lineColor = resolveLineColor(leg.leg.lineShortName, lineColors)
+    val durationMinutes = Duration.between(leg.effectiveDeparture, leg.effectiveArrival).toMinutes()
+
     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Column(modifier = Modifier.padding(12.dp)) {
-            Row(verticalAlignment = androidx.compose.ui.Alignment.CenterVertically) {
-                LineBadge(leg.leg.lineShortName, lineColors)
-                Text(
-                    stringResource(R.string.estimate_leg_arrow, leg.headsign.ifBlank { leg.leg.alightStopName }),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(start = 4.dp),
-                )
+        Row(modifier = Modifier.padding(12.dp).height(IntrinsicSize.Min)) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.width(16.dp).fillMaxHeight(),
+            ) {
+                StopDot(lineColor)
+                Box(modifier = Modifier.width(4.dp).weight(1f).background(lineColor))
+                StopDot(lineColor)
             }
-            Text(
-                stringResource(
-                    R.string.estimate_leg_times,
-                    leg.leg.boardStopName,
-                    leg.effectiveDeparture.format(timeFormatter),
-                    leg.leg.alightStopName,
-                    leg.effectiveArrival.format(timeFormatter),
-                ),
-                modifier = Modifier.padding(top = 4.dp),
-            )
-            if (leg.liveDelayMinutes != null) {
-                val delay = leg.liveDelayMinutes
-                Text(
-                    if (delay > 0) stringResource(R.string.estimate_leg_delay, delay) else stringResource(R.string.estimate_leg_on_time),
-                    color = if (delay > 0) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.primary,
-                    style = MaterialTheme.typography.bodySmall,
+
+            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+                StopTimeRow(
+                    stopName = leg.leg.boardStopName,
+                    effective = leg.effectiveDeparture,
+                    scheduled = leg.scheduledDeparture,
+                    delayMinutes = leg.liveDelayMinutes,
                 )
-            } else {
-                Text(stringResource(R.string.estimate_leg_no_live_data), style = MaterialTheme.typography.bodySmall)
+
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 8.dp)
+                        .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(8.dp))
+                        .padding(8.dp),
+                ) {
+                    LineBadge(leg.leg.lineShortName, lineColors)
+                    Text(
+                        leg.headsign.ifBlank { leg.leg.alightStopName },
+                        style = MaterialTheme.typography.bodyMedium,
+                        modifier = Modifier.padding(start = 8.dp),
+                    )
+                }
+
+                Text(
+                    if (stopCount != null) {
+                        stringResource(R.string.estimate_leg_stops_and_duration, stopCount, durationMinutes)
+                    } else {
+                        stringResource(R.string.estimate_leg_duration_only, durationMinutes)
+                    },
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(bottom = 8.dp),
+                )
+
+                StopTimeRow(
+                    stopName = leg.leg.alightStopName,
+                    effective = leg.effectiveArrival,
+                    scheduled = leg.scheduledArrival,
+                    delayMinutes = leg.liveDelayMinutes,
+                )
+
+                if (leg.liveDelayMinutes == null) {
+                    Text(
+                        stringResource(R.string.estimate_leg_no_live_data),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
+            }
+        }
+    }
+}
+
+/** A hollow ring in the line's color, marking one end of a leg on the timeline rail. */
+@Composable
+private fun StopDot(color: Color) {
+    Box(
+        modifier = Modifier
+            .size(13.dp)
+            .background(MaterialTheme.colorScheme.surface, CircleShape)
+            .border(3.dp, color, CircleShape),
+    )
+}
+
+/**
+ * A stop's name with its time aligned right. With live data the time is colored (green on time,
+ * error color when delayed) and a delayed one additionally shows the original scheduled time
+ * struck through beneath it, the way the reference apps surface a delay.
+ */
+@Composable
+private fun StopTimeRow(stopName: String, effective: LocalDateTime, scheduled: LocalDateTime, delayMinutes: Int?) {
+    Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
+        Text(
+            stopName,
+            style = MaterialTheme.typography.titleSmall,
+            modifier = Modifier.weight(1f).padding(end = 8.dp),
+        )
+        Column(horizontalAlignment = Alignment.End) {
+            Text(
+                effective.format(timeFormatter),
+                style = MaterialTheme.typography.titleSmall,
+                color = when {
+                    delayMinutes == null -> MaterialTheme.colorScheme.onSurface
+                    delayMinutes > 0 -> MaterialTheme.colorScheme.error
+                    else -> MaterialTheme.colorScheme.primary
+                },
+            )
+            if (delayMinutes != null && delayMinutes > 0) {
+                Text(
+                    scheduled.format(timeFormatter),
+                    style = MaterialTheme.typography.bodySmall,
+                    textDecoration = TextDecoration.LineThrough,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
             }
         }
     }

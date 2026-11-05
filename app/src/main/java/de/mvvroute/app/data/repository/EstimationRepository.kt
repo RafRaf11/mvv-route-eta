@@ -30,6 +30,20 @@ val MUNICH_ZONE: ZoneId = ZoneId.of("Europe/Berlin")
 /** Live-match tolerance: how far a live departure's planned time may differ from our scheduled guess and still count as "the same trip". */
 private const val LIVE_MATCH_TOLERANCE_MINUTES = 6
 
+/**
+ * Everything the estimate screen needs that comes from resolving each leg's actual trip against
+ * the GTFS files - both produced by the same single pass over stop_times.txt, since that file is
+ * ~260MB and scanning it twice per estimate would be pure waste.
+ */
+data class RouteMapResult(
+    val mapData: RouteMapData?,
+    /**
+     * Stops travelled per leg ("5 stops"), aligned by index with [RouteEstimate.legEstimates].
+     * Null for a leg whose trip stop sequence couldn't be resolved.
+     */
+    val stopCountsPerLeg: List<Int?>,
+)
+
 class EstimationRepository(
     private val candidateDao: LegTripCandidateDao,
     private val cacheDao: GtfsCacheDao,
@@ -93,7 +107,7 @@ class EstimationRepository(
      * cached station table (e.g. a stale/partial timetable) are skipped entirely rather than
      * failing the whole map. Returns null only if nothing could be resolved.
      */
-    suspend fun mapDataFor(estimate: RouteEstimate): RouteMapData? {
+    suspend fun mapDataFor(estimate: RouteEstimate): RouteMapResult {
         val tripIds = estimate.legEstimates.map { it.tripId }.toSet()
         val queries = estimate.legEstimates.map { TripStopQuery(it.tripId, it.leg.boardStopId, it.leg.alightStopId) }
         val stationSequenceByQuery: Map<TripStopQuery, List<String>>
@@ -113,11 +127,16 @@ class EstimationRepository(
             }
 
         val segments = mutableListOf<RouteMapSegment>()
+        val stopCounts = mutableListOf<Int?>()
         for (legEstimate in estimate.legEstimates) {
             val leg = legEstimate.leg
             val query = TripStopQuery(legEstimate.tripId, leg.boardStopId, leg.alightStopId)
-            val stationIds = stationSequenceByQuery[query]?.takeIf { it.isNotEmpty() }
-                ?: listOf(leg.boardStopId, leg.alightStopId)
+            val resolvedStations = stationSequenceByQuery[query]?.takeIf { it.isNotEmpty() }
+            // Stops *travelled*, so the boarding stop itself doesn't count - a direct two-station
+            // hop reads "1 stop".
+            stopCounts += resolvedStations?.takeIf { it.size >= 2 }?.let { it.size - 1 }
+
+            val stationIds = resolvedStations ?: listOf(leg.boardStopId, leg.alightStopId)
             val stopPoints = stationIds.mapNotNull { stopFor(it)?.point }
             if (stopPoints.size < 2) continue
 
@@ -126,7 +145,9 @@ class EstimationRepository(
             segments += RouteMapSegment(leg.lineShortName, points)
         }
 
-        if (segments.isEmpty()) return null
-        return RouteMapData(segments, stopCache.values.filterNotNull())
+        return RouteMapResult(
+            mapData = if (segments.isEmpty()) null else RouteMapData(segments, stopCache.values.filterNotNull()),
+            stopCountsPerLeg = stopCounts,
+        )
     }
 }

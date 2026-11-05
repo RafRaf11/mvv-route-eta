@@ -27,10 +27,8 @@
     <string name="estimate_failure_message">No upcoming departure found for leg %1$d (%2$s from %3$s). The timetable may be out of date, or the line/stop names don\'t match the GTFS feed - check Settings.</string>
     <string name="estimate_time_summary">%1$s – %2$s · %3$d min</string>
     <string name="estimate_scheduled_duration">Scheduled would be %1$d min</string>
-    <string name="estimate_leg_arrow">→ %1$s</string>
-    <string name="estimate_leg_times">%1$s %2$s → %3$s %4$s</string>
-    <string name="estimate_leg_delay">+%1$d min delay (live)</string>
-    <string name="estimate_leg_on_time">On time (live)</string>
+    <string name="estimate_leg_stops_and_duration">%1$d stops · %2$d min</string>
+    <string name="estimate_leg_duration_only">%1$d min</string>
     <string name="estimate_leg_no_live_data">No live data - scheduled time shown</string>
 
     <!-- Settings screen -->

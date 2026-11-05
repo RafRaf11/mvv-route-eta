@@ -26,6 +26,8 @@ class EstimateViewModel(
     var useLiveData by mutableStateOf(true)
     var lineColors by mutableStateOf<Map<String, String>>(emptyMap())
     var mapData by mutableStateOf<RouteMapData?>(null)
+    /** Stops travelled per leg, aligned by index with the current result's leg estimates. */
+    var legStopCounts by mutableStateOf<List<Int?>>(emptyList())
 
     init {
         viewModelScope.launch {
@@ -43,7 +45,10 @@ class EstimateViewModel(
             result = estimateResult
             // The map follows whichever trips were actually picked for this estimate (schedule
             // can differ by time of day), not just the route's fixed board/alight stops.
-            mapData = (estimateResult as? RouteEstimateResult.Success)?.let { estimationRepository.mapDataFor(it.estimate) }
+            val mapResult = (estimateResult as? RouteEstimateResult.Success)
+                ?.let { estimationRepository.mapDataFor(it.estimate) }
+            mapData = mapResult?.mapData
+            legStopCounts = mapResult?.stopCountsPerLeg.orEmpty()
             isLoading = false
         }
     }

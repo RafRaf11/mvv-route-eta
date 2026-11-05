@@ -20,6 +20,7 @@ import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
@@ -48,7 +49,12 @@ import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.mvvroute.app.R
 import de.mvvroute.app.data.gtfs.StationStop
+import de.mvvroute.app.data.repository.JourneyOption
 import de.mvvroute.app.ui.appViewModel
+import de.mvvroute.app.ui.components.LineBadge
+import java.time.format.DateTimeFormatter
+
+private val optionTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -202,11 +208,78 @@ private fun FindFastestRouteCard(viewModel: RouteEditViewModel) {
             viewModel.planError?.let { message ->
                 Text(message, color = MaterialTheme.colorScheme.error, modifier = Modifier.padding(top = 8.dp))
             }
+
+            if (viewModel.planOptions.isNotEmpty()) {
+                Text(
+                    stringResource(R.string.route_edit_options_header),
+                    style = MaterialTheme.typography.titleSmall,
+                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
+                )
+                viewModel.planOptions.forEachIndexed { index, option ->
+                    JourneyOptionRow(
+                        option = option,
+                        lineColors = viewModel.lineColors,
+                        selected = index == viewModel.selectedPlanOption,
+                        onClick = { viewModel.applyPlanOption(index) },
+                    )
+                }
+            }
+
             Text(
                 stringResource(R.string.route_edit_find_replaces_note),
                 style = MaterialTheme.typography.bodySmall,
-                modifier = Modifier.padding(top = 4.dp),
+                modifier = Modifier.padding(top = 8.dp),
             )
+        }
+    }
+}
+
+/**
+ * One departure option in the results list: its clock window and duration, with a badge per leg
+ * giving the journey's shape at a glance. Tapping it fills the legs below in, so the list works
+ * as a picker between successive departures rather than a static readout.
+ */
+@Composable
+private fun JourneyOptionRow(
+    option: JourneyOption,
+    lineColors: Map<String, String>,
+    selected: Boolean,
+    onClick: () -> Unit,
+) {
+    Card(
+        onClick = onClick,
+        colors = CardDefaults.cardColors(
+            containerColor = if (selected) {
+                MaterialTheme.colorScheme.primaryContainer
+            } else {
+                MaterialTheme.colorScheme.surfaceVariant
+            },
+        ),
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        Column(modifier = Modifier.padding(12.dp)) {
+            Text(
+                stringResource(
+                    R.string.route_edit_option_times,
+                    option.departure.format(optionTimeFormatter),
+                    option.arrival.format(optionTimeFormatter),
+                    option.durationMinutes,
+                ),
+                style = MaterialTheme.typography.titleSmall,
+                color = if (selected) {
+                    MaterialTheme.colorScheme.onPrimaryContainer
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                },
+            )
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.padding(top = 6.dp),
+            ) {
+                for (leg in option.legs) {
+                    LineBadge(leg.lineShortName, lineColors)
+                }
+            }
         }
     }
 }

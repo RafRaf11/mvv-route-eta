@@ -8,11 +8,21 @@ import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.PlannedLeg
 import de.mvvroute.app.domain.model.ServiceCalendar
 import java.io.File
+import java.time.Duration
 import java.time.LocalDate
 import java.time.LocalDateTime
 
+/** One journey option the planner found: the legs to ride, and the clock window they span. */
+data class JourneyOption(
+    val legs: List<Leg>,
+    val departure: LocalDateTime,
+    val arrival: LocalDateTime,
+) {
+    val durationMinutes: Long get() = Duration.between(departure, arrival).toMinutes()
+}
+
 sealed interface RoutePlanResult {
-    data class Success(val legs: List<Leg>) : RoutePlanResult
+    data class Success(val options: List<JourneyOption>) : RoutePlanResult
     data object NoTimetable : RoutePlanResult
     data object NotFound : RoutePlanResult
 }
@@ -38,12 +48,13 @@ class RoutePlanningRepository(
     private var cachedKey: ConnectionsCacheKey? = null
     private var cachedConnections: List<Connection>? = null
 
-    suspend fun planFastestRoute(
+    suspend fun planJourneys(
         originStationId: String,
         originStationName: String,
         destinationStationId: String,
         destinationStationName: String,
         now: LocalDateTime,
+        maxOptions: Int = 5,
     ): RoutePlanResult {
         if (!extractedDir.isDirectory) return RoutePlanResult.NoTimetable
 
@@ -51,27 +62,41 @@ class RoutePlanningRepository(
         val today = now.toLocalDate()
         val connections = connectionsForDate(today, calendar)
 
-        val startSeconds = now.toLocalTime().toSecondOfDay()
-        val plannedLegs = ConnectionScanRouter.findFastestRoute(
+        val journeys = ConnectionScanRouter.findJourneys(
             connections,
             originStationId,
             destinationStationId,
-            startSeconds,
-        ) ?: return RoutePlanResult.NotFound
+            startSeconds = now.toLocalTime().toSecondOfDay(),
+            maxJourneys = maxOptions,
+        )
+        if (journeys.isEmpty()) return RoutePlanResult.NotFound
 
-        if (plannedLegs.isEmpty()) return RoutePlanResult.NotFound
-
-        val names = resolveStationNames(plannedLegs, originStationId, originStationName, destinationStationId, destinationStationName)
-        val legs = plannedLegs.map { planned ->
-            Leg(
-                boardStopId = planned.boardStationId,
-                boardStopName = names[planned.boardStationId] ?: planned.boardStationId,
-                lineShortName = planned.lineShortName,
-                alightStopId = planned.alightStationId,
-                alightStopName = names[planned.alightStationId] ?: planned.alightStationId,
+        val names = resolveStationNames(
+            journeys.flatMap { it.legs },
+            originStationId,
+            originStationName,
+            destinationStationId,
+            destinationStationName,
+        )
+        // GTFS seconds run from the service day's start and can exceed 24h for a past-midnight
+        // trip, so adding them to midnight rolls into the next day on its own.
+        val serviceDayStart = today.atStartOfDay()
+        val options = journeys.map { journey ->
+            JourneyOption(
+                legs = journey.legs.map { planned ->
+                    Leg(
+                        boardStopId = planned.boardStationId,
+                        boardStopName = names[planned.boardStationId] ?: planned.boardStationId,
+                        lineShortName = planned.lineShortName,
+                        alightStopId = planned.alightStationId,
+                        alightStopName = names[planned.alightStationId] ?: planned.alightStationId,
+                    )
+                },
+                departure = serviceDayStart.plusSeconds(journey.departureSeconds.toLong()),
+                arrival = serviceDayStart.plusSeconds(journey.arrivalSeconds.toLong()),
             )
         }
-        return RoutePlanResult.Success(legs)
+        return RoutePlanResult.Success(options)
     }
 
     private suspend fun connectionsForDate(date: LocalDate, calendar: ServiceCalendar): List<Connection> {

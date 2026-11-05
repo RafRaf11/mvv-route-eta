@@ -15,7 +15,16 @@ data class PlannedLeg(
     val boardStationId: String,
     val lineShortName: String,
     val alightStationId: String,
+    /** Seconds since the service day's start - can exceed 86400 for a past-midnight trip, like GTFS times. */
+    val departureSeconds: Int,
+    val arrivalSeconds: Int,
 )
+
+/** A complete origin-to-destination option: its legs, and the clock window they span. */
+data class PlannedJourney(val legs: List<PlannedLeg>) {
+    val departureSeconds: Int get() = legs.first().departureSeconds
+    val arrivalSeconds: Int get() = legs.last().arrivalSeconds
+}
 
 /**
  * Finds the earliest-arrival journey from [originStationId] to [destinationStationId] departing
@@ -37,8 +46,49 @@ object ConnectionScanRouter {
         startSeconds: Int,
     ): List<PlannedLeg>? {
         if (originStationId == destinationStationId) return emptyList()
+        return scan(connections.sortedBy { it.departureSeconds }, originStationId, destinationStationId, startSeconds)
+    }
 
+    /**
+     * Several journey options, earliest first: the fastest one leaving at or after [startSeconds],
+     * then the fastest leaving after *that* one departs, and so on. Successive departures are how
+     * a timetable actually offers alternatives - as the clock moves the best route genuinely
+     * changes, so later options naturally differ in lines and transfers, not just in time.
+     *
+     * Returns fewer than [maxJourneys] (possibly none) when the timetable runs out of departures,
+     * and an empty list if origin == destination.
+     */
+    fun findJourneys(
+        connections: List<Connection>,
+        originStationId: String,
+        destinationStationId: String,
+        startSeconds: Int,
+        maxJourneys: Int = 5,
+    ): List<PlannedJourney> {
+        if (originStationId == destinationStationId || maxJourneys <= 0) return emptyList()
+
+        // Sorted once and reused across every scan: each scan is a single linear pass, so sorting
+        // the whole network's connections per alternative would dominate the cost.
         val sorted = connections.sortedBy { it.departureSeconds }
+        val journeys = mutableListOf<PlannedJourney>()
+        var earliestDeparture = startSeconds
+
+        repeat(maxJourneys) {
+            val legs = scan(sorted, originStationId, destinationStationId, earliestDeparture)
+            if (legs.isNullOrEmpty()) return journeys
+            journeys += PlannedJourney(legs)
+            // The next option has to leave strictly later, or the same journey repeats forever.
+            earliestDeparture = legs.first().departureSeconds + 1
+        }
+        return journeys
+    }
+
+    private fun scan(
+        sorted: List<Connection>,
+        originStationId: String,
+        destinationStationId: String,
+        startSeconds: Int,
+    ): List<PlannedLeg>? {
         val earliestArrival = HashMap<String, Int>()
         val inConnection = HashMap<String, Connection>()
         val tripReached = HashSet<String>()
@@ -93,7 +143,13 @@ object ConnectionScanRouter {
             val board = hops[i].fromStationId
             var j = i
             while (j + 1 < hops.size && hops[j + 1].tripId == tripId) j++
-            legs += PlannedLeg(board, hops[i].lineShortName, hops[j].toStationId)
+            legs += PlannedLeg(
+                boardStationId = board,
+                lineShortName = hops[i].lineShortName,
+                alightStationId = hops[j].toStationId,
+                departureSeconds = hops[i].departureSeconds,
+                arrivalSeconds = hops[j].arrivalSeconds,
+            )
             i = j + 1
         }
         return legs

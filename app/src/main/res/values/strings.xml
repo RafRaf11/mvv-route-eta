@@ -59,6 +59,8 @@
     <string name="route_edit_from_label">From</string>
     <string name="route_edit_to_label">To</string>
     <string name="route_edit_swap_cd">Swap origin and destination</string>
+    <string name="route_edit_options_header">Departures</string>
+    <string name="route_edit_option_times">%1$s – %2$s · %3$d min</string>
     <string name="route_edit_searching">Searching timetable…</string>
     <string name="route_edit_find_fastest">Find fastest route</string>
     <string name="route_edit_find_wait_note">This can take up to a minute - it\'s searching the whole network, not just your usual lines.</string>

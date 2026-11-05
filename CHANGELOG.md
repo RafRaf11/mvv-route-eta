@@ -78,6 +78,16 @@ optionally adjusted with live delay data.
    additionally road-snapped via OSRM's public demo server (rail/tram never are - see Known
    limitations); and the map now shows the required OpenStreetMap tile attribution it was
    missing before.
+10. **Trip-planner redesign** (phased, from a request to look/work more like the mainstream
+    transit apps): a Settings > Appearance light/dark/system toggle (keeping this app's own
+    green/navy identity in both, rather than adopting a generic dark palette) and pill-shaped
+    line badges; a merged from/to search box with a swap button; estimate legs redrawn as
+    timeline cards (vertical rail, stop names with right-aligned times, delays shown as a colored
+    time with the scheduled one struck through, "N stops · M min"); and **multiple departure
+    options** - `ConnectionScanRouter.findJourneys()` re-scans the (once-sorted) connection list
+    for the fastest route leaving after each previous option departs, so alternatives differ in
+    lines and transfers the way the timetable actually offers them, not just in time. Tapping an
+    option fills its legs in.
 
 ## Known limitations (be aware of these)
 
@@ -127,7 +137,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-73 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+79 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

@@ -8,6 +8,7 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.mvvroute.app.data.gtfs.StationStop
 import de.mvvroute.app.data.repository.GtfsSyncRepository
+import de.mvvroute.app.data.repository.JourneyOption
 import de.mvvroute.app.data.repository.MUNICH_ZONE
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.data.repository.RoutePlanResult
@@ -46,9 +47,15 @@ class RouteEditViewModel(
     var planDestinationResults by mutableStateOf<List<StationStop>>(emptyList())
     var isPlanning by mutableStateOf(false)
     var planError by mutableStateOf<String?>(null)
+    /** Journey options from the last search, earliest departure first. */
+    var planOptions by mutableStateOf<List<JourneyOption>>(emptyList())
+    /** Which option's legs are currently filled in below, so the list can show which one is active. */
+    var selectedPlanOption by mutableStateOf<Int?>(null)
+    var lineColors by mutableStateOf<Map<String, String>>(emptyMap())
 
     init {
         recheckTimetable()
+        viewModelScope.launch { lineColors = gtfsSyncRepository.lineColors() }
         if (routeId != null) {
             viewModelScope.launch {
                 val route = routeRepository.getRoute(routeId)
@@ -266,8 +273,10 @@ class RouteEditViewModel(
         }
         planError = null
         isPlanning = true
+        planOptions = emptyList()
+        selectedPlanOption = null
         viewModelScope.launch {
-            val result = routePlanningRepository.planFastestRoute(
+            val result = routePlanningRepository.planJourneys(
                 originStationId = planOriginStopId,
                 originStationName = planOriginStopName,
                 destinationStationId = planDestinationStopId,
@@ -277,22 +286,10 @@ class RouteEditViewModel(
             isPlanning = false
             when (result) {
                 is RoutePlanResult.Success -> {
-                    legs.clear()
-                    legs.addAll(
-                        result.legs.map { leg ->
-                            LegDraft(
-                                boardStopId = leg.boardStopId,
-                                boardStopName = leg.boardStopName,
-                                lineShortName = leg.lineShortName,
-                                alightStopId = leg.alightStopId,
-                                alightStopName = leg.alightStopName,
-                            )
-                        },
-                    )
-                    for (leg in legs) loadAvailableLines(leg)
-                    if (routeName.isBlank()) {
-                        routeName = "$planOriginStopName to $planDestinationStopName"
-                    }
+                    planOptions = result.options
+                    // Fill in the earliest option straight away so the legs below aren't empty,
+                    // while the list stays on screen to switch to a later departure.
+                    applyPlanOption(0)
                 }
                 RoutePlanResult.NotFound ->
                     planError = "No route found today between these stops within the next 30 hours. " +
@@ -300,6 +297,27 @@ class RouteEditViewModel(
                 RoutePlanResult.NoTimetable ->
                     planError = "No timetable downloaded yet - go to Settings and tap \"Update timetable\" first."
             }
+        }
+    }
+
+    fun applyPlanOption(index: Int) {
+        val option = planOptions.getOrNull(index) ?: return
+        selectedPlanOption = index
+        legs.clear()
+        legs.addAll(
+            option.legs.map { leg ->
+                LegDraft(
+                    boardStopId = leg.boardStopId,
+                    boardStopName = leg.boardStopName,
+                    lineShortName = leg.lineShortName,
+                    alightStopId = leg.alightStopId,
+                    alightStopName = leg.alightStopName,
+                )
+            },
+        )
+        for (leg in legs) loadAvailableLines(leg)
+        if (routeName.isBlank()) {
+            routeName = "$planOriginStopName to $planDestinationStopName"
         }
     }
 

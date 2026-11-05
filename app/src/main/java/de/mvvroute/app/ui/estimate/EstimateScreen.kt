@@ -2,6 +2,8 @@ package de.mvvroute.app.ui.estimate
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import android.content.Context
+import android.content.Intent
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -43,6 +45,7 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
@@ -62,6 +65,7 @@ import androidx.compose.ui.window.DialogProperties
 import de.mvvroute.app.R
 import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.data.location.DeviceLocationProvider
+import de.mvvroute.app.data.repository.MUNICH_ZONE
 import de.mvvroute.app.domain.model.LegEstimate
 import de.mvvroute.app.domain.model.LegTransfer
 import de.mvvroute.app.domain.model.MapPoint
@@ -75,8 +79,42 @@ import de.mvvroute.app.ui.components.resolveLineColor
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
+import kotlinx.coroutines.delay
 
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+
+/** How often the "departs in N min" countdown re-reads the clock. */
+private const val COUNTDOWN_TICK_MILLIS = 30_000L
+
+/**
+ * Hands the itinerary to the system share sheet as plain text - readable in any messaging app,
+ * with no link or app-specific format to go stale. Times are the effective (live where known) ones.
+ */
+private fun Context.shareJourney(chooserTitle: String, routeName: String, estimate: RouteEstimate) {
+    val summary = buildString {
+        if (routeName.isNotBlank()) appendLine(routeName)
+        appendLine(
+            "${estimate.effectiveDeparture.format(timeFormatter)} - " +
+                "${estimate.effectiveArrival.format(timeFormatter)} " +
+                "(${estimate.effectiveTotalDuration.toMinutes()} min)",
+        )
+        for (leg in estimate.legEstimates) {
+            appendLine()
+            appendLine("${leg.leg.lineShortName} -> ${leg.headsign.ifBlank { leg.leg.alightStopName }}")
+            appendLine(
+                "  ${leg.leg.boardStopName} ${leg.effectiveDeparture.format(timeFormatter)}" +
+                    " -> ${leg.leg.alightStopName} ${leg.effectiveArrival.format(timeFormatter)}",
+            )
+        }
+    }
+
+    val intent = Intent(Intent.ACTION_SEND).apply {
+        type = "text/plain"
+        putExtra(Intent.EXTRA_TEXT, summary.trim())
+        if (routeName.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, routeName)
+    }
+    startActivity(Intent.createChooser(intent, chooserTitle))
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -84,6 +122,9 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
     val viewModel = appViewModel { container ->
         EstimateViewModel(routeId, container.routeRepository, container.estimationRepository, container.gtfsSyncRepository)
     }
+    val context = LocalContext.current
+    val shareTitle = stringResource(R.string.estimate_share_title)
+    val successResult = viewModel.result as? RouteEstimateResult.Success
 
     Scaffold(
         topBar = {
@@ -94,10 +135,27 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                         Icon(Icons.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
                     }
                 },
+                actions = {
+                    // Only offer sharing once there's an actual itinerary to describe.
+                    if (successResult != null) {
+                        val routeName = viewModel.route?.name.orEmpty()
+                        IconButton(
+                            onClick = {
+                                context.shareJourney(shareTitle, routeName, successResult.estimate)
+                            },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_share),
+                                contentDescription = stringResource(R.string.cd_share_route),
+                            )
+                        }
+                    }
+                },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary,
                     navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
+                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
                 ),
             )
         },
@@ -375,6 +433,17 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail
  */
 @Composable
 private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, String>) {
+    // Re-read the clock periodically so "departs in N min" counts down while the screen is open,
+    // rather than freezing at whatever it said when the estimate was produced.
+    var now by remember { mutableStateOf(LocalDateTime.now(MUNICH_ZONE)) }
+    LaunchedEffect(Unit) {
+        while (true) {
+            delay(COUNTDOWN_TICK_MILLIS)
+            now = LocalDateTime.now(MUNICH_ZONE)
+        }
+    }
+    val minutesUntilDeparture = Duration.between(now, estimate.effectiveDeparture).toMinutes()
+
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
@@ -389,6 +458,16 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
                 ),
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
+            )
+            Text(
+                when {
+                    minutesUntilDeparture > 0 -> stringResource(R.string.estimate_departs_in, minutesUntilDeparture)
+                    minutesUntilDeparture == 0L -> stringResource(R.string.estimate_departs_now)
+                    else -> stringResource(R.string.estimate_departed)
+                },
+                style = MaterialTheme.typography.titleSmall,
+                color = MaterialTheme.colorScheme.onPrimaryContainer,
+                modifier = Modifier.padding(top = 2.dp),
             )
             if (estimate.hasLiveData && estimate.effectiveTotalDuration != estimate.scheduledTotalDuration) {
                 Text(

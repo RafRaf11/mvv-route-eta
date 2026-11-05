@@ -56,6 +56,7 @@ class RouteEstimationEngine(
 
             legEstimates += LegEstimate(
                 leg = leg,
+                tripId = resolved.candidate.tripId,
                 headsign = resolved.candidate.headsign,
                 scheduledDeparture = resolved.departure,
                 scheduledArrival = resolved.arrival,

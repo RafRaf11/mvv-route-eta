@@ -43,6 +43,7 @@ class GtfsImporterTest {
             R1,ag1,U3,Real U3,1,,,,
             R2,ag1,U3,SEV U3,3,,,,
             R3,ag1,N1,Night Bus,3,,,,
+            R4,ag1,X1,Test Line,1,,,,
             """.trimIndent(),
         )
 
@@ -53,6 +54,7 @@ class GtfsImporterTest {
             R1,SVC1,T1,,B City,,0
             R2,SVC1,T2,,SEV C City,,0
             R3,SVC2,T3,,Overflow,,0
+            R4,SVC1,T4,,X Line,,0
             """.trimIndent(),
         )
 
@@ -66,6 +68,10 @@ class GtfsImporterTest {
             T2,08:15:00,08:15:00,PC1,2,,0,0,,1
             T3,24:50:00,24:50:00,PC1,1,,0,0,,1
             T3,25:10:00,25:10:00,PD1,2,,0,0,,1
+            T4,09:00:00,09:00:00,PA1,1,,0,0,,1
+            T4,09:05:00,09:05:00,PB1,2,,0,0,,1
+            T4,09:10:00,09:10:00,PC1,3,,0,0,,1
+            T4,09:15:00,09:15:00,PD1,4,,0,0,,1
             """.trimIndent(),
         )
 
@@ -155,10 +161,10 @@ class GtfsImporterTest {
     fun `reads which lines serve each station`() = runTest {
         val stationLines = importer.readStationLines(gtfsDir)
 
-        assertEquals(setOf("U3"), stationLines["STA"])
-        assertEquals(setOf("U3"), stationLines["STB"])
-        assertEquals(setOf("U3", "N1"), stationLines["STC"])
-        assertEquals(setOf("N1"), stationLines["STD"])
+        assertEquals(setOf("U3", "X1"), stationLines["STA"])
+        assertEquals(setOf("U3", "X1"), stationLines["STB"])
+        assertEquals(setOf("U3", "N1", "X1"), stationLines["STC"])
+        assertEquals(setOf("N1", "X1"), stationLines["STD"])
         assertTrue(stationLines["does-not-exist"].isNullOrEmpty())
     }
 
@@ -168,7 +174,8 @@ class GtfsImporterTest {
 
         val connections = importer.buildConnectionsForDate(gtfsDir, LocalDate.of(2026, 11, 5), calendar)
 
-        assertEquals(2, connections.size)
+        // T1 (1 hop) + T2 (1 hop) + T4 (3 hops across its 4 stops) = 5.
+        assertEquals(5, connections.size)
         val t1 = connections.single { it.tripId == "T1" }
         assertEquals("STA", t1.fromStationId)
         assertEquals("STB", t1.toStationId)
@@ -179,6 +186,8 @@ class GtfsImporterTest {
         val t2 = connections.single { it.tripId == "T2" }
         assertEquals("STA", t2.fromStationId)
         assertEquals("STC", t2.toStationId)
+
+        assertEquals(3, connections.count { it.tripId == "T4" })
     }
 
     @Test
@@ -235,6 +244,33 @@ class GtfsImporterTest {
         val info = importer.readFeedInfo(gtfsDir)
         assertEquals("test-version", info.version)
         assertEquals("MVV", info.publisherName)
+    }
+
+    @Test
+    fun `resolves the full intermediate stop sequence for a specific trip`() = runTest {
+        val query = TripStopQuery(tripId = "T4", boardStationId = "STA", alightStationId = "STC")
+
+        val result = importer.readTripStopSequence(gtfsDir, listOf(query))
+
+        assertEquals(listOf("STA", "STB", "STC"), result[query])
+    }
+
+    @Test
+    fun `intermediate stop sequence excludes stops after the alight station`() = runTest {
+        val query = TripStopQuery(tripId = "T4", boardStationId = "STA", alightStationId = "STB")
+
+        val result = importer.readTripStopSequence(gtfsDir, listOf(query))
+
+        assertEquals(listOf("STA", "STB"), result[query])
+    }
+
+    @Test
+    fun `intermediate stop sequence is empty for a trip that was never found`() = runTest {
+        val query = TripStopQuery(tripId = "does-not-exist", boardStationId = "STA", alightStationId = "STB")
+
+        val result = importer.readTripStopSequence(gtfsDir, listOf(query))
+
+        assertEquals(emptyList<String>(), result[query])
     }
 
     @Test

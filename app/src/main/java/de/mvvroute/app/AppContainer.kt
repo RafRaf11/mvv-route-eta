@@ -25,6 +25,7 @@ class AppContainer(application: Application) {
     val estimationRepository = EstimationRepository(
         candidateDao = db.legTripCandidateDao(),
         cacheDao = db.gtfsCacheDao(),
+        gtfsRootDir = gtfsRootDir,
         mvgApiClient = MvgApiClient(httpClient),
     )
     val gtfsSyncRepository = GtfsSyncRepository(

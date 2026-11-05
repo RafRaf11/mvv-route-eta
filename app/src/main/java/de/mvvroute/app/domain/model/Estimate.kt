@@ -5,6 +5,8 @@ import java.time.LocalDateTime
 
 data class LegEstimate(
     val leg: Leg,
+    /** The specific GTFS trip chosen for this leg at estimate time - which stations it actually stops at can differ by time of day/calendar, so the map needs this, not just the leg's board/alight stops. */
+    val tripId: String,
     val headsign: String,
     val scheduledDeparture: LocalDateTime,
     val scheduledArrival: LocalDateTime,

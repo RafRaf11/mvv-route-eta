@@ -76,8 +76,10 @@ optionally adjusted with live delay data.
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the downloaded MVV feed's `shapes.txt` is empty (header row only, no
-  actual geometry). The map draws **straight lines** between each leg's board/alight stops, not
-  the real street/rail path the official app shows.
+  actual geometry). The map draws **straight hops between every real stop** the chosen trip calls
+  at (not just a leg's board/alight stops - every intermediate station is resolved and marked
+  too), which traces a line's actual corridor reasonably well for rail/tram, but it's still not
+  the real street/rail curve the official app shows.
 - **Live delay data is unofficial**: MVG's terms reserve the right to restrict automated access,
   and the endpoint has changed before. The in-app toggle lets you fall back to schedule-only data
   if it ever breaks.

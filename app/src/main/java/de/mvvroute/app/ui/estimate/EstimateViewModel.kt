@@ -29,12 +29,8 @@ class EstimateViewModel(
 
     init {
         viewModelScope.launch {
-            val loadedRoute = routeRepository.getRoute(routeId)
-            route = loadedRoute
+            route = routeRepository.getRoute(routeId)
             lineColors = gtfsSyncRepository.lineColors()
-            if (loadedRoute != null) {
-                mapData = estimationRepository.mapDataFor(loadedRoute)
-            }
             estimateNow()
         }
     }
@@ -43,7 +39,11 @@ class EstimateViewModel(
         val currentRoute = route ?: return
         viewModelScope.launch {
             isLoading = true
-            result = estimationRepository.estimateNow(currentRoute, useLiveData)
+            val estimateResult = estimationRepository.estimateNow(currentRoute, useLiveData)
+            result = estimateResult
+            // The map follows whichever trips were actually picked for this estimate (schedule
+            // can differ by time of day), not just the route's fixed board/alight stops.
+            mapData = (estimateResult as? RouteEstimateResult.Success)?.let { estimationRepository.mapDataFor(it.estimate) }
             isLoading = false
         }
     }

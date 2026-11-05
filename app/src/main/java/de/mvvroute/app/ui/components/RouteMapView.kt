@@ -25,10 +25,10 @@ private const val SEGMENT_STROKE_WIDTH_PX = 10f
 private const val BOUNDING_BOX_PADDING_PX = 48
 
 /**
- * A pannable OSM-tile map showing a journey's legs as colored straight lines with stop markers -
- * the MVV-App's own map view, minus the real street/rail path: this GTFS feed has no shapes.txt
- * data, so [RouteMapData]'s segments are "as the crow flies" between each leg's stops, not the
- * actual route geometry.
+ * A pannable OSM-tile map showing a journey's legs as colored lines through every real stop each
+ * leg's trip calls at, with a marker at each one - the MVV-App's own map view, minus the real
+ * street/rail path: this GTFS feed has no shapes.txt data at all, so each [RouteMapData] segment
+ * is straight hops stop-to-stop, not the actual route geometry.
  */
 @Composable
 fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifier: Modifier = Modifier) {
@@ -58,12 +58,7 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
             for (segment in mapData.segments) {
                 val color = resolveLineColor(segment.lineShortName, lineColors).toArgb()
                 val polyline = Polyline(mapView).apply {
-                    setPoints(
-                        listOf(
-                            GeoPoint(segment.from.lat, segment.from.lon),
-                            GeoPoint(segment.to.lat, segment.to.lon),
-                        ),
-                    )
+                    setPoints(segment.points.map { GeoPoint(it.lat, it.lon) })
                     outlinePaint.color = color
                     outlinePaint.strokeWidth = SEGMENT_STROKE_WIDTH_PX
                 }

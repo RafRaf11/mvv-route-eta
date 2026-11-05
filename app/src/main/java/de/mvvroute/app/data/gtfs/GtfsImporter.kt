@@ -27,6 +27,13 @@ data class GtfsCalendarData(
     fun toServiceCalendar(): ServiceCalendar = ServiceCalendar(rules, exceptions)
 }
 
+/** A specific trip's board/alight station pair to resolve the intermediate stops of - see [GtfsImporter.readTripStopSequence]. */
+data class TripStopQuery(val tripId: String, val boardStationId: String, val alightStationId: String)
+
+/** Collapses adjacent duplicates (e.g. a platform change mapped to the same parent station twice in a row). */
+private fun List<String>.distinctConsecutive(): List<String> =
+    fold(mutableListOf<String>()) { acc, id -> if (acc.lastOrNull() != id) acc.add(id); acc }
+
 private data class TripMeta(val routeId: String, val serviceId: String, val headsign: String)
 private data class StopEvent(val stationId: String, val stopSequence: Int, val arrival: GtfsTime, val departure: GtfsTime)
 
@@ -284,6 +291,53 @@ class GtfsImporter {
 
         GtfsImportResult(candidatesByLeg, unmatchedLines)
     }
+
+    /**
+     * Resolves the full stop-by-stop path (every real station the trip calls at, board through
+     * alight inclusive, in visiting order) for a small set of specific trips - e.g. the exact
+     * trips a [de.mvvroute.app.domain.model.RouteEstimate] actually picked, for the map view. A
+     * single targeted pass over stop_times.txt keyed on [queries]' trip ids; nothing here assumes
+     * the trip ids came from the same route, so the caller can batch across every leg at once.
+     */
+    suspend fun readTripStopSequence(gtfsDir: File, queries: List<TripStopQuery>): Map<TripStopQuery, List<String>> =
+        withContext(Dispatchers.IO) {
+            if (queries.isEmpty()) return@withContext emptyMap()
+            val tripIds = queries.map { it.tripId }.toSet()
+
+            val stationIdForStop = HashMap<String, String>()
+            reader(gtfsDir, "stops.txt").use { table ->
+                table.forEachRow { row ->
+                    val stopId = row["stop_id"].orEmpty()
+                    val parent = row["parent_station"].orEmpty()
+                    stationIdForStop[stopId] = parent.ifEmpty { stopId }
+                }
+            }
+
+            val eventsByTrip = HashMap<String, MutableList<Pair<Int, String>>>()
+            reader(gtfsDir, "stop_times.txt").use { table ->
+                table.forEachRow { row ->
+                    val tripId = row["trip_id"].orEmpty()
+                    if (tripId in tripIds) {
+                        val stationId = stationIdForStop[row["stop_id"].orEmpty()] ?: return@forEachRow
+                        val sequence = row["stop_sequence"]?.toIntOrNull() ?: 0
+                        eventsByTrip.getOrPut(tripId) { mutableListOf() } += sequence to stationId
+                    }
+                }
+            }
+
+            queries.associateWith { query ->
+                val events = eventsByTrip[query.tripId]?.sortedBy { it.first }.orEmpty()
+                val boardSequence = events.firstOrNull { it.second == query.boardStationId }?.first
+                val alightSequence = events.firstOrNull { it.second == query.alightStationId }?.first
+                if (boardSequence == null || alightSequence == null || boardSequence > alightSequence) {
+                    emptyList()
+                } else {
+                    events.filter { it.first in boardSequence..alightSequence }
+                        .map { it.second }
+                        .distinctConsecutive()
+                }
+            }
+        }
 
     /**
      * Every scheduled hop (trip, consecutive stop pair) whose service runs on [date], network-wide -

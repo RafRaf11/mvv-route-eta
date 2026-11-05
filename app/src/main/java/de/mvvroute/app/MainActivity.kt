@@ -3,8 +3,12 @@ package de.mvvroute.app
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.runtime.getValue
+import androidx.compose.foundation.isSystemInDarkTheme
+import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.getValue
+import androidx.core.view.WindowCompat
+import de.mvvroute.app.data.preferences.ThemeMode
 import de.mvvroute.app.ui.AppNavHost
 import de.mvvroute.app.ui.theme.MvvRouteTheme
 
@@ -15,6 +19,20 @@ class MainActivity : ComponentActivity() {
         val container = (application as MvvRouteApplication).container
         setContent {
             val themeMode by container.themePreferences.themeMode.collectAsState()
+            val useDarkColors = when (themeMode) {
+                ThemeMode.SYSTEM -> isSystemInDarkTheme()
+                ThemeMode.LIGHT -> false
+                ThemeMode.DARK -> true
+            }
+            // enableEdgeToEdge() alone only reacts to the system's own dark-mode setting, not
+            // this app's manual Settings > Appearance override - without this, picking "Dark"
+            // while the system is in light mode (or vice versa) left the status/navigation bar
+            // icons in the wrong contrast for our actual background.
+            LaunchedEffect(useDarkColors) {
+                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
+                insetsController.isAppearanceLightStatusBars = !useDarkColors
+                insetsController.isAppearanceLightNavigationBars = !useDarkColors
+            }
             MvvRouteTheme(themeMode = themeMode) {
                 AppNavHost()
             }

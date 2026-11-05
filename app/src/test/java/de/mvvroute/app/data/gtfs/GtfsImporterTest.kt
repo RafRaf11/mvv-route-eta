@@ -274,6 +274,16 @@ class GtfsImporterTest {
     }
 
     @Test
+    fun `resolves route_type per trip for road-routing decisions`() = runTest {
+        val routeTypes = importer.readRouteTypes(gtfsDir, setOf("T1", "T2", "T3", "does-not-exist"))
+
+        assertEquals(1, routeTypes["T1"]) // real U3 - subway, not road-based
+        assertEquals(3, routeTypes["T2"]) // SEV U3 - rail-replacement bus
+        assertEquals(3, routeTypes["T3"]) // N1 - night bus
+        assertTrue(!routeTypes.containsKey("does-not-exist"))
+    }
+
+    @Test
     fun `reads calendar rules`() = runTest {
         val calendar = importer.readCalendar(gtfsDir)
         assertEquals(setOf("SVC1", "SVC2"), calendar.rules.map { it.serviceId }.toSet())

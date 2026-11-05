@@ -5,6 +5,7 @@ import de.mvvroute.app.data.db.AppDatabase
 import de.mvvroute.app.data.gtfs.GtfsDownloader
 import de.mvvroute.app.data.mvg.MvgApiClient
 import de.mvvroute.app.data.repository.EstimationRepository
+import de.mvvroute.app.data.routing.OsrmRoutingClient
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.data.repository.RoutePlanningRepository
@@ -27,6 +28,7 @@ class AppContainer(application: Application) {
         cacheDao = db.gtfsCacheDao(),
         gtfsRootDir = gtfsRootDir,
         mvgApiClient = MvgApiClient(httpClient),
+        roadRoutingClient = OsrmRoutingClient(httpClient),
     )
     val gtfsSyncRepository = GtfsSyncRepository(
         gtfsRootDir = gtfsRootDir,

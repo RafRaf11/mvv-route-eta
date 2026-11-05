@@ -30,6 +30,15 @@ data class GtfsCalendarData(
 /** A specific trip's board/alight station pair to resolve the intermediate stops of - see [GtfsImporter.readTripStopSequence]. */
 data class TripStopQuery(val tripId: String, val boardStationId: String, val alightStationId: String)
 
+/**
+ * GTFS `route_type` values (per the spec) whose vehicles actually run on the road network, so
+ * road-routing (map-matching a straight stop-to-stop line onto real streets) is a meaningful
+ * approximation of their real path: 3 = Bus, 11 = Trolleybus. Everything else (tram, subway,
+ * rail, ferry, cable car, funicular, monorail) runs on dedicated infrastructure a road router
+ * would get wrong, so those stay as straight stop-to-stop hops.
+ */
+val ROAD_BASED_GTFS_ROUTE_TYPES = setOf(3, 11)
+
 /** Collapses adjacent duplicates (e.g. a platform change mapped to the same parent station twice in a row). */
 private fun List<String>.distinctConsecutive(): List<String> =
     fold(mutableListOf<String>()) { acc, id -> if (acc.lastOrNull() != id) acc.add(id); acc }
@@ -338,6 +347,34 @@ class GtfsImporter {
                 }
             }
         }
+
+    /**
+     * GTFS `route_type` for each of [tripIds]' routes - e.g. to tell a bus leg (road-routable; see
+     * [ROAD_BASED_GTFS_ROUTE_TYPES]) from a rail/tram one for the map view. Trips with no match
+     * (not found, or a route with no parseable route_type) are simply absent from the result.
+     */
+    suspend fun readRouteTypes(gtfsDir: File, tripIds: Set<String>): Map<String, Int> = withContext(Dispatchers.IO) {
+        if (tripIds.isEmpty()) return@withContext emptyMap()
+
+        val routeIdByTrip = HashMap<String, String>()
+        reader(gtfsDir, "trips.txt").use { table ->
+            table.forEachRow { row ->
+                val tripId = row["trip_id"].orEmpty()
+                if (tripId in tripIds) {
+                    routeIdByTrip[tripId] = row["route_id"].orEmpty()
+                }
+            }
+        }
+
+        val routeTypeById = HashMap<String, Int>()
+        reader(gtfsDir, "routes.txt").use { table ->
+            table.forEachRow { row ->
+                row["route_type"]?.toIntOrNull()?.let { routeTypeById[row["route_id"].orEmpty()] = it }
+            }
+        }
+
+        routeIdByTrip.mapNotNull { (tripId, routeId) -> routeTypeById[routeId]?.let { tripId to it } }.toMap()
+    }
 
     /**
      * Every scheduled hop (trip, consecutive stop pair) whose service runs on [date], network-wide -

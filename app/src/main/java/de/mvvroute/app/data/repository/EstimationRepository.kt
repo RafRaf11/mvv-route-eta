@@ -3,8 +3,10 @@ package de.mvvroute.app.data.repository
 import de.mvvroute.app.data.db.dao.GtfsCacheDao
 import de.mvvroute.app.data.db.dao.LegTripCandidateDao
 import de.mvvroute.app.data.gtfs.GtfsImporter
+import de.mvvroute.app.data.gtfs.ROAD_BASED_GTFS_ROUTE_TYPES
 import de.mvvroute.app.data.gtfs.TripStopQuery
 import de.mvvroute.app.data.mvg.MvgApiClient
+import de.mvvroute.app.data.routing.OsrmRoutingClient
 import de.mvvroute.app.domain.model.GtfsTime
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.LegTripCandidate
@@ -34,6 +36,7 @@ class EstimationRepository(
     private val gtfsRootDir: File,
     private val mvgApiClient: MvgApiClient = MvgApiClient(),
     private val importer: GtfsImporter = GtfsImporter(),
+    private val roadRoutingClient: OsrmRoutingClient = OsrmRoutingClient(),
 ) {
     private val extractedDir: File get() = File(gtfsRootDir, "extracted")
 
@@ -82,18 +85,25 @@ class EstimationRepository(
     /**
      * Resolves a resolved estimate's legs into map-ready geometry: for each leg, every real
      * station its *actual chosen trip* calls at between board and alight (see
-     * [RouteMapSegment]'s kdoc for why this still isn't the real street/rail curve). Falls back to
-     * a plain two-point board-to-alight segment for a leg if the detailed stop sequence can't be
-     * resolved (feed not on disk, trip not found) - degraded, not missing. Legs whose stop
-     * coordinates aren't in the cached station table (e.g. a stale/partial timetable) are skipped
-     * entirely rather than failing the whole map. Returns null only if nothing could be resolved.
+     * [RouteMapSegment]'s kdoc for why this still isn't the real street/rail curve - except for a
+     * bus leg, where [roadRoutingClient] snaps those same stop coordinates onto the real road
+     * network; see its kdoc for the trade-offs of that). Falls back to a plain two-point
+     * board-to-alight segment for a leg if the detailed stop sequence can't be resolved (feed not
+     * on disk, trip not found) - degraded, not missing. Legs whose stop coordinates aren't in the
+     * cached station table (e.g. a stale/partial timetable) are skipped entirely rather than
+     * failing the whole map. Returns null only if nothing could be resolved.
      */
     suspend fun mapDataFor(estimate: RouteEstimate): RouteMapData? {
+        val tripIds = estimate.legEstimates.map { it.tripId }.toSet()
         val queries = estimate.legEstimates.map { TripStopQuery(it.tripId, it.leg.boardStopId, it.leg.alightStopId) }
-        val stationSequenceByQuery = if (extractedDir.isDirectory) {
-            importer.readTripStopSequence(extractedDir, queries)
+        val stationSequenceByQuery: Map<TripStopQuery, List<String>>
+        val routeTypeByTrip: Map<String, Int>
+        if (extractedDir.isDirectory) {
+            stationSequenceByQuery = importer.readTripStopSequence(extractedDir, queries)
+            routeTypeByTrip = importer.readRouteTypes(extractedDir, tripIds)
         } else {
-            emptyMap()
+            stationSequenceByQuery = emptyMap()
+            routeTypeByTrip = emptyMap()
         }
 
         val stopCache = HashMap<String, MapStop?>()
@@ -108,8 +118,11 @@ class EstimationRepository(
             val query = TripStopQuery(legEstimate.tripId, leg.boardStopId, leg.alightStopId)
             val stationIds = stationSequenceByQuery[query]?.takeIf { it.isNotEmpty() }
                 ?: listOf(leg.boardStopId, leg.alightStopId)
-            val points = stationIds.mapNotNull { stopFor(it)?.point }
-            if (points.size < 2) continue
+            val stopPoints = stationIds.mapNotNull { stopFor(it)?.point }
+            if (stopPoints.size < 2) continue
+
+            val isRoadBased = routeTypeByTrip[legEstimate.tripId] in ROAD_BASED_GTFS_ROUTE_TYPES
+            val points = if (isRoadBased) roadRoutingClient.roadRoute(stopPoints) ?: stopPoints else stopPoints
             segments += RouteMapSegment(leg.lineShortName, points)
         }
 

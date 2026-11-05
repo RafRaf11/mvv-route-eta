@@ -24,6 +24,7 @@ import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
+import org.osmdroid.views.overlay.CopyrightOverlay
 import org.osmdroid.views.overlay.Marker
 import org.osmdroid.views.overlay.Polyline
 
@@ -85,6 +86,10 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
                 }
                 mapView.overlays.add(marker)
             }
+
+            // OSM's tile usage policy requires visible attribution on the map; this also credits
+            // bus legs' road-snapped routing, which is computed from the same OSM road network.
+            mapView.overlays.add(CopyrightOverlay(context))
 
             val points = mapData.stops.map { GeoPoint(it.point.lat, it.point.lon) }
             if (points.isNotEmpty()) {

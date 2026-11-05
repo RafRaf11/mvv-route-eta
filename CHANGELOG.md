@@ -72,14 +72,24 @@ optionally adjusted with live delay data.
    parsed per-day connection graph instead of re-streaming `stop_times.txt` on every search; a
    typed `GtfsDownloadException` replaces a plain `IllegalStateException`; and a GitHub Actions
    workflow now runs the unit test suite and a debug build on every push/PR.
+9. **Route map overhaul**: the map thumbnail moved to the end of the leg list, shrunk, and gained
+   a tap-to-expand full-screen view; every real stop a leg's chosen trip calls at (not just
+   board/alight) is now resolved, drawn, and labeled with its station name; bus legs are
+   additionally road-snapped via OSRM's public demo server (rail/tram never are - see Known
+   limitations); and the map now shows the required OpenStreetMap tile attribution it was
+   missing before.
 
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the downloaded MVV feed's `shapes.txt` is empty (header row only, no
   actual geometry). The map draws **straight hops between every real stop** the chosen trip calls
-  at (not just a leg's board/alight stops - every intermediate station is resolved and marked
-  too), which traces a line's actual corridor reasonably well for rail/tram, but it's still not
-  the real street/rail curve the official app shows.
+  at (not just a leg's board/alight stops - every intermediate station is resolved, marked, and
+  labeled too). For a bus leg specifically (GTFS `route_type` 3 or 11), those same stop
+  coordinates are additionally snapped onto the real road network via OSRM's public demo server
+  (`OsrmRoutingClient`) - another unofficial, no-guarantees dependency, same spirit as the MVG live
+  API, that silently falls back to the straight stop-to-stop line on any failure. Rail/tram/subway
+  legs are *never* road-routed (dedicated infrastructure - a road router would get them wrong) and
+  stay as straight stop-to-stop hops, which still trace a rail line's real corridor reasonably well.
 - **Live delay data is unofficial**: MVG's terms reserve the right to restrict automated access,
   and the endpoint has changed before. The in-app toggle lets you fall back to schedule-only data
   if it ever breaks.
@@ -117,12 +127,14 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-64 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+73 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),
 the MVG live API client (against real captured JSON, not invented fixtures), the GTFS downloader's
-conditional-update check and error handling (against a mock server), and line-color resolution.
+conditional-update check and error handling (against a mock server), the intermediate-stop-sequence
+and route_type resolution used for the map view, the OSRM road-routing client (against a mock
+server), and line-color resolution.
 No instrumented/UI tests — this environment has no Android emulator, so UI correctness has been
 verified by the user on a real device after each build. Repository-level classes that wrap Room
 DAOs (`GtfsSyncRepository`, `RoutePlanningRepository`, `EstimationRepository`) aren't unit-tested

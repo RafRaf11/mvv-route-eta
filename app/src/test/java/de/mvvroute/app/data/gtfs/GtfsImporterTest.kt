@@ -252,7 +252,21 @@ class GtfsImporterTest {
 
         val result = importer.readTripStopSequence(gtfsDir, listOf(query))
 
-        assertEquals(listOf("STA", "STB", "STC"), result[query])
+        assertEquals(listOf("STA", "STB", "STC"), result[query]?.map { it.stationId })
+    }
+
+    @Test
+    fun `each resolved stop carries the trip's call times`() = runTest {
+        val query = TripStopQuery(tripId = "T4", boardStationId = "STA", alightStationId = "STC")
+
+        val calls = importer.readTripStopSequence(gtfsDir, listOf(query))[query].orEmpty()
+
+        // T4 calls at 09:00, 09:05, 09:10 - the times the expandable stop list shows.
+        assertEquals(
+            listOf(9 * 3600, 9 * 3600 + 300, 9 * 3600 + 600),
+            calls.map { it.arrivalSeconds },
+        )
+        assertEquals(9 * 3600, calls.first().departureSeconds)
     }
 
     @Test
@@ -261,7 +275,7 @@ class GtfsImporterTest {
 
         val result = importer.readTripStopSequence(gtfsDir, listOf(query))
 
-        assertEquals(listOf("STA", "STB"), result[query])
+        assertEquals(listOf("STA", "STB"), result[query]?.map { it.stationId })
     }
 
     @Test
@@ -270,7 +284,7 @@ class GtfsImporterTest {
 
         val result = importer.readTripStopSequence(gtfsDir, listOf(query))
 
-        assertEquals(emptyList<String>(), result[query])
+        assertEquals(emptyList<TripStopCall>(), result[query])
     }
 
     @Test

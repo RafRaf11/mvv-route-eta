@@ -6,6 +6,7 @@ import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.mvvroute.app.data.repository.EstimationRepository
+import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.domain.model.PreferredRoute
@@ -26,8 +27,8 @@ class EstimateViewModel(
     var useLiveData by mutableStateOf(true)
     var lineColors by mutableStateOf<Map<String, String>>(emptyMap())
     var mapData by mutableStateOf<RouteMapData?>(null)
-    /** Stops travelled per leg, aligned by index with the current result's leg estimates. */
-    var legStopCounts by mutableStateOf<List<Int?>>(emptyList())
+    /** What each leg's trip calls at, aligned by index with the current result's leg estimates. */
+    var legStopDetails by mutableStateOf<List<LegStopDetail?>>(emptyList())
 
     init {
         viewModelScope.launch {
@@ -48,7 +49,7 @@ class EstimateViewModel(
             val mapResult = (estimateResult as? RouteEstimateResult.Success)
                 ?.let { estimationRepository.mapDataFor(it.estimate) }
             mapData = mapResult?.mapData
-            legStopCounts = mapResult?.stopCountsPerLeg.orEmpty()
+            legStopDetails = mapResult?.stopDetailsPerLeg.orEmpty()
             isLoading = false
         }
     }

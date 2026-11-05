@@ -2,6 +2,7 @@ package de.mvvroute.app.ui.estimate
 
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
@@ -50,6 +52,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.mvvroute.app.R
+import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.domain.model.LegEstimate
 import de.mvvroute.app.domain.model.RouteEstimate
 import de.mvvroute.app.domain.model.RouteEstimateResult
@@ -117,7 +120,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                 when (val result = viewModel.result) {
                     null -> Unit
                     is RouteEstimateResult.Success ->
-                        EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData, viewModel.legStopCounts)
+                        EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData, viewModel.legStopDetails)
                     is RouteEstimateResult.Failure -> Text(
                         // Only one EstimateFailureReason exists today; the string already spells out
                         // what it means, so there's nothing to branch on yet.
@@ -141,7 +144,7 @@ private fun EstimateSuccess(
     estimate: RouteEstimate,
     lineColors: Map<String, String>,
     mapData: RouteMapData?,
-    stopCounts: List<Int?>,
+    stopDetails: List<LegStopDetail?>,
 ) {
     // One scrollable column for everything (summary card, map, every leg) so a route with enough
     // legs to overflow the screen can still be scrolled all the way to the last one, instead of
@@ -189,7 +192,7 @@ private fun EstimateSuccess(
         }
 
         itemsIndexed(estimate.legEstimates) { index, legEstimate ->
-            LegRow(legEstimate, lineColors, stopCounts.getOrNull(index))
+            LegRow(legEstimate, lineColors, stopDetails.getOrNull(index))
         }
 
         if (mapData != null) {
@@ -260,29 +263,26 @@ private fun ExpandableMap(mapData: RouteMapData, lineColors: Map<String, String>
  * than one run-on "A 10:00 → B 10:15" line.
  */
 @Composable
-private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopCount: Int?) {
+private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail: LegStopDetail?) {
     val lineColor = resolveLineColor(leg.leg.lineShortName, lineColors)
     val durationMinutes = Duration.between(leg.effectiveDeparture, leg.effectiveArrival).toMinutes()
+    val intermediateStops = stopDetail?.intermediateStops.orEmpty()
+    var expanded by remember { mutableStateOf(false) }
 
     Card(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp)) {
-        Row(modifier = Modifier.padding(12.dp).height(IntrinsicSize.Min)) {
-            Column(
-                horizontalAlignment = Alignment.CenterHorizontally,
-                modifier = Modifier.width(16.dp).fillMaxHeight(),
-            ) {
-                StopDot(lineColor)
-                Box(modifier = Modifier.width(4.dp).weight(1f).background(lineColor))
-                StopDot(lineColor)
-            }
-
-            Column(modifier = Modifier.weight(1f).padding(start = 12.dp)) {
+        // The rail is drawn per row rather than as one full-height column, so an expanded
+        // intermediate stop gets its own dot sitting *on* the line, like the reference apps.
+        Column(modifier = Modifier.padding(12.dp)) {
+            RailRow(lineColor, lineAbove = false, lineBelow = true, dot = RailDot.LARGE) {
                 StopTimeRow(
                     stopName = leg.leg.boardStopName,
                     effective = leg.effectiveDeparture,
                     scheduled = leg.scheduledDeparture,
                     delayMinutes = leg.liveDelayMinutes,
                 )
+            }
 
+            RailRow(lineColor, lineAbove = true, lineBelow = true, dot = RailDot.NONE) {
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
                     modifier = Modifier
@@ -298,47 +298,130 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopCount:
                         modifier = Modifier.padding(start = 8.dp),
                     )
                 }
+            }
 
-                Text(
-                    if (stopCount != null) {
-                        stringResource(R.string.estimate_leg_stops_and_duration, stopCount, durationMinutes)
-                    } else {
-                        stringResource(R.string.estimate_leg_duration_only, durationMinutes)
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    modifier = Modifier.padding(bottom = 8.dp),
-                )
+            RailRow(lineColor, lineAbove = true, lineBelow = true, dot = RailDot.NONE) {
+                val summary = if (stopDetail != null) {
+                    stringResource(R.string.estimate_leg_stops_and_duration, stopDetail.stopsTravelled, durationMinutes)
+                } else {
+                    stringResource(R.string.estimate_leg_duration_only, durationMinutes)
+                }
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .then(if (intermediateStops.isEmpty()) Modifier else Modifier.clickable { expanded = !expanded })
+                        .padding(vertical = 8.dp),
+                ) {
+                    Text(
+                        summary,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                    if (intermediateStops.isNotEmpty()) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_chevron_down),
+                            contentDescription = stringResource(
+                                if (expanded) R.string.cd_collapse_stops else R.string.cd_expand_stops,
+                            ),
+                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier
+                                .padding(start = 4.dp)
+                                .size(18.dp)
+                                .rotate(if (expanded) 180f else 0f),
+                        )
+                    }
+                }
+            }
 
+            if (expanded) {
+                for (stop in intermediateStops) {
+                    RailRow(lineColor, lineAbove = true, lineBelow = true, dot = RailDot.SMALL) {
+                        Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+                            Text(
+                                stop.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.weight(1f).padding(end = 8.dp),
+                            )
+                            Text(
+                                stop.time.format(timeFormatter),
+                                style = MaterialTheme.typography.bodySmall,
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                    }
+                }
+            }
+
+            RailRow(lineColor, lineAbove = true, lineBelow = false, dot = RailDot.LARGE) {
                 StopTimeRow(
                     stopName = leg.leg.alightStopName,
                     effective = leg.effectiveArrival,
                     scheduled = leg.scheduledArrival,
                     delayMinutes = leg.liveDelayMinutes,
                 )
+            }
 
-                if (leg.liveDelayMinutes == null) {
-                    Text(
-                        stringResource(R.string.estimate_leg_no_live_data),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
-                    )
-                }
+            if (leg.liveDelayMinutes == null) {
+                Text(
+                    stringResource(R.string.estimate_leg_no_live_data),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 28.dp, top = 4.dp),
+                )
             }
         }
     }
 }
 
-/** A hollow ring in the line's color, marking one end of a leg on the timeline rail. */
+private enum class RailDot { LARGE, SMALL, NONE }
+
+/**
+ * One row of a leg card: its slice of the timeline rail on the left, the row's own content on the
+ * right. The rail is two half-height segments so a row can carry the line above, below, or both,
+ * with an optional dot centred on top - which is what lets a dot sit exactly on the line at any
+ * row height without hard-coding positions.
+ */
 @Composable
-private fun StopDot(color: Color) {
-    Box(
-        modifier = Modifier
-            .size(13.dp)
-            .background(MaterialTheme.colorScheme.surface, CircleShape)
-            .border(3.dp, color, CircleShape),
-    )
+private fun RailRow(
+    color: Color,
+    lineAbove: Boolean,
+    lineBelow: Boolean,
+    dot: RailDot,
+    content: @Composable () -> Unit,
+) {
+    Row(modifier = Modifier.height(IntrinsicSize.Min)) {
+        Box(
+            modifier = Modifier.width(16.dp).fillMaxHeight(),
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(
+                horizontalAlignment = Alignment.CenterHorizontally,
+                modifier = Modifier.fillMaxHeight(),
+            ) {
+                Box(
+                    modifier = Modifier.width(4.dp).weight(1f)
+                        .background(if (lineAbove) color else Color.Transparent),
+                )
+                Box(
+                    modifier = Modifier.width(4.dp).weight(1f)
+                        .background(if (lineBelow) color else Color.Transparent),
+                )
+            }
+            when (dot) {
+                RailDot.LARGE -> Box(
+                    modifier = Modifier
+                        .size(13.dp)
+                        .background(MaterialTheme.colorScheme.surface, CircleShape)
+                        .border(3.dp, color, CircleShape),
+                )
+                RailDot.SMALL -> Box(modifier = Modifier.size(7.dp).background(color, CircleShape))
+                RailDot.NONE -> Unit
+            }
+        }
+        Box(modifier = Modifier.weight(1f).padding(start = 12.dp)) { content() }
+    }
 }
 
 /**

@@ -31,6 +31,12 @@ data class GtfsCalendarData(
 data class TripStopQuery(val tripId: String, val boardStationId: String, val alightStationId: String)
 
 /**
+ * One station a trip calls at, with its times as GTFS seconds since the service day's start
+ * (so past-midnight calls exceed 86400, exactly as the feed encodes them).
+ */
+data class TripStopCall(val stationId: String, val arrivalSeconds: Int, val departureSeconds: Int)
+
+/**
  * GTFS `route_type` values (per the spec) whose vehicles actually run on the road network, so
  * road-routing (map-matching a straight stop-to-stop line onto real streets) is a meaningful
  * approximation of their real path: 3 = Bus, 11 = Trolleybus. Everything else (tram, subway,
@@ -39,9 +45,6 @@ data class TripStopQuery(val tripId: String, val boardStationId: String, val ali
  */
 val ROAD_BASED_GTFS_ROUTE_TYPES = setOf(3, 11)
 
-/** Collapses adjacent duplicates (e.g. a platform change mapped to the same parent station twice in a row). */
-private fun List<String>.distinctConsecutive(): List<String> =
-    fold(mutableListOf<String>()) { acc, id -> if (acc.lastOrNull() != id) acc.add(id); acc }
 
 private data class TripMeta(val routeId: String, val serviceId: String, val headsign: String)
 private data class StopEvent(val stationId: String, val stopSequence: Int, val arrival: GtfsTime, val departure: GtfsTime)
@@ -308,7 +311,7 @@ class GtfsImporter {
      * single targeted pass over stop_times.txt keyed on [queries]' trip ids; nothing here assumes
      * the trip ids came from the same route, so the caller can batch across every leg at once.
      */
-    suspend fun readTripStopSequence(gtfsDir: File, queries: List<TripStopQuery>): Map<TripStopQuery, List<String>> =
+    suspend fun readTripStopSequence(gtfsDir: File, queries: List<TripStopQuery>): Map<TripStopQuery, List<TripStopCall>> =
         withContext(Dispatchers.IO) {
             if (queries.isEmpty()) return@withContext emptyMap()
             val tripIds = queries.map { it.tripId }.toSet()
@@ -322,28 +325,42 @@ class GtfsImporter {
                 }
             }
 
-            val eventsByTrip = HashMap<String, MutableList<Pair<Int, String>>>()
+            val eventsByTrip = HashMap<String, MutableList<StopEvent>>()
             reader(gtfsDir, "stop_times.txt").use { table ->
                 table.forEachRow { row ->
                     val tripId = row["trip_id"].orEmpty()
                     if (tripId in tripIds) {
                         val stationId = stationIdForStop[row["stop_id"].orEmpty()] ?: return@forEachRow
-                        val sequence = row["stop_sequence"]?.toIntOrNull() ?: 0
-                        eventsByTrip.getOrPut(tripId) { mutableListOf() } += sequence to stationId
+                        eventsByTrip.getOrPut(tripId) { mutableListOf() } += StopEvent(
+                            stationId = stationId,
+                            stopSequence = row["stop_sequence"]?.toIntOrNull() ?: 0,
+                            arrival = GtfsTime.parse(row["arrival_time"].orEmpty()),
+                            departure = GtfsTime.parse(row["departure_time"].orEmpty()),
+                        )
                     }
                 }
             }
 
             queries.associateWith { query ->
-                val events = eventsByTrip[query.tripId]?.sortedBy { it.first }.orEmpty()
-                val boardSequence = events.firstOrNull { it.second == query.boardStationId }?.first
-                val alightSequence = events.firstOrNull { it.second == query.alightStationId }?.first
+                val events = eventsByTrip[query.tripId]?.sortedBy { it.stopSequence }.orEmpty()
+                val boardSequence = events.firstOrNull { it.stationId == query.boardStationId }?.stopSequence
+                val alightSequence = events.firstOrNull { it.stationId == query.alightStationId }?.stopSequence
                 if (boardSequence == null || alightSequence == null || boardSequence > alightSequence) {
                     emptyList()
                 } else {
-                    events.filter { it.first in boardSequence..alightSequence }
-                        .map { it.second }
-                        .distinctConsecutive()
+                    events.filter { it.stopSequence in boardSequence..alightSequence }
+                        // Collapse adjacent duplicates (e.g. a platform change mapped to the same
+                        // parent station twice in a row).
+                        .fold(mutableListOf()) { calls, event ->
+                            if (calls.lastOrNull()?.stationId != event.stationId) {
+                                calls += TripStopCall(
+                                    stationId = event.stationId,
+                                    arrivalSeconds = event.arrival.secondsSinceServiceDayStart,
+                                    departureSeconds = event.departure.secondsSinceServiceDayStart,
+                                )
+                            }
+                            calls
+                        }
                 }
             }
         }

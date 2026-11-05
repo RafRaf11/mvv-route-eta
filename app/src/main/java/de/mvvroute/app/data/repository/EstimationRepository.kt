@@ -4,6 +4,7 @@ import de.mvvroute.app.data.db.dao.GtfsCacheDao
 import de.mvvroute.app.data.db.dao.LegTripCandidateDao
 import de.mvvroute.app.data.gtfs.GtfsImporter
 import de.mvvroute.app.data.gtfs.ROAD_BASED_GTFS_ROUTE_TYPES
+import de.mvvroute.app.data.gtfs.TripStopCall
 import de.mvvroute.app.data.gtfs.TripStopQuery
 import de.mvvroute.app.data.mvg.MvgApiClient
 import de.mvvroute.app.data.routing.OsrmRoutingClient
@@ -30,18 +31,25 @@ val MUNICH_ZONE: ZoneId = ZoneId.of("Europe/Berlin")
 /** Live-match tolerance: how far a live departure's planned time may differ from our scheduled guess and still count as "the same trip". */
 private const val LIVE_MATCH_TOLERANCE_MINUTES = 6
 
+/** A stop a leg passes through without the rider boarding or alighting there, for the expandable stop list. */
+data class LegIntermediateStop(val name: String, val time: LocalDateTime)
+
+/** What a leg's chosen trip actually calls at between board and alight. */
+data class LegStopDetail(
+    /** Stops travelled - the boarding stop doesn't count, so a direct hop is 1. */
+    val stopsTravelled: Int,
+    val intermediateStops: List<LegIntermediateStop>,
+)
+
 /**
  * Everything the estimate screen needs that comes from resolving each leg's actual trip against
- * the GTFS files - both produced by the same single pass over stop_times.txt, since that file is
+ * the GTFS files - all produced by the same single pass over stop_times.txt, since that file is
  * ~260MB and scanning it twice per estimate would be pure waste.
  */
 data class RouteMapResult(
     val mapData: RouteMapData?,
-    /**
-     * Stops travelled per leg ("5 stops"), aligned by index with [RouteEstimate.legEstimates].
-     * Null for a leg whose trip stop sequence couldn't be resolved.
-     */
-    val stopCountsPerLeg: List<Int?>,
+    /** Aligned by index with [RouteEstimate.legEstimates]; null for a leg whose stop sequence couldn't be resolved. */
+    val stopDetailsPerLeg: List<LegStopDetail?>,
 )
 
 class EstimationRepository(
@@ -110,7 +118,7 @@ class EstimationRepository(
     suspend fun mapDataFor(estimate: RouteEstimate): RouteMapResult {
         val tripIds = estimate.legEstimates.map { it.tripId }.toSet()
         val queries = estimate.legEstimates.map { TripStopQuery(it.tripId, it.leg.boardStopId, it.leg.alightStopId) }
-        val stationSequenceByQuery: Map<TripStopQuery, List<String>>
+        val stationSequenceByQuery: Map<TripStopQuery, List<TripStopCall>>
         val routeTypeByTrip: Map<String, Int>
         if (extractedDir.isDirectory) {
             stationSequenceByQuery = importer.readTripStopSequence(extractedDir, queries)
@@ -127,16 +135,35 @@ class EstimationRepository(
             }
 
         val segments = mutableListOf<RouteMapSegment>()
-        val stopCounts = mutableListOf<Int?>()
+        val stopDetails = mutableListOf<LegStopDetail?>()
         for (legEstimate in estimate.legEstimates) {
             val leg = legEstimate.leg
             val query = TripStopQuery(legEstimate.tripId, leg.boardStopId, leg.alightStopId)
-            val resolvedStations = stationSequenceByQuery[query]?.takeIf { it.isNotEmpty() }
-            // Stops *travelled*, so the boarding stop itself doesn't count - a direct two-station
-            // hop reads "1 stop".
-            stopCounts += resolvedStations?.takeIf { it.size >= 2 }?.let { it.size - 1 }
+            val calls = stationSequenceByQuery[query]?.takeIf { it.size >= 2 }
 
-            val stationIds = resolvedStations ?: listOf(leg.boardStopId, leg.alightStopId)
+            stopDetails += calls?.let { resolved ->
+                // GTFS call times are seconds since the service day's start, and the engine already
+                // placed this leg's boarding on a real date - so anchoring on the boarding call
+                // turns every other call into a real timestamp, past-midnight ones included.
+                val serviceDayStart = legEstimate.scheduledDeparture
+                    .minusSeconds(resolved.first().departureSeconds.toLong())
+                val delayMinutes = legEstimate.liveDelayMinutes?.toLong() ?: 0L
+                LegStopDetail(
+                    stopsTravelled = resolved.size - 1,
+                    intermediateStops = resolved.drop(1).dropLast(1).mapNotNull { call ->
+                        stopFor(call.stationId)?.let { stop ->
+                            LegIntermediateStop(
+                                name = stop.name,
+                                time = serviceDayStart
+                                    .plusSeconds(call.arrivalSeconds.toLong())
+                                    .plusMinutes(delayMinutes),
+                            )
+                        }
+                    },
+                )
+            }
+
+            val stationIds = calls?.map { it.stationId } ?: listOf(leg.boardStopId, leg.alightStopId)
             val stopPoints = stationIds.mapNotNull { stopFor(it)?.point }
             if (stopPoints.size < 2) continue
 
@@ -147,7 +174,7 @@ class EstimationRepository(
 
         return RouteMapResult(
             mapData = if (segments.isEmpty()) null else RouteMapData(segments, stopCache.values.filterNotNull()),
-            stopCountsPerLeg = stopCounts,
+            stopDetailsPerLeg = stopDetails,
         )
     }
 }

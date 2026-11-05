@@ -87,7 +87,9 @@ optionally adjusted with live delay data.
     options** - `ConnectionScanRouter.findJourneys()` re-scans the (once-sorted) connection list
     for the fastest route leaving after each previous option departs, so alternatives differ in
     lines and transfers the way the timetable actually offers them, not just in time. Tapping an
-    option fills its legs in.
+    option fills its legs in. Each leg also lists the stops it passes through, expandable from its
+    "N stops · M min" row - the times come from the same trip stop sequence the map already
+    resolves, anchored on the boarding call so past-midnight stops land on the right day.
 
 ## Known limitations (be aware of these)
 
@@ -137,7 +139,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-79 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+80 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

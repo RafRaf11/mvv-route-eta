@@ -28,7 +28,9 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.BottomTab
@@ -51,7 +53,7 @@ fun RouteListScreen(
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text("My Routes") },
+                title = { Text(stringResource(R.string.routes_title)) },
                 colors = TopAppBarDefaults.topAppBarColors(
                     containerColor = MaterialTheme.colorScheme.primary,
                     titleContentColor = MaterialTheme.colorScheme.onPrimary,
@@ -64,7 +66,7 @@ fun RouteListScreen(
         },
         floatingActionButton = {
             FloatingActionButton(onClick = onAddRoute) {
-                Icon(Icons.Filled.Add, contentDescription = "Add route")
+                Icon(Icons.Filled.Add, contentDescription = stringResource(R.string.routes_add_cd))
             }
         },
     ) { padding ->
@@ -72,7 +74,7 @@ fun RouteListScreen(
             if (!hasTimetable) {
                 Card(modifier = Modifier.fillMaxWidth().padding(16.dp)) {
                     Text(
-                        "No timetable data yet. Open Settings and tap \"Update timetable\" first.",
+                        stringResource(R.string.routes_no_timetable),
                         modifier = Modifier.padding(16.dp),
                     )
                 }
@@ -82,7 +84,7 @@ fun RouteListScreen(
                     modifier = Modifier.fillMaxSize().padding(32.dp),
                     verticalArrangement = Arrangement.Center,
                 ) {
-                    Text("No routes yet. Tap + to add the route you actually take.")
+                    Text(stringResource(R.string.routes_empty))
                 }
             } else {
                 LazyColumn {
@@ -113,7 +115,7 @@ private fun RouteRow(
         headlineContent = { Text(route.name) },
         supportingContent = {
             if (route.legs.isEmpty()) {
-                Text("No legs defined")
+                Text(stringResource(R.string.routes_no_legs))
             } else {
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
                     for (leg in route.legs) {
@@ -125,10 +127,10 @@ private fun RouteRow(
         trailingContent = {
             Row {
                 IconButton(onClick = onEdit) {
-                    Icon(Icons.Filled.Edit, contentDescription = "Edit route")
+                    Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.routes_edit_cd))
                 }
                 IconButton(onClick = onDelete) {
-                    Icon(Icons.Filled.Delete, contentDescription = "Delete route")
+                    Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.routes_delete_cd))
                 }
             }
         },

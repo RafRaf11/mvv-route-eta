@@ -64,6 +64,14 @@ optionally adjusted with live delay data.
 7. **Route map view**: after a successful ETA search, a pannable OpenStreetMap-tile map appears
    showing the journey as colored lines with stop markers, auto-zoomed to fit. Uses osmdroid (free,
    no API key — same underlying map data source the official app's own attribution credits).
+8. **App-quality pass**: a dedicated adaptive app icon (brand green/navy, replacing the generic
+   system icon); every hardcoded UI string moved to `strings.xml`; a single shared `OkHttpClient`
+   instead of each network caller constructing its own; "Update timetable" now does a cheap HEAD
+   check first and skips the ~260MB download+parse entirely when the feed hasn't changed, with a
+   live per-step status message during the ones that do run; "Find fastest route" caches its
+   parsed per-day connection graph instead of re-streaming `stop_times.txt` on every search; a
+   typed `GtfsDownloadException` replaces a plain `IllegalStateException`; and a GitHub Actions
+   workflow now runs the unit test suite and a debug build on every push/PR.
 
 ## Known limitations (be aware of these)
 
@@ -83,11 +91,13 @@ optionally adjusted with live delay data.
 
 ## Database schema history
 
-The local Room database has been wiped and rebuilt three times during development as new tables
-were added (`station_lines`, `line_colors`). Each time, this means: re-download the timetable in
-Settings, and re-enter any saved routes. As of this writing the schema is stable at version 3;
+The local Room database has been wiped and rebuilt four times during development as new tables
+or columns were added (`station_lines`, `line_colors`, and v4's `feed_meta.sourceLastModified` for
+the conditional GTFS re-download check). Each time, this means: re-download the timetable in
+Settings, and re-enter any saved routes. As of this writing the schema is stable at version 4;
 future feature work may require another bump (and another local wipe) — check `AppDatabase.kt`'s
-`version` field and the migration comment there.
+`version` field and the migration comment there. Before any real release, this destructive
+fallback should be replaced with real Room migrations so updates don't wipe users' saved routes.
 
 ## Build & install
 
@@ -105,10 +115,15 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-58 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+64 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),
-the MVG live API client (against real captured JSON, not invented fixtures), and line-color
-resolution. No instrumented/UI tests — this environment has no Android emulator, so UI correctness
-has been verified by the user on a real device after each build.
+the MVG live API client (against real captured JSON, not invented fixtures), the GTFS downloader's
+conditional-update check and error handling (against a mock server), and line-color resolution.
+No instrumented/UI tests — this environment has no Android emulator, so UI correctness has been
+verified by the user on a real device after each build. Repository-level classes that wrap Room
+DAOs (`GtfsSyncRepository`, `RoutePlanningRepository`, `EstimationRepository`) aren't unit-tested
+either - that would need Robolectric or an in-memory Room database, which this project doesn't
+currently set up; their logic is exercised indirectly through the fully-tested pieces underneath
+(`GtfsDownloader`, `GtfsImporter`, `ConnectionScanRouter`) and should be checked on-device.

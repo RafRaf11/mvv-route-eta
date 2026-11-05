@@ -16,6 +16,30 @@ import de.mvvroute.app.data.gtfs.GtfsImporter
 import de.mvvroute.app.domain.model.Leg
 import java.io.File
 import java.time.Instant
+import java.time.LocalDate
+
+/** Coarse-grained steps of [GtfsSyncRepository.refreshFeed], for a UI status message - this operation takes several seconds, so a single static spinner isn't informative. */
+enum class GtfsRefreshProgress {
+    CHECKING,
+    DOWNLOADING,
+    IMPORTING_STATIONS,
+    MATCHING_ROUTES,
+}
+
+/** Result of [GtfsSyncRepository.refreshFeed]: whether a new feed was actually downloaded, or the existing one confirmed current. */
+sealed interface GtfsRefreshResult {
+    val feedInfo: GtfsFeedInfo
+
+    data class Updated(override val feedInfo: GtfsFeedInfo) : GtfsRefreshResult
+    data class UpToDate(override val feedInfo: GtfsFeedInfo) : GtfsRefreshResult
+}
+
+private fun FeedMetaEntity.toFeedInfo() = GtfsFeedInfo(
+    publisherName = publisherName,
+    version = version,
+    startDate = LocalDate.ofEpochDay(startDateEpochDay),
+    endDate = LocalDate.ofEpochDay(endDateEpochDay),
+)
 
 class GtfsSyncRepository(
     private val gtfsRootDir: File,
@@ -34,11 +58,24 @@ class GtfsSyncRepository(
     /** Real per-line colors pulled from the GTFS feed (see [GtfsImporter.readLineColors]). */
     suspend fun lineColors(): Map<String, String> = cacheDao.allLineColors().associate { it.lineShortName to it.colorHex }
 
-    /** Downloads the latest MVV feed, re-indexes stations/calendar, and re-matches every saved leg. */
-    suspend fun refreshFeed(): GtfsFeedInfo {
-        downloader.downloadAndExtract(gtfsRootDir)
+    /**
+     * Downloads the latest MVV feed, re-indexes stations/calendar, and re-matches every saved leg -
+     * unless a cheap HEAD check confirms the feed hasn't changed since last time, in which case the
+     * ~260MB download+parse is skipped entirely and the existing data is reported as already current.
+     */
+    suspend fun refreshFeed(onProgress: (GtfsRefreshProgress) -> Unit = {}): GtfsRefreshResult {
+        onProgress(GtfsRefreshProgress.CHECKING)
+        val previousMeta = cacheDao.getFeedMeta()
+        val check = downloader.checkForUpdate(previousMeta?.sourceLastModified)
+        if (!check.changed && previousMeta != null) {
+            return GtfsRefreshResult.UpToDate(previousMeta.toFeedInfo())
+        }
+
+        onProgress(GtfsRefreshProgress.DOWNLOADING)
+        val downloadResult = downloader.downloadAndExtract(gtfsRootDir)
         val feedInfo = importer.readFeedInfo(extractedDir)
 
+        onProgress(GtfsRefreshProgress.IMPORTING_STATIONS)
         val stations = importer.readAllStations(extractedDir)
         cacheDao.replaceStations(
             stations.map { StationStopEntity(it.stationId, it.name, it.lat, it.lon) },
@@ -61,11 +98,13 @@ class GtfsSyncRepository(
                 startDateEpochDay = feedInfo.startDate.toEpochDay(),
                 endDateEpochDay = feedInfo.endDate.toEpochDay(),
                 importedAtEpochMillis = Instant.now().toEpochMilli(),
+                sourceLastModified = downloadResult.lastModified,
             ),
         )
 
+        onProgress(GtfsRefreshProgress.MATCHING_ROUTES)
         reimportCandidatesForAllRoutes()
-        return feedInfo
+        return GtfsRefreshResult.Updated(feedInfo)
     }
 
     /**

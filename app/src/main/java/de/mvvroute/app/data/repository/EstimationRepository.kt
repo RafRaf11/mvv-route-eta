@@ -3,7 +3,6 @@ package de.mvvroute.app.data.repository
 import de.mvvroute.app.data.db.dao.GtfsCacheDao
 import de.mvvroute.app.data.db.dao.LegTripCandidateDao
 import de.mvvroute.app.data.mvg.MvgApiClient
-import de.mvvroute.app.data.mvg.MvgApiException
 import de.mvvroute.app.domain.model.GtfsTime
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.LegTripCandidate
@@ -66,9 +65,9 @@ class EstimationRepository(
                 .filter { (_, diffMillis) -> diffMillis <= LIVE_MATCH_TOLERANCE_MINUTES * 60_000L }
                 .minByOrNull { (_, diffMillis) -> diffMillis }
                 ?.first?.delayInMinutes
-        } catch (e: MvgApiException) {
-            null
         } catch (e: Exception) {
+            // Any failure here (network, parsing, unexpected API shape) just means "no live
+            // data" - the caller always has a schedule-only fallback.
             null
         }
     }

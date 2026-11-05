@@ -58,4 +58,10 @@ data class FeedMetaEntity(
     val startDateEpochDay: Long,
     val endDateEpochDay: Long,
     val importedAtEpochMillis: Long,
+    /**
+     * The upstream feed's HTTP `Last-Modified` header at the time this was imported, if the
+     * server sent one. Lets the next "Update timetable" skip the ~260MB download+parse entirely
+     * when the feed hasn't changed - see [de.mvvroute.app.data.gtfs.GtfsDownloader.checkForUpdate].
+     */
+    val sourceLastModified: String? = null,
 )

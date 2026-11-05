@@ -17,9 +17,15 @@ jobs:
           distribution: temurin
           java-version: "17"
 
-      # ubuntu-latest runners ship a current Android SDK already (ANDROID_HOME set, sdkmanager on
-      # PATH) - no separate "set up Android SDK" action needed, just the specific packages this
-      # project targets.
+      # This action's default `packages` input still includes "tools", a package Google stopped
+      # serving - that makes its own setup step fail outright. Override it to just platform-tools
+      # (what we actually need from it) and install the specific platform/build-tools version
+      # separately below, once sdkmanager is on PATH.
+      - name: Set up Android SDK
+        uses: android-actions/setup-android@v3
+        with:
+          packages: "platform-tools"
+
       - name: Install Android SDK packages
         run: yes | sdkmanager --licenses >/dev/null && sdkmanager "platforms;android-36" "build-tools;35.0.0"
 

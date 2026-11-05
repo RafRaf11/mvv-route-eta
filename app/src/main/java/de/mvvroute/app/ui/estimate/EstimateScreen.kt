@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
@@ -35,6 +36,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
@@ -188,11 +190,27 @@ private fun ExpandableMap(mapData: RouteMapData, lineColors: Map<String, String>
 
     // A bounded, rounded-corner thumbnail rather than a full-bleed interactive map strip,
     // matching how the official app shows it: a small preview, not the focus - until tapped.
-    Card(
-        onClick = { expanded = true },
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-    ) {
-        RouteMapView(mapData, lineColors, modifier = Modifier.fillMaxWidth().height(120.dp))
+    // The expand button is a distinct overlay rather than making the whole card clickable: the
+    // embedded MapView claims simple taps for its own gesture handling (pan/zoom), so a tap
+    // directly on the map itself doesn't reliably reach an onClick on the Card around it.
+    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+        Box {
+            RouteMapView(mapData, lineColors, modifier = Modifier.fillMaxWidth().height(120.dp))
+            IconButton(
+                onClick = { expanded = true },
+                modifier = Modifier
+                    .align(Alignment.BottomEnd)
+                    .padding(6.dp)
+                    .background(MaterialTheme.colorScheme.surface, CircleShape)
+                    .size(32.dp),
+            ) {
+                Icon(
+                    painter = painterResource(R.drawable.ic_expand),
+                    contentDescription = stringResource(R.string.cd_expand_map),
+                    modifier = Modifier.size(18.dp),
+                )
+            }
+        }
     }
 
     if (expanded) {

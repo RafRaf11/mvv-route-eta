@@ -10,7 +10,9 @@ import de.mvvroute.app.data.mvg.MvgApiClient
 import de.mvvroute.app.data.routing.OsrmRoutingClient
 import de.mvvroute.app.domain.model.GtfsTime
 import de.mvvroute.app.domain.model.Leg
+import de.mvvroute.app.domain.model.LegTransfer
 import de.mvvroute.app.domain.model.LegTripCandidate
+import de.mvvroute.app.domain.model.legTransfer
 import de.mvvroute.app.domain.model.LiveDelayLookup
 import de.mvvroute.app.domain.model.MapPoint
 import de.mvvroute.app.domain.model.MapStop
@@ -21,6 +23,7 @@ import de.mvvroute.app.domain.model.RouteEstimationEngine
 import de.mvvroute.app.domain.model.RouteMapData
 import de.mvvroute.app.domain.model.RouteMapSegment
 import java.io.File
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
 import kotlin.math.abs
@@ -101,6 +104,34 @@ class EstimationRepository(
             // Any failure here (network, parsing, unexpected API shape) just means "no live
             // data" - the caller always has a schedule-only fallback.
             null
+        }
+    }
+
+    /**
+     * The gaps between consecutive legs - where you change, and whether there's time to do it.
+     * One entry per gap, so a two-leg route has one. Cheap: station coordinates come from the
+     * cached station table, not from another pass over the GTFS files.
+     */
+    suspend fun transfersFor(estimate: RouteEstimate): List<LegTransfer> {
+        val legs = estimate.legEstimates
+        if (legs.size < 2) return emptyList()
+
+        val pointCache = HashMap<String, MapPoint?>()
+        suspend fun pointFor(stationId: String): MapPoint? =
+            pointCache.getOrPut(stationId) {
+                cacheDao.station(stationId)?.let { MapPoint(it.lat, it.lon) }
+            }
+
+        return legs.zipWithNext { arriving, departing ->
+            val fromStopId = arriving.leg.alightStopId
+            val toStopId = departing.leg.boardStopId
+            legTransfer(
+                toStopName = departing.leg.boardStopName,
+                samePlace = fromStopId == toStopId,
+                from = pointFor(fromStopId),
+                to = pointFor(toStopId),
+                gapMinutes = Duration.between(arriving.effectiveArrival, departing.effectiveDeparture).toMinutes(),
+            )
         }
     }
 

@@ -54,6 +54,7 @@ import androidx.compose.ui.window.DialogProperties
 import de.mvvroute.app.R
 import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.domain.model.LegEstimate
+import de.mvvroute.app.domain.model.LegTransfer
 import de.mvvroute.app.domain.model.RouteEstimate
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteMapData
@@ -120,7 +121,13 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                 when (val result = viewModel.result) {
                     null -> Unit
                     is RouteEstimateResult.Success ->
-                        EstimateSuccess(result.estimate, viewModel.lineColors, viewModel.mapData, viewModel.legStopDetails)
+                        EstimateSuccess(
+                            result.estimate,
+                            viewModel.lineColors,
+                            viewModel.mapData,
+                            viewModel.legStopDetails,
+                            viewModel.legTransfers,
+                        )
                     is RouteEstimateResult.Failure -> Text(
                         // Only one EstimateFailureReason exists today; the string already spells out
                         // what it means, so there's nothing to branch on yet.
@@ -145,6 +152,7 @@ private fun EstimateSuccess(
     lineColors: Map<String, String>,
     mapData: RouteMapData?,
     stopDetails: List<LegStopDetail?>,
+    transfers: List<LegTransfer>,
 ) {
     // One scrollable column for everything (summary card, map, every leg) so a route with enough
     // legs to overflow the screen can still be scrolled all the way to the last one, instead of
@@ -192,6 +200,8 @@ private fun EstimateSuccess(
         }
 
         itemsIndexed(estimate.legEstimates) { index, legEstimate ->
+            // The transfer belongs to the gap before this leg, so it renders above it.
+            if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it) }
             LegRow(legEstimate, lineColors, stopDetails.getOrNull(index))
         }
 
@@ -369,6 +379,67 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                     modifier = Modifier.padding(start = 28.dp, top = 4.dp),
+                )
+            }
+        }
+    }
+}
+
+/**
+ * The gap between two legs: where you change, and whether there's time to do it. Sits between leg
+ * cards rather than inside one, since it belongs to neither - the same place the reference apps
+ * put their "N min walk · M min buffer" strip.
+ */
+@Composable
+private fun TransferRow(transfer: LegTransfer) {
+    val detailColor = if (transfer.isTight) {
+        MaterialTheme.colorScheme.error
+    } else {
+        MaterialTheme.colorScheme.onSurfaceVariant
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+    ) {
+        Icon(
+            painter = painterResource(R.drawable.ic_walk),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(modifier = Modifier.padding(start = 12.dp)) {
+            Text(
+                stringResource(
+                    if (transfer.samePlace) R.string.estimate_transfer_change_at else R.string.estimate_transfer_walk_to,
+                    transfer.toStopName,
+                ),
+                style = MaterialTheme.typography.bodyMedium,
+            )
+            Text(
+                if (transfer.walkMeters != null) {
+                    stringResource(
+                        R.string.estimate_transfer_walk_detail,
+                        transfer.walkMinutes,
+                        transfer.walkMeters,
+                        transfer.slackMinutes,
+                    )
+                } else {
+                    stringResource(R.string.estimate_transfer_gap, transfer.gapMinutes)
+                },
+                style = MaterialTheme.typography.bodySmall,
+                color = detailColor,
+            )
+            if (transfer.isTight) {
+                Text(
+                    stringResource(
+                        if (transfer.isImpossible) {
+                            R.string.estimate_transfer_impossible
+                        } else {
+                            R.string.estimate_transfer_tight
+                        },
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
                 )
             }
         }

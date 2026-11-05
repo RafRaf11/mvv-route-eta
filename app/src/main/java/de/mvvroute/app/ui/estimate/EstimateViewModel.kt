@@ -9,6 +9,7 @@ import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
+import de.mvvroute.app.domain.model.LegTransfer
 import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteMapData
@@ -29,6 +30,8 @@ class EstimateViewModel(
     var mapData by mutableStateOf<RouteMapData?>(null)
     /** What each leg's trip calls at, aligned by index with the current result's leg estimates. */
     var legStopDetails by mutableStateOf<List<LegStopDetail?>>(emptyList())
+    /** The gaps between consecutive legs - one fewer than there are legs. */
+    var legTransfers by mutableStateOf<List<LegTransfer>>(emptyList())
 
     init {
         viewModelScope.launch {
@@ -50,6 +53,9 @@ class EstimateViewModel(
                 ?.let { estimationRepository.mapDataFor(it.estimate) }
             mapData = mapResult?.mapData
             legStopDetails = mapResult?.stopDetailsPerLeg.orEmpty()
+            legTransfers = (estimateResult as? RouteEstimateResult.Success)
+                ?.let { estimationRepository.transfersFor(it.estimate) }
+                .orEmpty()
             isLoading = false
         }
     }

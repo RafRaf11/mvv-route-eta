@@ -31,6 +31,12 @@
     <string name="estimate_scheduled_duration">Scheduled would be %1$d min</string>
     <string name="estimate_leg_stops_and_duration">%1$d stops · %2$d min</string>
     <string name="estimate_leg_duration_only">%1$d min</string>
+    <string name="estimate_transfer_change_at">Change at %1$s</string>
+    <string name="estimate_transfer_walk_to">Walk to %1$s</string>
+    <string name="estimate_transfer_gap">%1$d min to change</string>
+    <string name="estimate_transfer_walk_detail">%1$d min walk (%2$d m) · %3$d min buffer</string>
+    <string name="estimate_transfer_tight">Tight transfer</string>
+    <string name="estimate_transfer_impossible">Too tight — this connection may not work</string>
     <string name="estimate_leg_no_live_data">No live data - scheduled time shown</string>
 
     <!-- Settings screen -->

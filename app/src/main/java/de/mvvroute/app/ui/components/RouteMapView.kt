@@ -1,5 +1,13 @@
 package de.mvvroute.app.ui.components
 
+import android.content.Context
+import android.graphics.Bitmap
+import android.graphics.Canvas
+import android.graphics.Color
+import android.graphics.Paint
+import android.graphics.RectF
+import android.graphics.Typeface
+import android.graphics.drawable.BitmapDrawable
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
@@ -8,10 +16,8 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
-import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
-import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.RouteMapData
 import org.osmdroid.config.Configuration
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
@@ -35,7 +41,9 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapViewHolder = remember { arrayOfNulls<MapView>(1) }
-    val stopMarkerIcon = remember(context) { ContextCompat.getDrawable(context, R.drawable.marker_stop) }
+    // Each label's text differs, so the marker icon has to be generated per station name - cache
+    // by name so panning/zooming (which re-runs `update`) doesn't redraw every bitmap each time.
+    val labelIconCache = remember { HashMap<String, LabeledStopIcon>() }
 
     AndroidView(
         // Sizing is entirely up to the caller - a small thumbnail in one place, a full-screen
@@ -66,11 +74,14 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
             }
 
             for (stop in mapData.stops) {
+                val icon = labelIconCache.getOrPut(stop.name) { labeledStopIcon(context, stop.name) }
                 val marker = Marker(mapView).apply {
                     position = GeoPoint(stop.point.lat, stop.point.lon)
                     title = stop.name
-                    icon = stopMarkerIcon
-                    setAnchor(Marker.ANCHOR_CENTER, Marker.ANCHOR_CENTER)
+                    this.icon = icon.drawable
+                    // Fractional anchor within the generated bitmap, not its center - see
+                    // labeledStopIcon(): the dot (the actual geo position) sits below the label.
+                    setAnchor(icon.dotAnchorX, icon.dotAnchorY)
                 }
                 mapView.overlays.add(marker)
             }
@@ -99,4 +110,57 @@ fun RouteMapView(mapData: RouteMapData, lineColors: Map<String, String>, modifie
             mapViewHolder[0]?.onDetach()
         }
     }
+}
+
+/** A generated marker icon plus the fractional anchor (within the bitmap) of its dot - the geo position belongs at the dot, not the label above it. */
+private class LabeledStopIcon(val drawable: BitmapDrawable, val dotAnchorX: Float, val dotAnchorY: Float)
+
+/**
+ * Draws a small brand-colored dot with the station's name in a pill label above it, composed into
+ * one bitmap (osmdroid markers don't support a separate always-visible text layer, so the label
+ * has to be baked into the icon itself). Sized in actual pixels from the display density, since
+ * this is drawn with [Canvas]/[Paint] rather than dp-aware Compose/View layout.
+ */
+private fun labeledStopIcon(context: Context, label: String): LabeledStopIcon {
+    val density = context.resources.displayMetrics.density
+    val dotRadiusPx = 7f * density
+    val dotStrokePx = 2.5f * density
+    val gapPx = 3f * density
+    val paddingXPx = 6f * density
+    val paddingYPx = 3f * density
+    val cornerRadiusPx = 5f * density
+
+    val textPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+        color = Color.WHITE
+        textSize = 11f * density
+        typeface = Typeface.DEFAULT_BOLD
+    }
+    val fontMetrics = textPaint.fontMetrics
+    val textWidth = textPaint.measureText(label)
+    val textHeight = fontMetrics.descent - fontMetrics.ascent
+
+    val chipWidth = textWidth + paddingXPx * 2
+    val chipHeight = textHeight + paddingYPx * 2
+    val dotDiameter = dotRadiusPx * 2
+    val totalWidth = maxOf(chipWidth, dotDiameter)
+    val totalHeight = chipHeight + gapPx + dotDiameter
+
+    val bitmap = Bitmap.createBitmap(totalWidth.toInt().coerceAtLeast(1), totalHeight.toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+
+    val chipLeft = (totalWidth - chipWidth) / 2f
+    val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DD00355C") }
+    canvas.drawRoundRect(RectF(chipLeft, 0f, chipLeft + chipWidth, chipHeight), cornerRadiusPx, cornerRadiusPx, chipPaint)
+    canvas.drawText(label, chipLeft + paddingXPx, chipHeight - paddingYPx - fontMetrics.descent, textPaint)
+
+    val dotCenterX = totalWidth / 2f
+    val dotCenterY = chipHeight + gapPx + dotRadiusPx
+    canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF00355C") })
+    canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx - dotStrokePx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFC0D101") })
+
+    return LabeledStopIcon(
+        drawable = BitmapDrawable(context.resources, bitmap).apply { setBounds(0, 0, bitmap.width, bitmap.height) },
+        dotAnchorX = dotCenterX / totalWidth,
+        dotAnchorY = dotCenterY / totalHeight,
+    )
 }

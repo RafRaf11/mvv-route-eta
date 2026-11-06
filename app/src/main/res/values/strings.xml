@@ -35,6 +35,7 @@
     <string name="estimate_share_title">Share journey</string>
     <string name="estimate_live_delay_label">Live delay data</string>
     <string name="estimate_checking">Checking…</string>
+    <string name="estimate_loading_details">Loading map and stops…</string>
     <string name="estimate_earlier">← Earlier</string>
     <string name="estimate_later">Later →</string>
     <string name="estimate_no_earlier">No earlier connection in the timetable.</string>

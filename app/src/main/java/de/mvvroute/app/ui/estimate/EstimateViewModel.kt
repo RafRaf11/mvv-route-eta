@@ -14,6 +14,7 @@ import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteMapData
 import java.time.LocalDateTime
+import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
 
 class EstimateViewModel(
@@ -35,6 +36,10 @@ class EstimateViewModel(
     var legTransfers by mutableStateOf<List<LegTransfer>>(emptyList())
     /** Set when "earlier" found nothing, so the screen can say so instead of appearing to ignore the tap. */
     var noEarlierConnection by mutableStateOf(false)
+    /** True while the map and per-leg stop lists are still being resolved, after the times are already on screen. */
+    var isLoadingDetails by mutableStateOf(false)
+
+    private var estimateJob: Job? = null
 
     init {
         viewModelScope.launch {
@@ -67,7 +72,10 @@ class EstimateViewModel(
 
     private fun runEstimate(estimate: suspend (PreferredRoute) -> RouteEstimateResult?) {
         val currentRoute = route ?: return
-        viewModelScope.launch {
+        // A new search supersedes whatever is still in flight, so a slow detail load from the
+        // previous one can't land late and overwrite the new result's map and stops.
+        estimateJob?.cancel()
+        estimateJob = viewModelScope.launch {
             isLoading = true
             noEarlierConnection = false
             val estimateResult = estimate(currentRoute)
@@ -79,16 +87,28 @@ class EstimateViewModel(
             }
 
             result = estimateResult
-            // The map follows whichever trips were actually picked for this estimate (schedule
-            // can differ by time of day), not just the route's fixed board/alight stops.
-            val mapResult = (estimateResult as? RouteEstimateResult.Success)
-                ?.let { estimationRepository.mapDataFor(it.estimate) }
-            mapData = mapResult?.mapData
-            legStopDetails = mapResult?.stopDetailsPerLeg.orEmpty()
-            legTransfers = (estimateResult as? RouteEstimateResult.Success)
-                ?.let { estimationRepository.transfersFor(it.estimate) }
-                .orEmpty()
+            val success = estimateResult as? RouteEstimateResult.Success
+            // Drop the previous estimate's map and stops rather than leaving them on screen
+            // describing a connection that is no longer shown.
+            mapData = null
+            legStopDetails = emptyList()
+            // Cheap - cached station rows, no file or network work - so it comes with the times.
+            legTransfers = success?.let { estimationRepository.transfersFor(it.estimate) }.orEmpty()
+            // The times are what the screen is for, and they're ready now. Everything below needs
+            // a pass over the ~260MB stop_times.txt plus network lookups for the line geometry,
+            // which is far too slow to hold the whole screen on.
             isLoading = false
+
+            if (success != null) {
+                isLoadingDetails = true
+                try {
+                    val mapResult = estimationRepository.mapDataFor(success.estimate)
+                    mapData = mapResult.mapData
+                    legStopDetails = mapResult.stopDetailsPerLeg
+                } finally {
+                    isLoadingDetails = false
+                }
+            }
         }
     }
 

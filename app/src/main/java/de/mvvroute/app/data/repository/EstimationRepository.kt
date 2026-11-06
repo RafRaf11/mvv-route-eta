@@ -23,10 +23,14 @@ import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteEstimationEngine
 import de.mvvroute.app.domain.model.RouteMapData
 import de.mvvroute.app.domain.model.RouteMapSegment
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import java.io.File
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.ZoneId
+import java.util.concurrent.ConcurrentHashMap
 import kotlin.math.abs
 
 /** Everything in this app that isn't explicitly UTC is assumed to be this zone - matching both the GTFS feed and the MVG API. */
@@ -65,8 +69,11 @@ class EstimationRepository(
     private val roadRoutingClient: OsrmRoutingClient = OsrmRoutingClient(),
     private val overpassRouteClient: OverpassRouteClient = OverpassRouteClient(),
 ) {
-    /** Line alignments never change, so one lookup per line/stop-span is enough for the session. */
-    private val alignmentCache = HashMap<Pair<String, List<MapPoint>>, List<MapPoint>>()
+    /**
+     * Line alignments never change, so one lookup per line/stop-span is enough for the session.
+     * Concurrent because the per-leg lookups are issued in parallel.
+     */
+    private val alignmentCache = ConcurrentHashMap<Pair<String, List<MapPoint>>, List<MapPoint>>()
     private val extractedDir: File get() = File(gtfsRootDir, "extracted")
 
     suspend fun estimateNow(route: PreferredRoute, useLiveData: Boolean): RouteEstimateResult {
@@ -204,7 +211,7 @@ class EstimationRepository(
                 cacheDao.station(stationId)?.let { MapStop(it.name, MapPoint(it.lat, it.lon)) }
             }
 
-        val segments = mutableListOf<RouteMapSegment>()
+        val pendingSegments = mutableListOf<PendingSegment>()
         val stopDetails = mutableListOf<LegStopDetail?>()
         for (legEstimate in estimate.legEstimates) {
             val leg = legEstimate.leg
@@ -237,10 +244,18 @@ class EstimationRepository(
             val stopPoints = stationIds.mapNotNull { stopFor(it)?.point }
             if (stopPoints.size < 2) continue
 
-            segments += RouteMapSegment(
-                lineShortName = leg.lineShortName,
-                points = alignmentFor(leg.lineShortName, stopPoints, routeTypeByTrip[legEstimate.tripId]),
-            )
+            pendingSegments += PendingSegment(leg.lineShortName, stopPoints, routeTypeByTrip[legEstimate.tripId])
+        }
+
+        // Each leg's geometry is an independent network lookup, so they go out together rather
+        // than one after another - a four-leg journey otherwise waits through four round trips.
+        // Station coordinates were all resolved above, so nothing here touches the shared cache.
+        val segments = coroutineScope {
+            pendingSegments
+                .map { pending ->
+                    async { RouteMapSegment(pending.lineShortName, alignmentFor(pending)) }
+                }
+                .awaitAll()
         }
 
         return RouteMapResult(
@@ -248,6 +263,9 @@ class EstimationRepository(
             stopDetailsPerLeg = stopDetails,
         )
     }
+
+    /** A leg's stops resolved and waiting for its line geometry to be looked up. */
+    private data class PendingSegment(val lineShortName: String, val stopPoints: List<MapPoint>, val routeType: Int?)
 
     /**
      * The best line geometry available for a leg, in descending order of truthfulness:
@@ -261,7 +279,8 @@ class EstimationRepository(
      * Both services are free, shared and rate-limited, so results are cached for the process's
      * lifetime and every failure simply falls through to the next option.
      */
-    private suspend fun alignmentFor(lineShortName: String, stopPoints: List<MapPoint>, routeType: Int?): List<MapPoint> {
+    private suspend fun alignmentFor(pending: PendingSegment): List<MapPoint> {
+        val (lineShortName, stopPoints, routeType) = pending
         val cacheKey = lineShortName to stopPoints
         alignmentCache[cacheKey]?.let { return it }
 

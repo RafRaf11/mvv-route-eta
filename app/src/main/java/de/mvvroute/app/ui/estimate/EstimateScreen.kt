@@ -259,6 +259,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                             viewModel.mapData,
                             viewModel.legStopDetails,
                             viewModel.legTransfers,
+                            viewModel.isLoadingDetails,
                         )
                     is RouteEstimateResult.Failure -> Text(
                         // Only one EstimateFailureReason exists today; the string already spells out
@@ -285,6 +286,7 @@ private fun EstimateSuccess(
     mapData: RouteMapData?,
     stopDetails: List<LegStopDetail?>,
     transfers: List<LegTransfer>,
+    isLoadingDetails: Boolean,
 ) {
     // One scrollable column for everything (summary card, map, every leg) so a route with enough
     // legs to overflow the screen can still be scrolled all the way to the last one, instead of
@@ -299,6 +301,24 @@ private fun EstimateSuccess(
             // The transfer belongs to the gap before this leg, so it renders above it.
             if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it) }
             LegRow(legEstimate, lineColors, stopDetails.getOrNull(index))
+        }
+
+        if (isLoadingDetails && mapData == null) {
+            item {
+                // The times are already usable; this is the map and stop lists still resolving.
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+                ) {
+                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    Text(
+                        stringResource(R.string.estimate_loading_details),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(start = 12.dp),
+                    )
+                }
+            }
         }
 
         if (mapData != null) {

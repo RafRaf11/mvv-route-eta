@@ -1,0 +1,29 @@
+package de.mvvroute.app.data.db
+
+import androidx.room.migration.Migration
+
+/**
+ * The first schema version whose data is kept on upgrade. Versions before it come from early
+ * development, have no migrations, and are still rebuilt from scratch.
+ */
+const val FIRST_MIGRATED_VERSION = 4
+
+/**
+ * Every schema step from [FIRST_MIGRATED_VERSION] up to [AppDatabase.SCHEMA_VERSION].
+ *
+ * To change the schema:
+ * 1. Change the entities and bump [AppDatabase.SCHEMA_VERSION].
+ * 2. Build once: Room writes `app/schemas/.../<new version>.json`. Commit it.
+ * 3. Add a migration here, e.g.
+ *    ```
+ *    val MIGRATION_4_5 = object : Migration(4, 5) {
+ *        override fun migrate(db: SupportSQLiteDatabase) {
+ *            db.execSQL("ALTER TABLE preferred_routes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+ *        }
+ *    }
+ *    ```
+ *    and list it in [ALL_MIGRATIONS]. The exact table/column SQL is in the new schema JSON.
+ * 4. `MigrationsTest` (unit) fails until every step has a migration; `MigrationTest`
+ *    (instrumented, on a device) checks the migrated schema matches what Room expects.
+ */
+val ALL_MIGRATIONS: Array<Migration> = arrayOf()

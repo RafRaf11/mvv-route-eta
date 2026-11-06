@@ -124,26 +124,18 @@ optionally adjusted with live delay data.
     when zoomed in; dark mode gets a dark map. New blue/slate palette sampled from the
     official app replaces the lime green.
 
+14. **Map paths, walks and data safety**: line paths and walking paths at each change now come
+    from MVG's route planner; stop dots are snapped onto the drawn lines; plain OSM tiles; new
+    launcher icon. Room migrations replace `fallbackToDestructiveMigration`, so app updates no
+    longer wipe saved routes.
+
 ## Known limitations (be aware of these)
 
-- **No GTFS shape data**: the downloaded MVV feed's `shapes.txt` is empty (header row only, no
-  actual geometry), so line geometry is sourced elsewhere, in descending order of truthfulness:
-  1. **OpenStreetMap route relations** via the Overpass API (`OverpassRouteClient`) - the real
-     alignment, and the only source that works for *every* mode, tunnels included. A line ref
-     matches several relations (directions, branches, variants), so each candidate is scored on
-     how closely it passes all of the leg's stops; one that misses any stop is rejected outright,
-     which is what stops a wrong branch being drawn confidently. The chosen relation's ways are
-     stitched into one path and sliced down to the stretch actually ridden.
-  2. **The road network** via OSRM's public demo server (`OsrmRoutingClient`), for road-based
-     modes only (GTFS `route_type` 3 or 11). A fair approximation of a bus's path; meaningless
-     for a train, which is why it stays gated on the mode.
-  3. **Straight hops** between the real stops.
-
-  Both services are free, shared, rate-limited community infrastructure with no uptime guarantee -
-  same spirit as the MVG live API - so alignments are cached per line/stop-span for the session
-  and every failure falls through to the next option rather than showing nothing. The straight-line
-  fallback is deliberately *not* cached, so a transient Overpass outage doesn't pin a degraded
-  line for the rest of the session.
+- **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from
+  elsewhere, in order: MVG's route planner (encoded polylines, the same data the official app
+  draws), OpenStreetMap relations via Overpass, OSRM for buses only, then straight hops. All are
+  unofficial or community services; every failure falls through to the next option. See
+  `ROADMAP.md` -> "Map geometry".
 - **Live delay data is unofficial**: MVG's terms reserve the right to restrict automated access,
   and the endpoint has changed before. The in-app toggle lets you fall back to schedule-only data
   if it ever breaks.
@@ -157,13 +149,11 @@ optionally adjusted with live delay data.
 
 ## Database schema history
 
-The local Room database has been wiped and rebuilt four times during development as new tables
-or columns were added (`station_lines`, `line_colors`, and v4's `feed_meta.sourceLastModified` for
-the conditional GTFS re-download check). Each time, this means: re-download the timetable in
-Settings, and re-enter any saved routes. As of this writing the schema is stable at version 4;
-future feature work may require another bump (and another local wipe) — check `AppDatabase.kt`'s
-`version` field and the migration comment there. Before any real release, this destructive
-fallback should be replaced with real Room migrations so updates don't wipe users' saved routes.
+Versions 1-3 were development schemas, wiped and rebuilt on each bump (`station_lines`,
+`line_colors`, then v4's `feed_meta.sourceLastModified`). From **version 4** on, saved routes are
+kept across updates: every schema change ships with a Room migration in `Migrations.kt`, guarded
+by `MigrationsTest` (unit) and `MigrationTest` (instrumented). Only pre-v4 databases and
+downgrades are still rebuilt. The how-to is in `ROADMAP.md` -> "Database".
 
 ## Build & install
 

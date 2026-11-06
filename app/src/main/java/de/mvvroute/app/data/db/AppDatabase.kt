@@ -29,7 +29,7 @@ import de.mvvroute.app.data.db.entities.StationStopEntity
         LineColorEntity::class,
         FeedMetaEntity::class,
     ],
-    version = 4,
+    version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true,
 )
 abstract class AppDatabase : RoomDatabase() {
@@ -38,14 +38,19 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun gtfsCacheDao(): GtfsCacheDao
 
     companion object {
+        /** Bump with every schema change, together with a migration in [ALL_MIGRATIONS]. */
+        const val SCHEMA_VERSION = 4
+
         @Volatile private var instance: AppDatabase? = null
 
         fun get(context: Context): AppDatabase = instance ?: synchronized(this) {
             instance ?: Room.databaseBuilder(context.applicationContext, AppDatabase::class.java, "mvvroute.db")
-                // This app isn't published yet - rather than hand-write migrations during active
-                // iteration, a schema bump just re-downloads the timetable and asks for routes
-                // again instead of crashing.
-                .fallbackToDestructiveMigration()
+                // Saved routes survive app updates: every schema change from v4 on ships with a
+                // migration (see Migrations.kt). Only pre-v4 development databases, which have no
+                // migrations, are still rebuilt - and a downgrade, which can't be migrated.
+                .addMigrations(*ALL_MIGRATIONS)
+                .fallbackToDestructiveMigrationFrom(true, *(1 until FIRST_MIGRATED_VERSION).toList().toIntArray())
+                .fallbackToDestructiveMigrationOnDowngrade(true)
                 .build()
                 .also { instance = it }
         }

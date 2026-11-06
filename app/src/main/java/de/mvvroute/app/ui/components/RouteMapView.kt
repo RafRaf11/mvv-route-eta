@@ -14,7 +14,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
-import androidx.compose.ui.platform.LocalLifecycleOwner
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
@@ -76,14 +76,14 @@ fun RouteMapView(
         // view in another - rather than a fixed height baked in here.
         modifier = modifier,
         factory = { context ->
-            Configuration.getInstance().load(context, android.preference.PreferenceManager.getDefaultSharedPreferences(context))
+            Configuration.getInstance().load(context, context.getSharedPreferences("osmdroid", Context.MODE_PRIVATE))
             MapView(context).apply {
                 setTileSource(TileSourceFactory.MAPNIK)
                 isTilesScaledToDpi = true
                 setMultiTouchControls(true)
                 // Pinch-to-zoom (above) is enough at thumbnail size; the +/- button overlay just
                 // ate into the little space this view has, unlike the official app's plain preview.
-                setBuiltInZoomControls(false)
+                zoomController.setVisibility(org.osmdroid.views.CustomZoomButtonsController.Visibility.NEVER)
                 addMapListener(object : MapListener {
                     override fun onScroll(event: ScrollEvent?) = false
                     override fun onZoom(event: ZoomEvent?): Boolean {

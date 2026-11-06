@@ -19,6 +19,11 @@ has been worked through:
 - **Look**: blue/slate palette sampled from the official app; new launcher icon.
 - **Data safety**: Room migrations replace the destructive fallback (see below).
 - **Favourites, departure alerts and a home-screen widget** (not yet confirmed on a device).
+- **Overnight batch** (not yet confirmed on a device): cancelled trains skipped with a note,
+  MVG disruption notes as amber chips, platform numbers, live arrival delay at the final stop,
+  Earlier/Later in the route planner, walk from your location to the first stop, alternative
+  onward connections from each change, MVG matching tests, minified release build, a pinned
+  debug signing key, and no compiler warnings.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
 no freeze when expanding stops. 118 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
@@ -36,23 +41,30 @@ plus a debug build on every push.
       "connection changed" when a later leg is a different trip, survives a reboot
 - [ ] Widget: shows the first pinned route, refresh button, rolls on after departure,
       tap opens the route
+- [ ] A cancelled train is skipped and named; amber notes appear on disrupted legs
+- [ ] Platform numbers under board/alight stops; a changed platform shows in red
+- [ ] Earlier/Later under the route planner's options
+- [ ] "From here": location prompt, walking time, "leave by", walk drawn on the map
+- [ ] "Find alternative onward connection" under each change
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
 
-1. **Cancellations and disruptions**: MVG departures carry `cancelled`/`sev`; flag a cancelled leg
-   and move to the next connection.
-2. **Earlier/Later on the route planner's departure list** (`ConnectionScanRouter.findJourneys`
-   returns 5 options from *now* only).
-3. **Platform numbers** - MVG route parts include a platform per stop.
-4. **Door-to-door walking legs** from an address or the current location.
-5. **"Find an alternative onward connection"** from a mid-journey stop.
-6. **Release build hardening**: `isMinifyEnabled = false`; enabling it needs keep rules for Room,
-    kotlinx.serialization and osmdroid, verified on a device. Also a stable release signing key.
-7. **Repository tests**: `EstimationRepository` (MVG path/walk matching especially - the API is
-    unofficial), `GtfsSyncRepository`, `RoutePlanningRepository`.
-8. **Deprecation cleanup**: `Icons.Filled.ArrowBack` (use AutoMirrored), `LocalLifecycleOwner`
-    (moved to lifecycle-runtime-compose), `PreferenceManager`, `setBuiltInZoomControls`.
+Everything from the previous list is done (see CHANGELOG entry 16). Ideas for next:
+
+1. **Countdown and live data in the widget between refreshes** - e.g. a `Chronometer`
+   counting down to departure, which RemoteViews supports without app wake-ups.
+2. **Recurring commute alerts** ("every weekday, 10 min before the first train after 07:30")
+   instead of one-off alerts for a chosen connection.
+3. **Use a picked alternative** from "Find alternative onward connection" as the plan for this
+   trip (today the sheet is informational).
+4. **Walking leg into the estimate**: the walk from your location could feed the first leg's
+   boarding buffer instead of only showing "leave by".
+5. **Repository tests with an in-memory Room database** (Robolectric) for `EstimationRepository`
+   end to end.
+6. **A real release key** in `keystore.properties`, then switch the phone to the release build
+   (4.3 MB instead of 35 MB). Switching keys needs one uninstall, so export routes first - which
+   would need a small export/import feature.
 
 ### Not buildable with the data available
 
@@ -142,6 +154,21 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   from its refresh button. Times only, no countdown: a countdown would be stale between updates.
 - **Notifications and the widget open a route** through `MainActivity.openRouteIntent`, which
   `AppNavHost` turns into a navigation to that route's estimate.
+
+### Overnight batch
+- **Cancellations**: `LiveDelayLookup` returns a `LiveStatus` (delay + cancelled). The engine
+  skips a cancelled departure and takes the next (up to 6 in a row), recording them in
+  `LegEstimate.cancelledDeparturesSkipped`; the UI names each skipped train.
+- **Matching rules live in `MvgMatching`** (pure, tested against a recorded response in
+  `app/src/test/resources/mvg/`). If MVG changes its format, `MvgMatchingTest` should fail first.
+- **Notices, platforms and arrival delay** come from the same journey-planner part as the
+  per-stop delays (`LegLiveDetail`), passed to leg cards through a CompositionLocal.
+- **Walk from here** uses MVG's `routes` with `originLatitude/originLongitude` and
+  `transportTypes=PEDESTRIAN`; it falls back to a straight line at 1.1 m/s.
+- **Signing**: `app/keystore/debug.keystore` is the key the phone's install was signed with,
+  committed on purpose so any machine builds an installable update. A release key goes in an
+  uncommitted `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword).
+- **Release builds are minified** (`proguard-rules.pro`); verified to build, not yet run on a device.
 
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform

@@ -134,6 +134,12 @@ optionally adjusted with live delay data.
     around its own time from two MVG sources. Favourites (pin with a star), departure alerts
     that re-check live data before firing, and a home-screen widget for the pinned route.
 
+16. **Overnight batch**: cancelled trains skipped and named; MVG disruption notes, platform
+    numbers and the live arrival delay on each leg; Earlier/Later in the route planner; walking
+    time from your location to the first stop; alternative onward connections from each change;
+    MVG matching tests against a recorded response; minified release build; committed debug
+    signing key; deprecated APIs replaced.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from

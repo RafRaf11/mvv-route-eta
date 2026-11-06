@@ -9,6 +9,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.border
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -237,6 +238,9 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
         if (showAlertDialog) {
             DepartureAlertDialog(viewModel, successResult, onDismiss = { showAlertDialog = false })
         }
+        viewModel.alternatives?.let { state ->
+            AlternativesDialog(state, lineColors = viewModel.lineColors, onDismiss = viewModel::dismissAlternatives)
+        }
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -346,7 +350,7 @@ private fun EstimateSuccess(
 
         itemsIndexed(estimate.legEstimates) { index, legEstimate ->
             // The transfer belongs to the gap before this leg, so it renders above it.
-            if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it) }
+            if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it, legIndex = index) }
             LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
         }
 
@@ -718,7 +722,7 @@ private fun FullScreenRouteMap(
             ) {
                 item { RouteSummaryCard(estimate, lineColors) }
                 itemsIndexed(estimate.legEstimates) { index, legEstimate ->
-                    if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it) }
+                    if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it, legIndex = index) }
                     LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
                 }
             }
@@ -785,7 +789,8 @@ private fun FullScreenRouteMap(
  * put their "N min walk · M min buffer" strip.
  */
 @Composable
-private fun TransferRow(transfer: LegTransfer) {
+private fun TransferRow(transfer: LegTransfer, legIndex: Int = -1) {
+    val viewModel = LocalEstimateViewModel.current
     val detailColor = if (transfer.isTight) {
         MaterialTheme.colorScheme.error
     } else {
@@ -835,6 +840,14 @@ private fun TransferRow(transfer: LegTransfer) {
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.error,
                 )
+            }
+            if (viewModel != null && legIndex > 0) {
+                androidx.compose.material3.TextButton(
+                    onClick = { viewModel.showAlternatives(legIndex) },
+                    contentPadding = PaddingValues(horizontal = 0.dp, vertical = 0.dp),
+                ) {
+                    Text(stringResource(R.string.alternatives_button), style = MaterialTheme.typography.bodySmall)
+                }
             }
         }
     }
@@ -1148,4 +1161,61 @@ private fun WalkFromHereCard(estimate: RouteEstimate) {
             ) { Text(stringResource(if (walk == null) R.string.walk_from_here_button else R.string.walk_update_button)) }
         }
     }
+}
+
+/** Other ways on to the destination from a change point, earliest arrival first. */
+@Composable
+private fun AlternativesDialog(
+    state: EstimateViewModel.AlternativesState,
+    lineColors: Map<String, String>,
+    onDismiss: () -> Unit,
+) {
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.alternatives_title, state.fromStopName)) },
+        text = {
+            when {
+                state.isLoading -> Row(verticalAlignment = Alignment.CenterVertically) {
+                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                    Text(stringResource(R.string.alternatives_loading), modifier = Modifier.padding(start = 12.dp))
+                }
+                state.failed -> Text(stringResource(R.string.alternatives_failed))
+                state.options.isEmpty() -> Text(stringResource(R.string.alternatives_none))
+                else -> Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
+                    for (option in state.options.take(6)) {
+                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
+                            Text(
+                                buildAnnotatedString {
+                                    append(timeWithDelay(option.departure, option.departureDelayMinutes))
+                                    append(" – ")
+                                    append(timeWithDelay(option.arrival, option.arrivalDelayMinutes))
+                                },
+                                style = MaterialTheme.typography.titleSmall,
+                            )
+                            Row(
+                                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                modifier = Modifier.padding(top = 4.dp),
+                            ) {
+                                if (option.lines.isEmpty()) {
+                                    Icon(painterResource(R.drawable.ic_walk), contentDescription = null, modifier = Modifier.size(18.dp))
+                                }
+                                for (line in option.lines) LineBadge(line, lineColors)
+                                if (option.cancelled) {
+                                    Text(
+                                        stringResource(R.string.alternatives_cancelled),
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.error,
+                                    )
+                                }
+                            }
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) }
+        },
+    )
 }

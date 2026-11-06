@@ -42,6 +42,46 @@ class EstimateViewModel(
 
     val lastLeadMinutes: Int get() = alertStore?.lastLeadMinutes ?: 10
 
+    /** Alternatives from a change point, while that sheet is open. */
+    data class AlternativesState(
+        val fromStopName: String,
+        val isLoading: Boolean = true,
+        val options: List<de.mvvroute.app.data.repository.AlternativeConnection> = emptyList(),
+        val failed: Boolean = false,
+    )
+
+    var alternatives by mutableStateOf<AlternativesState?>(null)
+        private set
+
+    /**
+     * Other ways on to the destination from where leg [legIndex] boards, leaving once the rider
+     * gets there (or now, if that's later).
+     */
+    fun showAlternatives(legIndex: Int) {
+        val estimate = (result as? RouteEstimateResult.Success)?.estimate ?: return
+        val leg = estimate.legEstimates.getOrNull(legIndex) ?: return
+        val destination = estimate.legEstimates.last().leg.alightStopId
+        val arrivedAt = estimate.legEstimates.getOrNull(legIndex - 1)?.effectiveArrival
+        val now = LocalDateTime.now(MUNICH_ZONE)
+        val after = listOfNotNull(arrivedAt, now).max()
+        alternatives = AlternativesState(leg.leg.boardStopName)
+        viewModelScope.launch {
+            val options = estimationRepository.alternativesFrom(leg.leg.boardStopId, destination, after)
+            if (alternatives?.fromStopName == leg.leg.boardStopName) {
+                alternatives = AlternativesState(
+                    fromStopName = leg.leg.boardStopName,
+                    isLoading = false,
+                    options = options.orEmpty(),
+                    failed = options == null,
+                )
+            }
+        }
+    }
+
+    fun dismissAlternatives() {
+        alternatives = null
+    }
+
     /** The walk from the user's position to the first stop, once they've asked for it. */
     var walkFromHere by mutableStateOf<de.mvvroute.app.data.repository.WalkFromHere?>(null)
         private set

@@ -136,4 +136,10 @@
     <string name="walk_too_late">You\'d have needed to leave by %1$s – try Later</string>
     <string name="walk_straight_line_note">Straight-line estimate – no walking route available</string>
     <string name="walk_no_location">Couldn\'t get your location. Is location turned on?</string>
+    <string name="alternatives_button">Find alternative onward connection</string>
+    <string name="alternatives_title">Onward from %1$s</string>
+    <string name="alternatives_loading">Searching…</string>
+    <string name="alternatives_failed">Couldn\'t reach MVG\'s journey planner. Try again in a moment.</string>
+    <string name="alternatives_none">No other connections found.</string>
+    <string name="alternatives_cancelled">cancelled</string>
 </resources>

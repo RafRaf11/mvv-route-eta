@@ -92,6 +92,19 @@ data class LegStopDetail(
     }
 }
 
+/** Another way on from a change point, from MVG's journey planner. */
+data class AlternativeConnection(
+    val departure: LocalDateTime,
+    val departureDelayMinutes: Int?,
+    val arrival: LocalDateTime,
+    val arrivalDelayMinutes: Int?,
+    /** Line labels in riding order, e.g. ["U6", "S3"]. */
+    val lines: List<String>,
+    val cancelled: Boolean,
+) {
+    val effectiveArrival: LocalDateTime get() = arrival.plusMinutes((arrivalDelayMinutes ?: 0).toLong())
+}
+
 /** Walking from the user's position to a route's first stop. */
 data class WalkFromHere(
     val minutes: Int,
@@ -438,6 +451,32 @@ class EstimationRepository(
                 )
             }
         }.awaitAll()
+    }
+
+    /**
+     * Ways to reach [destinationStopId] from [fromStopId] leaving from [after] - for when a
+     * change looks tight or a train is cancelled. Earliest arrival first.
+     */
+    suspend fun alternativesFrom(fromStopId: String, destinationStopId: String, after: LocalDateTime): List<AlternativeConnection>? {
+        val utc = after.atZone(MUNICH_ZONE).toInstant().toString()
+        val connections = runCatching { mvgApiClient.routes(fromStopId, destinationStopId, utc) }.getOrNull() ?: return null
+        fun parse(text: String?) = text?.let {
+            runCatching { java.time.OffsetDateTime.parse(it).atZoneSameInstant(MUNICH_ZONE).toLocalDateTime() }.getOrNull()
+        }
+        return connections.mapNotNull { connection ->
+            val rides = connection.parts.filter { it.line?.transportType != "PEDESTRIAN" }
+            val first = connection.parts.firstOrNull() ?: return@mapNotNull null
+            val last = connection.parts.last()
+            val firstRide = rides.firstOrNull()
+            AlternativeConnection(
+                departure = parse(firstRide?.from?.plannedDeparture ?: first.from?.plannedDeparture) ?: return@mapNotNull null,
+                departureDelayMinutes = firstRide?.takeIf { it.realTime }?.let { it.from?.departureDelayInMinutes ?: 0 },
+                arrival = parse(last.to?.plannedDeparture) ?: return@mapNotNull null,
+                arrivalDelayMinutes = last.takeIf { it.realTime }?.let { it.to?.arrivalDelayInMinutes ?: 0 },
+                lines = rides.mapNotNull { it.line?.label?.takeIf { label -> label.isNotBlank() } },
+                cancelled = rides.any { it.isCancelled },
+            )
+        }.sortedBy { it.effectiveArrival }
     }
 
     /**

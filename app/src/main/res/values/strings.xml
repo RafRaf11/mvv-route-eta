@@ -30,6 +30,7 @@
     <string name="estimate_departs_in">Departs in %1$d min</string>
     <string name="estimate_departs_now">Departing now</string>
     <string name="estimate_departed">Already departed</string>
+    <string name="cd_add_to_calendar">Add to calendar</string>
     <string name="cd_share_route">Share this journey</string>
     <string name="estimate_share_title">Share journey</string>
     <string name="estimate_live_delay_label">Live delay data</string>

@@ -4,6 +4,7 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import android.content.Context
 import android.content.Intent
+import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -116,6 +117,28 @@ private fun Context.shareJourney(chooserTitle: String, routeName: String, estima
     startActivity(Intent.createChooser(intent, chooserTitle))
 }
 
+/**
+ * Opens the device calendar's own "new event" screen pre-filled with the journey. ACTION_INSERT
+ * hands off to the calendar app rather than writing anything, so this needs no calendar
+ * permission and the user confirms the event themselves.
+ */
+private fun Context.addJourneyToCalendar(routeName: String, estimate: RouteEstimate) {
+    val startMillis = estimate.effectiveDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli()
+    val endMillis = estimate.effectiveArrival.atZone(MUNICH_ZONE).toInstant().toEpochMilli()
+    val lines = estimate.legEstimates.joinToString(" → ") { it.leg.lineShortName }
+
+    val intent = Intent(Intent.ACTION_INSERT).apply {
+        data = CalendarContract.Events.CONTENT_URI
+        putExtra(CalendarContract.Events.TITLE, routeName.ifBlank { lines })
+        putExtra(CalendarContract.Events.DESCRIPTION, lines)
+        putExtra(CalendarContract.Events.EVENT_LOCATION, estimate.legEstimates.firstOrNull()?.leg?.boardStopName.orEmpty())
+        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
+        putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
+    }
+    // A device with no calendar app at all would otherwise crash on startActivity.
+    if (intent.resolveActivity(packageManager) != null) startActivity(intent)
+}
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
@@ -139,6 +162,14 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                     // Only offer sharing once there's an actual itinerary to describe.
                     if (successResult != null) {
                         val routeName = viewModel.route?.name.orEmpty()
+                        IconButton(
+                            onClick = { context.addJourneyToCalendar(routeName, successResult.estimate) },
+                        ) {
+                            Icon(
+                                painter = painterResource(R.drawable.ic_calendar),
+                                contentDescription = stringResource(R.string.cd_add_to_calendar),
+                            )
+                        }
                         IconButton(
                             onClick = {
                                 context.shareJourney(shareTitle, routeName, successResult.estimate)
@@ -478,9 +509,20 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
             }
             Row(
                 horizontalArrangement = Arrangement.spacedBy(6.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 modifier = Modifier.padding(top = 8.dp),
             ) {
-                for (legEstimate in estimate.legEstimates) {
+                estimate.legEstimates.forEachIndexed { index, legEstimate ->
+                    // A walking figure stands in for each change, so the strip reads as the whole
+                    // journey - ride, change, ride - rather than just a row of disconnected lines.
+                    if (index > 0) {
+                        Icon(
+                            painter = painterResource(R.drawable.ic_walk),
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.onPrimaryContainer,
+                            modifier = Modifier.size(16.dp),
+                        )
+                    }
                     LineBadge(legEstimate.leg.lineShortName, lineColors)
                 }
             }

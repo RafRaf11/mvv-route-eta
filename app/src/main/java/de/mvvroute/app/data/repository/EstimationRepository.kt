@@ -8,6 +8,7 @@ import de.mvvroute.app.data.gtfs.TripStopCall
 import de.mvvroute.app.data.gtfs.TripStopQuery
 import de.mvvroute.app.data.mvg.MvgApiClient
 import de.mvvroute.app.data.routing.OsrmRoutingClient
+import de.mvvroute.app.data.routing.OverpassRouteClient
 import de.mvvroute.app.domain.model.GtfsTime
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.LegTransfer
@@ -62,7 +63,10 @@ class EstimationRepository(
     private val mvgApiClient: MvgApiClient = MvgApiClient(),
     private val importer: GtfsImporter = GtfsImporter(),
     private val roadRoutingClient: OsrmRoutingClient = OsrmRoutingClient(),
+    private val overpassRouteClient: OverpassRouteClient = OverpassRouteClient(),
 ) {
+    /** Line alignments never change, so one lookup per line/stop-span is enough for the session. */
+    private val alignmentCache = HashMap<Pair<String, List<MapPoint>>, List<MapPoint>>()
     private val extractedDir: File get() = File(gtfsRootDir, "extracted")
 
     suspend fun estimateNow(route: PreferredRoute, useLiveData: Boolean): RouteEstimateResult {
@@ -198,14 +202,41 @@ class EstimationRepository(
             val stopPoints = stationIds.mapNotNull { stopFor(it)?.point }
             if (stopPoints.size < 2) continue
 
-            val isRoadBased = routeTypeByTrip[legEstimate.tripId] in ROAD_BASED_GTFS_ROUTE_TYPES
-            val points = if (isRoadBased) roadRoutingClient.roadRoute(stopPoints) ?: stopPoints else stopPoints
-            segments += RouteMapSegment(leg.lineShortName, points)
+            segments += RouteMapSegment(
+                lineShortName = leg.lineShortName,
+                points = alignmentFor(leg.lineShortName, stopPoints, routeTypeByTrip[legEstimate.tripId]),
+            )
         }
 
         return RouteMapResult(
             mapData = if (segments.isEmpty()) null else RouteMapData(segments, stopCache.values.filterNotNull()),
             stopDetailsPerLeg = stopDetails,
         )
+    }
+
+    /**
+     * The best line geometry available for a leg, in descending order of truthfulness:
+     *
+     * 1. OpenStreetMap's own route relation for this line - the real alignment, and the only
+     *    option that works for rail and tram as well as road modes.
+     * 2. For a road-based mode only, the road network via OSRM. A fair approximation of a bus's
+     *    path; meaningless for a train, which is why it's gated on the GTFS route_type.
+     * 3. Straight hops between the real stops.
+     *
+     * Both services are free, shared and rate-limited, so results are cached for the process's
+     * lifetime and every failure simply falls through to the next option.
+     */
+    private suspend fun alignmentFor(lineShortName: String, stopPoints: List<MapPoint>, routeType: Int?): List<MapPoint> {
+        val cacheKey = lineShortName to stopPoints
+        alignmentCache[cacheKey]?.let { return it }
+
+        val alignment = overpassRouteClient.alignmentFor(lineShortName, stopPoints)
+            ?: if (routeType in ROAD_BASED_GTFS_ROUTE_TYPES) roadRoutingClient.roadRoute(stopPoints) else null
+
+        val resolved = alignment ?: stopPoints
+        // Only worth remembering a real alignment - caching the straight-line fallback would pin
+        // a transient Overpass outage for the rest of the session.
+        if (alignment != null) alignmentCache[cacheKey] = resolved
+        return resolved
     }
 }

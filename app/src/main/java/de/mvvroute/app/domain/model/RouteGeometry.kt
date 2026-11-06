@@ -1,0 +1,101 @@
+package de.mvvroute.app.domain.model
+
+/**
+ * Turns the raw ways of an OpenStreetMap public-transport route relation into the stretch of line
+ * a single leg actually rides.
+ *
+ * OSM is the only source that has this: the MVV GTFS feed's `shapes.txt` is empty, and a road
+ * router can only follow roads - fine for a bus, meaningless for a U-Bahn in a tunnel. A route
+ * relation carries the real alignment for every mode.
+ *
+ * Relation members come as separate ways that are usually, but not reliably, in travel order and
+ * orientation, so they have to be stitched before anything can be sliced out of them.
+ */
+object RouteGeometry {
+
+    /** A stop further than this from the stitched line is treated as not being on it at all. */
+    private const val MAX_STOP_SNAP_METRES = 400.0
+
+    /**
+     * Joins [ways] end-to-end into one path, reversing individual ways where needed. Starts from
+     * the first way and repeatedly attaches whichever remaining way begins or ends nearest the
+     * current tail. Returns an empty list if there's nothing usable.
+     */
+    fun stitchWays(ways: List<List<MapPoint>>): List<MapPoint> {
+        val usable = ways.filter { it.size >= 2 }.toMutableList()
+        if (usable.isEmpty()) return emptyList()
+
+        val path = usable.removeAt(0).toMutableList()
+        while (usable.isNotEmpty()) {
+            val tail = path.last()
+            // Pick the nearest remaining end, so a relation listing its ways out of order (or with
+            // one drawn backwards) still stitches into a single continuous line.
+            val best = usable.minByOrNull { way ->
+                minOf(metresBetween(tail, way.first()), metresBetween(tail, way.last()))
+            } ?: break
+
+            usable.remove(best)
+            val oriented = if (metresBetween(tail, best.first()) <= metresBetween(tail, best.last())) {
+                best
+            } else {
+                best.reversed()
+            }
+            // Drop the duplicated joint where the ways already share an endpoint.
+            path += if (metresBetween(path.last(), oriented.first()) < 1.0) oriented.drop(1) else oriented
+        }
+        return path
+    }
+
+    /**
+     * The stretch of [path] running between the first and last of [stops], in travel order.
+     *
+     * Each stop is snapped to its nearest point on the line; the slice runs between the outermost
+     * two, reversed when the line is drawn against the direction of travel. Returns null when the
+     * stops don't sit on this path (wrong line, wrong branch, or a relation that doesn't actually
+     * cover them) - the caller is expected to fall back rather than draw something wrong.
+     */
+    fun sliceBetweenStops(path: List<MapPoint>, stops: List<MapPoint>): List<MapPoint>? {
+        if (path.size < 2 || stops.size < 2) return null
+
+        val firstIndex = nearestIndexOnPath(path, stops.first()) ?: return null
+        val lastIndex = nearestIndexOnPath(path, stops.last()) ?: return null
+        if (firstIndex == lastIndex) return null
+
+        val slice = if (firstIndex < lastIndex) {
+            path.subList(firstIndex, lastIndex + 1)
+        } else {
+            path.subList(lastIndex, firstIndex + 1).reversed()
+        }
+        return slice.takeIf { it.size >= 2 }
+    }
+
+    /** Index of the point on [path] closest to [stop], or null if nothing is near enough to count. */
+    private fun nearestIndexOnPath(path: List<MapPoint>, stop: MapPoint): Int? {
+        var bestIndex = -1
+        var bestDistance = Double.MAX_VALUE
+        path.forEachIndexed { index, point ->
+            val distance = metresBetween(point, stop)
+            if (distance < bestDistance) {
+                bestDistance = distance
+                bestIndex = index
+            }
+        }
+        return bestIndex.takeIf { it >= 0 && bestDistance <= MAX_STOP_SNAP_METRES }
+    }
+
+    /**
+     * How well a candidate relation's [path] covers [stops] - the worst distance from any stop to
+     * the line, or null if any stop is off it entirely. Lower is better; used to choose between
+     * the several relations a line ref returns (directions, branches, variants).
+     */
+    fun worstStopDistanceMetres(path: List<MapPoint>, stops: List<MapPoint>): Double? {
+        if (path.isEmpty() || stops.isEmpty()) return null
+        var worst = 0.0
+        for (stop in stops) {
+            val nearest = path.minOf { metresBetween(it, stop) }
+            if (nearest > MAX_STOP_SNAP_METRES) return null
+            if (nearest > worst) worst = nearest
+        }
+        return worst
+    }
+}

@@ -105,14 +105,23 @@ optionally adjusted with live delay data.
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the downloaded MVV feed's `shapes.txt` is empty (header row only, no
-  actual geometry). The map draws **straight hops between every real stop** the chosen trip calls
-  at (not just a leg's board/alight stops - every intermediate station is resolved, marked, and
-  labeled too). For a bus leg specifically (GTFS `route_type` 3 or 11), those same stop
-  coordinates are additionally snapped onto the real road network via OSRM's public demo server
-  (`OsrmRoutingClient`) - another unofficial, no-guarantees dependency, same spirit as the MVG live
-  API, that silently falls back to the straight stop-to-stop line on any failure. Rail/tram/subway
-  legs are *never* road-routed (dedicated infrastructure - a road router would get them wrong) and
-  stay as straight stop-to-stop hops, which still trace a rail line's real corridor reasonably well.
+  actual geometry), so line geometry is sourced elsewhere, in descending order of truthfulness:
+  1. **OpenStreetMap route relations** via the Overpass API (`OverpassRouteClient`) - the real
+     alignment, and the only source that works for *every* mode, tunnels included. A line ref
+     matches several relations (directions, branches, variants), so each candidate is scored on
+     how closely it passes all of the leg's stops; one that misses any stop is rejected outright,
+     which is what stops a wrong branch being drawn confidently. The chosen relation's ways are
+     stitched into one path and sliced down to the stretch actually ridden.
+  2. **The road network** via OSRM's public demo server (`OsrmRoutingClient`), for road-based
+     modes only (GTFS `route_type` 3 or 11). A fair approximation of a bus's path; meaningless
+     for a train, which is why it stays gated on the mode.
+  3. **Straight hops** between the real stops.
+
+  Both services are free, shared, rate-limited community infrastructure with no uptime guarantee -
+  same spirit as the MVG live API - so alignments are cached per line/stop-span for the session
+  and every failure falls through to the next option rather than showing nothing. The straight-line
+  fallback is deliberately *not* cached, so a transient Overpass outage doesn't pin a degraded
+  line for the rest of the session.
 - **Live delay data is unofficial**: MVG's terms reserve the right to restrict automated access,
   and the endpoint has changed before. The in-app toggle lets you fall back to schedule-only data
   if it ever breaks.
@@ -150,14 +159,15 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-87 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+106 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),
 the MVG live API client (against real captured JSON, not invented fixtures), the GTFS downloader's
 conditional-update check and error handling (against a mock server), the intermediate-stop-sequence
-and route_type resolution used for the map view, the OSRM road-routing client (against a mock
-server), transfer distance/walk-time/slack math, and line-color resolution.
+and route_type resolution used for the map view, the OSRM road-routing and OpenStreetMap
+relation clients (against a mock server), the route-geometry stitching/slicing math, transfer
+distance/walk-time/slack math, and line-color resolution.
 No instrumented/UI tests — this environment has no Android emulator, so UI correctness has been
 verified by the user on a real device after each build. Repository-level classes that wrap Room
 DAOs (`GtfsSyncRepository`, `RoutePlanningRepository`, `EstimationRepository`) aren't unit-tested

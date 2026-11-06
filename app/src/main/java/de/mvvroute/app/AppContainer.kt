@@ -8,6 +8,7 @@ import de.mvvroute.app.data.preferences.RecentRoutePreferences
 import de.mvvroute.app.data.preferences.ThemePreferences
 import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.routing.OsrmRoutingClient
+import de.mvvroute.app.data.routing.OverpassRouteClient
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.data.repository.RoutePlanningRepository
@@ -31,6 +32,7 @@ class AppContainer(application: Application) {
         gtfsRootDir = gtfsRootDir,
         mvgApiClient = MvgApiClient(httpClient),
         roadRoutingClient = OsrmRoutingClient(httpClient),
+        overpassRouteClient = OverpassRouteClient(httpClient),
     )
     val gtfsSyncRepository = GtfsSyncRepository(
         gtfsRootDir = gtfsRootDir,

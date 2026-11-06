@@ -27,6 +27,7 @@ import de.mvvroute.app.domain.model.RouteMapSegment
 import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.data.gtfs.isNumberedSBahn
 import de.mvvroute.app.data.mvg.MvgDeparture
+import de.mvvroute.app.data.mvg.MvgMatching
 import de.mvvroute.app.data.mvg.mvgNoticeText
 import de.mvvroute.app.data.mvg.mvgPlatformText
 import kotlinx.coroutines.CoroutineScope
@@ -56,8 +57,6 @@ private const val DEPARTURES_CACHE_MILLIS = 30_000L
 /** Live departure fetches outlive any one estimate, so a superseded search still warms the cache. */
 private val fetchScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
-/** Live-match tolerance: how far a live departure's planned time may differ from our scheduled guess and still count as "the same trip". */
-private const val LIVE_MATCH_TOLERANCE_MINUTES = 2
 
 /** A stop a leg passes through without the rider boarding or alighting there, for the expandable stop list. */
 data class LegIntermediateStop(
@@ -286,38 +285,12 @@ class EstimationRepository(
         return deferred
     }
 
-    /**
-     * The board's entry for this leg's departure: same line, planned within a couple of minutes
-     * of the timetable (they normally agree to the minute). The destination only breaks ties -
-     * the timetable and MVG name places differently ("München-Pasing" / "Pasing"), so requiring
-     * it to match threw away correct matches.
-     */
     private fun matchDeparture(
         departures: List<MvgDeparture>,
         leg: Leg,
         headsign: String,
         scheduledDeparture: LocalDateTime,
-    ): MvgDeparture? {
-        val targetEpochMillis = scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli()
-        val anySBahn = isAnySBahn(leg.lineShortName)
-        return departures
-            .asSequence()
-            .filter { if (anySBahn) isNumberedSBahn(it.label) else it.label == leg.lineShortName }
-            .map { it to abs(it.plannedDepartureTime - targetEpochMillis) }
-            .filter { (_, diffMillis) -> diffMillis <= LIVE_MATCH_TOLERANCE_MINUTES * 60_000L }
-            .minWithOrNull(
-                compareBy<Pair<MvgDeparture, Long>> { (_, diff) -> diff }
-                    .thenBy { (departure, _) -> if (sameDestination(departure.destination, headsign)) 0 else 1 },
-            )
-            ?.first
-    }
-
-    private fun sameDestination(a: String, b: String): Boolean {
-        fun norm(x: String) = x.lowercase().replace("münchen", "").replace(Regex("[^a-zäöüß]"), "")
-        val na = norm(a)
-        val nb = norm(b)
-        return na.isNotEmpty() && nb.isNotEmpty() && (na.contains(nb) || nb.contains(na))
-    }
+    ): MvgDeparture? = MvgMatching.matchDeparture(departures, leg.lineShortName, headsign, scheduledDeparture, MUNICH_ZONE)
 
     /**
      * The gaps between consecutive legs - where you change, and whether there's time to do it.
@@ -441,12 +414,7 @@ class EstimationRepository(
                     scheduledDeparture = legEstimate.scheduledDeparture,
                     requireSameDeparture = true,
                 ) ?: return@async null
-                val delays = if (!part.realTime) emptyMap() else part.intermediateStops
-                    .mapNotNull { stop ->
-                        val id = stop.stationGlobalId ?: return@mapNotNull null
-                        val delay = stop.arrivalDelayInMinutes ?: stop.departureDelayInMinutes ?: 0
-                        id to delay
-                    }.toMap()
+                val delays = MvgMatching.stopDelays(part)
                 LegLiveDetail(
                     lineLabel = part.line?.label?.takeIf { it.isNotBlank() },
                     stopDelays = delays,
@@ -491,26 +459,10 @@ class EstimationRepository(
         scheduledDeparture: LocalDateTime,
         requireSameDeparture: Boolean,
     ): de.mvvroute.app.data.mvg.MvgConnectionPart? {
-        val transportType = when {
-            Regex("^U\\d+$").matches(line) -> "UBAHN"
-            isNumberedSBahn(line) || isAnySBahn(line) -> "SBAHN"
-            routeType == 0 || routeType == 900 -> "TRAM"
-            else -> null
-        }
         val departureUtc = scheduledDeparture.minusMinutes(2).atZone(MUNICH_ZONE).toInstant().toString()
-        val connections = mvgRoutes(boardStopId, alightStopId, departureUtc, listOfNotNull(transportType)) ?: return null
-        val candidates = connections.flatMap { it.parts }.filter { part ->
-            val label = part.line?.label.orEmpty()
-            val sameLine = label == line || (isAnySBahn(line) && isNumberedSBahn(label))
-            sameLine && part.from?.stationGlobalId == boardStopId && part.to?.stationGlobalId == alightStopId
-        }
-        val sameDeparture = candidates.firstOrNull { part ->
-            val planned = part.from?.plannedDeparture?.let {
-                runCatching { java.time.OffsetDateTime.parse(it).atZoneSameInstant(MUNICH_ZONE).toLocalDateTime() }.getOrNull()
-            }
-            planned != null && abs(Duration.between(planned, scheduledDeparture).toMinutes()) <= 1
-        }
-        return sameDeparture ?: if (requireSameDeparture) null else candidates.firstOrNull()
+        val transportTypes = listOfNotNull(MvgMatching.transportTypeFor(line, routeType))
+        val connections = mvgRoutes(boardStopId, alightStopId, departureUtc, transportTypes) ?: return null
+        return MvgMatching.matchPart(connections, line, boardStopId, alightStopId, scheduledDeparture, MUNICH_ZONE, requireSameDeparture)
     }
 
     private data class ResolvedStops(

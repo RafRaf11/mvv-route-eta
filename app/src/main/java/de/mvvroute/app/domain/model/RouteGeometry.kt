@@ -98,4 +98,29 @@ object RouteGeometry {
         }
         return worst
     }
+
+    /** Decodes a Google encoded polyline (precision 5), the format MVG's route planner returns. */
+    fun decodePolyline(encoded: String): List<MapPoint> {
+        val points = mutableListOf<MapPoint>()
+        var index = 0
+        var lat = 0
+        var lon = 0
+        while (index < encoded.length) {
+            for (axis in 0..1) {
+                var shift = 0
+                var result = 0
+                while (true) {
+                    if (index >= encoded.length) return points
+                    val b = encoded[index++].code - 63
+                    result = result or ((b and 0x1f) shl shift)
+                    shift += 5
+                    if (b < 0x20) break
+                }
+                val delta = if (result and 1 != 0) (result shr 1).inv() else result shr 1
+                if (axis == 0) lat += delta else lon += delta
+            }
+            points += MapPoint(lat / 1e5, lon / 1e5)
+        }
+        return points
+    }
 }

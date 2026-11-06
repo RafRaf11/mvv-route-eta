@@ -30,3 +30,22 @@ data class MvgDeparture(
     val cancelled: Boolean = false,
     val stationGlobalId: String? = null,
 )
+
+/** One journey from MVG's route planner; only the parts' line and path geometry are used here. */
+@Serializable
+data class MvgConnection(val parts: List<MvgConnectionPart> = emptyList())
+
+@Serializable
+data class MvgConnectionPart(
+    val from: MvgConnectionStop? = null,
+    val to: MvgConnectionStop? = null,
+    val line: MvgConnectionLine? = null,
+    /** Google encoded-polyline path of the vehicle's actual route - what MVG's own map draws. */
+    val pathPolyline: String = "",
+)
+
+@Serializable
+data class MvgConnectionStop(val stationGlobalId: String? = null, val name: String? = null)
+
+@Serializable
+data class MvgConnectionLine(val label: String = "", val transportType: String? = null)

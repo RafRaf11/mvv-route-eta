@@ -57,6 +57,26 @@ class MvgApiClient(
         execute(url)
     }
 
+    /**
+     * MVG's journey planner between two stations from [departureUtc] (ISO-8601 instant), limited
+     * to [transportTypes] (e.g. "UBAHN", "SBAHN", "TRAM", "BUS") when given.
+     */
+    suspend fun routes(
+        originGlobalId: String,
+        destinationGlobalId: String,
+        departureUtc: String,
+        transportTypes: List<String> = emptyList(),
+    ): List<MvgConnection> = withContext(Dispatchers.IO) {
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegment("routes")
+            .addQueryParameter("originStationGlobalId", originGlobalId)
+            .addQueryParameter("destinationStationGlobalId", destinationGlobalId)
+            .addQueryParameter("routingDateTime", departureUtc)
+            .apply { if (transportTypes.isNotEmpty()) addQueryParameter("transportTypes", transportTypes.joinToString(",")) }
+            .build()
+        execute(url)
+    }
+
     private inline fun <reified T> execute(url: okhttp3.HttpUrl): List<T> {
         val request = Request.Builder()
             .url(url)

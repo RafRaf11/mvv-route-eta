@@ -333,14 +333,59 @@ class EstimationRepository(
             // An "any S-Bahn" leg is drawn with the line the chosen train actually is.
             val drawnLine = info?.lineShortName?.takeIf { it.isNotBlank() && isAnySBahn(leg.lineShortName) }
                 ?: leg.lineShortName
-            pendingSegments += PendingSegment(drawnLine, stopPoints, info?.routeType)
+            pendingSegments += PendingSegment(
+                lineShortName = drawnLine,
+                stopPoints = stopPoints,
+                routeType = info?.routeType,
+                boardStopId = leg.boardStopId,
+                alightStopId = leg.alightStopId,
+                departure = legEstimate.scheduledDeparture,
+            )
         }
 
         return ResolvedStops(stopDetails, pendingSegments, stopCache.values.filterNotNull())
     }
 
     /** A leg's stops resolved and waiting for its line geometry to be looked up. */
-    private data class PendingSegment(val lineShortName: String, val stopPoints: List<MapPoint>, val routeType: Int?)
+    private data class PendingSegment(
+        val lineShortName: String,
+        val stopPoints: List<MapPoint>,
+        val routeType: Int?,
+        val boardStopId: String,
+        val alightStopId: String,
+        val departure: LocalDateTime,
+    )
+
+    /**
+     * The path MVG's own journey planner draws for this ride: ask it for connections between the
+     * leg's two stations around the leg's departure and take the part on the same line that
+     * runs exactly board-to-alight. Same servers as the live delays, so it works wherever those
+     * do - unlike the public Overpass servers, which are often overloaded or unreachable.
+     */
+    private suspend fun mvgPathFor(pending: PendingSegment): List<MapPoint>? {
+        val line = pending.lineShortName
+        val transportType = when {
+            Regex("^U\\d+$").matches(line) -> "UBAHN"
+            isNumberedSBahn(line) || isAnySBahn(line) -> "SBAHN"
+            pending.routeType == 0 || pending.routeType == 900 -> "TRAM"
+            else -> null
+        }
+        val departureUtc = pending.departure.minusMinutes(2).atZone(MUNICH_ZONE).toInstant().toString()
+        val connections = runCatching {
+            mvgApiClient.routes(pending.boardStopId, pending.alightStopId, departureUtc, listOfNotNull(transportType))
+        }.getOrNull() ?: return null
+        return connections.asSequence()
+            .flatMap { it.parts.asSequence() }
+            .filter { part ->
+                val label = part.line?.label.orEmpty()
+                val sameLine = label == line || (isAnySBahn(line) && isNumberedSBahn(label))
+                sameLine &&
+                    part.from?.stationGlobalId == pending.boardStopId &&
+                    part.to?.stationGlobalId == pending.alightStopId
+            }
+            .map { de.mvvroute.app.domain.model.RouteGeometry.decodePolyline(it.pathPolyline) }
+            .firstOrNull { it.size >= 2 }
+    }
 
     private fun alignmentFile(pending: PendingSegment): File {
         val key = pending.lineShortName + "|" + pending.stopPoints.joinToString(";") {
@@ -387,7 +432,8 @@ class EstimationRepository(
             return stored
         }
 
-        val alignment = overpassRouteClient.alignmentFor(lineShortName, stopPoints)
+        val alignment = mvgPathFor(pending)
+            ?: overpassRouteClient.alignmentFor(lineShortName, stopPoints)
             ?: if (routeType in ROAD_BASED_GTFS_ROUTE_TYPES) roadRoutingClient.roadRoute(stopPoints) else null
 
         val resolved = alignment ?: stopPoints

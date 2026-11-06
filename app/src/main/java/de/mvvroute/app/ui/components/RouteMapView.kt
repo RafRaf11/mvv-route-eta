@@ -27,7 +27,7 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.tileprovider.tilesource.TileSourceFactory
+import org.osmdroid.tileprovider.tilesource.XYTileSource
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -80,7 +80,8 @@ fun RouteMapView(
         factory = { context ->
             Configuration.getInstance().load(context, android.preference.PreferenceManager.getDefaultSharedPreferences(context))
             MapView(context).apply {
-                setTileSource(TileSourceFactory.MAPNIK)
+                setTileSource(if (darkMap) cartoDarkTiles else cartoLightTiles)
+                isTilesScaledToDpi = true
                 setMultiTouchControls(true)
                 // Pinch-to-zoom (above) is enough at thumbnail size; the +/- button overlay just
                 // ate into the little space this view has, unlike the official app's plain preview.
@@ -102,8 +103,9 @@ fun RouteMapView(
         },
         update = { mapView ->
             mapView.overlays.clear()
-            // Dark mode gets an inverted, dimmed street map like the reference app's night map.
-            mapView.overlayManager.tilesOverlay.setColorFilter(if (darkMap) darkTileFilter else null)
+            // A calm, low-detail basemap in the app's own light/dark look, so the lines stand out.
+            val tiles = if (darkMap) cartoDarkTiles else cartoLightTiles
+            if (mapView.tileProvider.tileSource != tiles) mapView.setTileSource(tiles)
 
             for (segment in mapData.segments) {
                 val color = resolveLineColor(segment.lineShortName, lineColors).toArgb()
@@ -188,15 +190,15 @@ fun RouteMapView(
     }
 }
 
-/** Inverts the standard OSM tiles and pulls them toward the app's dark slate background. */
-private val darkTileFilter = android.graphics.ColorMatrixColorFilter(
-    floatArrayOf(
-        -0.75f, 0f, 0f, 0f, 205f,
-        0f, -0.75f, 0f, 0f, 210f,
-        0f, 0f, -0.70f, 0f, 220f,
-        0f, 0f, 0f, 1f, 0f,
-    ),
+private fun cartoTiles(name: String, style: String) = XYTileSource(
+    name, 0, 20, 256, ".png",
+    arrayOf("a", "b", "c", "d").map { "https://$it.basemaps.cartocdn.com/$style/" }.toTypedArray(),
+    "© OpenStreetMap contributors © CARTO",
 )
+
+/** CARTO's basemaps (OSM data): "dark_all" matches the dark theme, "voyager" is a clean light map. */
+private val cartoDarkTiles = cartoTiles("CartoDark", "dark_all")
+private val cartoLightTiles = cartoTiles("CartoVoyager", "rastertiles/voyager")
 
 /** Shows each stop as a named label when zoomed in, or just its dot when zoomed out. */
 private fun applyStopIcons(markers: List<Pair<Marker, LabeledStopIcon>>, dot: LabeledStopIcon, showLabels: Boolean) {

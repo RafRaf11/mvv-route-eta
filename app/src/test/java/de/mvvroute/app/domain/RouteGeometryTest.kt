@@ -139,4 +139,13 @@ class RouteGeometryTest {
         assertEquals(43.252, points[2].lat, 1e-9)
         assertEquals(-126.453, points[2].lon, 1e-9)
     }
+
+    @Test
+    fun `snaps a station onto the line between vertices`() {
+        val path = listOf(MapPoint(48.0, 11.0), MapPoint(48.0, 11.01))
+        val snapped = RouteGeometry.snapToPath(MapPoint(48.001, 11.005), path)!!
+        assertEquals(48.0, snapped.lat, 1e-6)
+        assertEquals(11.005, snapped.lon, 1e-6)
+        assertNull(RouteGeometry.snapToPath(MapPoint(48.01, 11.005), path))
+    }
 }

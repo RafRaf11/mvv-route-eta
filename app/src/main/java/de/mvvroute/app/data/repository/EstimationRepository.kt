@@ -253,10 +253,22 @@ class EstimationRepository(
                 .awaitAll()
         }
         RouteMapResult(
-            mapData = if (segments.isEmpty()) null else RouteMapData(segments, stops),
+            mapData = if (segments.isEmpty()) null else RouteMapData(segments, snapStopsToLines(stops, segments)),
             stopDetailsPerLeg = stopDetails,
         )
     }
+
+    /**
+     * Moves each stop's dot onto the nearest drawn line through it. Only real paths are snapped
+     * to: a straight-hop fallback runs through the station coordinates already.
+     */
+    private fun snapStopsToLines(stops: List<MapStop>, segments: List<RouteMapSegment>): List<MapStop> =
+        stops.map { stop ->
+            val snapped = segments.asSequence()
+                .mapNotNull { de.mvvroute.app.domain.model.RouteGeometry.snapToPath(stop.point, it.points) }
+                .minByOrNull { de.mvvroute.app.domain.model.metresBetween(it, stop.point) }
+            if (snapped != null) stop.copy(point = snapped) else stop
+        }
 
     /**
      * The fast half of [mapDataFor]: each leg's stop list plus whatever line geometry is already
@@ -270,7 +282,7 @@ class EstimationRepository(
             RouteMapSegment(pending.lineShortName, cached ?: pending.stopPoints)
         }
         RouteMapResult(
-            mapData = if (segments.isEmpty()) null else RouteMapData(segments, stops),
+            mapData = if (segments.isEmpty()) null else RouteMapData(segments, snapStopsToLines(stops, segments)),
             stopDetailsPerLeg = stopDetails,
         )
     }

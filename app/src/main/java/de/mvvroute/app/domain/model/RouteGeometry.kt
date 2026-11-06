@@ -123,4 +123,36 @@ object RouteGeometry {
         }
         return points
     }
+
+    /**
+     * The closest point on [path] to [point] - on the line between vertices, not just at them -
+     * or null if the path never comes within [maxMetres]. Used to put a station's dot on the
+     * track: the timetable's station coordinate is the middle of the whole station complex,
+     * which can sit a few hundred metres from the platform.
+     */
+    fun snapToPath(point: MapPoint, path: List<MapPoint>, maxMetres: Double = 350.0): MapPoint? {
+        if (path.size < 2) return null
+        // Local flat projection in metres around the point; plenty accurate at city scale.
+        val metresPerDegLat = 111_320.0
+        val metresPerDegLon = 111_320.0 * kotlin.math.cos(Math.toRadians(point.lat))
+        fun x(p: MapPoint) = (p.lon - point.lon) * metresPerDegLon
+        fun y(p: MapPoint) = (p.lat - point.lat) * metresPerDegLat
+
+        var best: MapPoint? = null
+        var bestDistanceSq = maxMetres * maxMetres
+        for (i in 0 until path.size - 1) {
+            val ax = x(path[i]); val ay = y(path[i])
+            val bx = x(path[i + 1]); val by = y(path[i + 1])
+            val dx = bx - ax; val dy = by - ay
+            val lengthSq = dx * dx + dy * dy
+            val t = if (lengthSq == 0.0) 0.0 else ((-ax * dx - ay * dy) / lengthSq).coerceIn(0.0, 1.0)
+            val px = ax + t * dx; val py = ay + t * dy
+            val distanceSq = px * px + py * py
+            if (distanceSq <= bestDistanceSq) {
+                bestDistanceSq = distanceSq
+                best = MapPoint(point.lat + py / metresPerDegLat, point.lon + px / metresPerDegLon)
+            }
+        }
+        return best
+    }
 }

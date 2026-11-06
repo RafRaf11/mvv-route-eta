@@ -1,22 +1,29 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- A fixed route between two stops, the app's whole premise: a straight line (the known route)
-     connecting a board stop and an alight stop, in the app's brand green (MvvGreen). Kept inside
-     the ~66dp safe zone of the 108dp adaptive-icon canvas so launchers that crop to a circle or
-     squircle don't clip it. -->
+<!-- "MVV" wordmark drawn as strokes (vector drawables can't use fonts), above a route line from
+     a boarding stop (ring) to an arrival stop (dot). Everything sits inside the adaptive icon's
+     66dp safe zone so no launcher mask clips it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
     <path
-        android:pathData="M33,75 L75,33"
-        android:strokeColor="#C0D101"
-        android:strokeWidth="9"
+        android:pathData="M31,53 L31,33 L38,47 L45,33 L45,53 M49,33 L56,53 L63,33 M67,33 L74,53 L81,33"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="5"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
+    <path
+        android:pathData="M34,73 C46,73 52,64 62,66 C68,67 70,70 74,70"
+        android:strokeColor="#AAC7FF"
+        android:strokeWidth="4.5"
         android:strokeLineCap="round" />
     <path
-        android:pathData="M33,75 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
-        android:fillColor="#C0D101" />
+        android:pathData="M29,73 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"
+        android:fillColor="#003A78"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3" />
     <path
-        android:pathData="M75,33 m-9,0 a9,9 0 1,0 18,0 a9,9 0 1,0 -18,0"
-        android:fillColor="#C0D101" />
+        android:pathData="M70,70 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"
+        android:fillColor="#FFFFFF" />
 </vector>

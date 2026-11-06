@@ -3,10 +3,21 @@ package de.mvvroute.app.domain.model
 import java.time.LocalDate
 import java.time.LocalDateTime
 
-/** Looks up a live delay (in minutes) for a specific scheduled departure, or null if unknown. */
+/** What live data says about one scheduled departure. */
+data class LiveStatus(
+    /** Minutes late (negative: early), or null when the source has no live time. */
+    val delayMinutes: Int?,
+    /** The departure won't run. */
+    val cancelled: Boolean = false,
+)
+
+/** Looks up live data for a specific scheduled departure, or null if nothing is known. */
 fun interface LiveDelayLookup {
-    suspend fun delayMinutesFor(leg: Leg, headsign: String, scheduledDeparture: LocalDateTime): Int?
+    suspend fun delayMinutesFor(leg: Leg, headsign: String, scheduledDeparture: LocalDateTime): LiveStatus?
 }
+
+/** How many cancelled departures in a row a leg skips before giving up on live data for it. */
+private const val MAX_CANCELLED_SKIPS = 6
 
 private data class ResolvedDeparture(
     val candidate: LegTripCandidate,
@@ -45,12 +56,22 @@ class RouteEstimationEngine(
             // `minTransferMinutes` belongs to the leg being boarded (time needed to make *this*
             // connection), so it is applied to this leg's own lower bound, not the previous leg's.
             val candidates = candidatesByLeg[leg].orEmpty()
-            val resolved = findNextDeparture(candidates, lowerBound.plusMinutes(leg.minTransferMinutes.toLong()))
-                ?: return RouteEstimateResult.Failure(
-                    EstimateFailure(index, leg, EstimateFailureReason.NO_UPCOMING_DEPARTURE_FOUND),
-                )
-
-            val delayMinutes = liveDelayLookup.delayMinutesFor(leg, resolved.candidate.headsign, resolved.departure)
+            var searchFrom = lowerBound.plusMinutes(leg.minTransferMinutes.toLong())
+            val skippedCancelled = mutableListOf<LocalDateTime>()
+            var resolved: ResolvedDeparture
+            var status: LiveStatus?
+            // A cancelled departure isn't a connection: move on to the next one that runs.
+            while (true) {
+                resolved = findNextDeparture(candidates, searchFrom)
+                    ?: return RouteEstimateResult.Failure(
+                        EstimateFailure(index, leg, EstimateFailureReason.NO_UPCOMING_DEPARTURE_FOUND),
+                    )
+                status = liveDelayLookup.delayMinutesFor(leg, resolved.candidate.headsign, resolved.departure)
+                if (status?.cancelled != true || skippedCancelled.size >= MAX_CANCELLED_SKIPS) break
+                skippedCancelled += resolved.departure
+                searchFrom = resolved.departure.plusMinutes(1)
+            }
+            val delayMinutes = status?.takeUnless { it.cancelled }?.delayMinutes
             val liveDeparture = delayMinutes?.let { resolved.departure.plusMinutes(it.toLong()) }
             val liveArrival = delayMinutes?.let { resolved.arrival.plusMinutes(it.toLong()) }
 
@@ -63,6 +84,7 @@ class RouteEstimationEngine(
                 liveDelayMinutes = delayMinutes,
                 liveDeparture = liveDeparture,
                 liveArrival = liveArrival,
+                cancelledDeparturesSkipped = skippedCancelled,
             )
 
             lowerBound = liveArrival ?: resolved.arrival

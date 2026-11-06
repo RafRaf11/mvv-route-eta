@@ -13,6 +13,8 @@ data class LegEstimate(
     val liveDelayMinutes: Int?,
     val liveDeparture: LocalDateTime?,
     val liveArrival: LocalDateTime?,
+    /** Earlier departures of this leg that live data says are cancelled, so this one was taken instead. */
+    val cancelledDeparturesSkipped: List<LocalDateTime> = emptyList(),
 ) {
     /** The best known arrival: live if we have it, otherwise the scheduled one. */
     val effectiveArrival: LocalDateTime get() = liveArrival ?: scheduledArrival

@@ -66,6 +66,7 @@ import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.mvvroute.app.R
 import de.mvvroute.app.data.repository.LegStopDetail
+import de.mvvroute.app.data.repository.LegLiveDetail
 import de.mvvroute.app.data.location.DeviceLocationProvider
 import de.mvvroute.app.data.repository.MUNICH_ZONE
 import de.mvvroute.app.domain.model.LegEstimate
@@ -146,6 +147,9 @@ private fun Context.addJourneyToCalendar(routeName: String, estimate: RouteEstim
     if (intent.resolveActivity(packageManager) != null) startActivity(intent)
 }
 
+/** Live MVG detail per leg (notices, platforms, arrival delay), aligned with the shown legs. */
+private val LocalLegLiveDetails = androidx.compose.runtime.compositionLocalOf<List<LegLiveDetail?>> { emptyList() }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
@@ -164,6 +168,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
     val shareTitle = stringResource(R.string.estimate_share_title)
     val successResult = viewModel.displayResult as? RouteEstimateResult.Success
 
+    androidx.compose.runtime.CompositionLocalProvider(LocalLegLiveDetails provides viewModel.liveLegDetails) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -310,6 +315,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
             }
         }
     }
+    }
 }
 
 @Composable
@@ -333,7 +339,7 @@ private fun EstimateSuccess(
         itemsIndexed(estimate.legEstimates) { index, legEstimate ->
             // The transfer belongs to the gap before this leg, so it renders above it.
             if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it) }
-            LegRow(legEstimate, lineColors, stopDetails.getOrNull(index))
+            LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
         }
 
         if (isLoadingDetails && mapData == null) {
@@ -432,7 +438,7 @@ private fun ExpandableMap(
  * than one run-on "A 10:00 → B 10:15" line.
  */
 @Composable
-private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail: LegStopDetail?) {
+private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail: LegStopDetail?, liveDetail: LegLiveDetail? = null) {
     val lineColor = resolveLineColor(leg.leg.lineShortName, lineColors)
     val durationMinutes = Duration.between(leg.effectiveDeparture, leg.effectiveArrival).toMinutes()
     val intermediateStops = stopDetail?.intermediateStops.orEmpty()
@@ -448,7 +454,22 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail
                     effective = leg.effectiveDeparture,
                     scheduled = leg.scheduledDeparture,
                     delayMinutes = leg.liveDelayMinutes,
+                    platform = liveDetail?.boardPlatform,
+                    platformChanged = liveDetail?.boardPlatformChanged == true,
                 )
+            }
+
+            // The train the timetable would have given you doesn't run; say so plainly.
+            for (cancelled in leg.cancelledDeparturesSkipped) {
+                RailRow(lineColor, lineAbove = true, lineBelow = true, dot = RailDot.NONE) {
+                    Text(
+                        stringResource(R.string.estimate_leg_cancelled, leg.leg.lineShortName, cancelled.format(timeFormatter)),
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = MaterialTheme.colorScheme.error,
+                        modifier = Modifier.padding(top = 6.dp),
+                    )
+                }
             }
 
             RailRow(lineColor, lineAbove = true, lineBelow = true, dot = RailDot.NONE) {
@@ -466,6 +487,12 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail
                         style = MaterialTheme.typography.bodyMedium,
                         modifier = Modifier.padding(start = 8.dp),
                     )
+                }
+            }
+
+            for (notice in liveDetail?.notices.orEmpty()) {
+                RailRow(lineColor, lineAbove = true, lineBelow = true, dot = RailDot.NONE) {
+                    NoticeChip(notice)
                 }
             }
 
@@ -528,7 +555,10 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail
                     stopName = leg.leg.alightStopName,
                     effective = leg.effectiveArrival,
                     scheduled = leg.scheduledArrival,
-                    delayMinutes = leg.liveDelayMinutes,
+                    // The delay *at* the alight stop where MVG knows it - a train can lose or
+                    // make up time on the way.
+                    delayMinutes = liveDetail?.arrivalDelayMinutes ?: leg.liveDelayMinutes,
+                    platform = liveDetail?.alightPlatform,
                 )
             }
 
@@ -560,6 +590,11 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
         }
     }
     val minutesUntilDeparture = Duration.between(now, estimate.effectiveDeparture).toMinutes()
+    val liveDetails = LocalLegLiveDetails.current
+    val arrivalDelay = liveDetails.getOrNull(estimate.legEstimates.lastIndex)?.arrivalDelayMinutes
+        ?: estimate.legEstimates.last().liveDelayMinutes
+    val arrival = estimate.scheduledArrival.plusMinutes((arrivalDelay ?: 0).toLong())
+    val cancellations = estimate.legEstimates.flatMap { leg -> leg.cancelledDeparturesSkipped.map { leg.leg.lineShortName to it } }
 
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -570,9 +605,9 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
                 buildAnnotatedString {
                     append(timeWithDelay(estimate.scheduledDeparture, estimate.legEstimates.first().liveDelayMinutes))
                     append(" – ")
-                    append(timeWithDelay(estimate.scheduledArrival, estimate.legEstimates.last().liveDelayMinutes))
+                    append(timeWithDelay(estimate.scheduledArrival, arrivalDelay))
                     append(" · ")
-                    append(stringResource(R.string.estimate_duration_minutes, estimate.effectiveTotalDuration.toMinutes()))
+                    append(stringResource(R.string.estimate_duration_minutes, Duration.between(estimate.effectiveDeparture, arrival).toMinutes()))
                 },
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
@@ -587,6 +622,15 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
                 modifier = Modifier.padding(top = 2.dp),
             )
+            for ((line, time) in cancellations) {
+                Text(
+                    stringResource(R.string.estimate_leg_cancelled, line, time.format(timeFormatter)),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = FontWeight.Bold,
+                    color = MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
             if (estimate.hasLiveData && estimate.effectiveTotalDuration != estimate.scheduledTotalDuration) {
                 Text(
                     stringResource(R.string.estimate_scheduled_duration, estimate.scheduledTotalDuration.toMinutes()),
@@ -667,7 +711,7 @@ private fun FullScreenRouteMap(
                 item { RouteSummaryCard(estimate, lineColors) }
                 itemsIndexed(estimate.legEstimates) { index, legEstimate ->
                     if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it) }
-                    LegRow(legEstimate, lineColors, stopDetails.getOrNull(index))
+                    LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
                 }
             }
         },
@@ -842,13 +886,26 @@ private fun RailRow(
  * "+N" when late, a green "−N" when early, nothing when on time or without live data.
  */
 @Composable
-private fun StopTimeRow(stopName: String, effective: LocalDateTime, scheduled: LocalDateTime, delayMinutes: Int?) {
+private fun StopTimeRow(
+    stopName: String,
+    effective: LocalDateTime,
+    scheduled: LocalDateTime,
+    delayMinutes: Int?,
+    platform: String? = null,
+    platformChanged: Boolean = false,
+) {
     Row(modifier = Modifier.fillMaxWidth(), verticalAlignment = Alignment.Top) {
-        Text(
-            stopName,
-            style = MaterialTheme.typography.titleSmall,
-            modifier = Modifier.weight(1f).padding(end = 8.dp),
-        )
+        Column(modifier = Modifier.weight(1f).padding(end = 8.dp)) {
+            Text(stopName, style = MaterialTheme.typography.titleSmall)
+            if (platform != null) {
+                Text(
+                    stringResource(if (platformChanged) R.string.estimate_platform_changed else R.string.estimate_platform, platform),
+                    style = MaterialTheme.typography.bodySmall,
+                    fontWeight = if (platformChanged) FontWeight.Bold else null,
+                    color = if (platformChanged) MaterialTheme.colorScheme.error else MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
         Text(
             timeWithDelay(scheduled, delayMinutes),
             style = MaterialTheme.typography.titleSmall,
@@ -964,4 +1021,37 @@ private fun DepartureAlertDialog(
             androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) }
         },
     )
+}
+
+/** An amber disruption note, like the official app's: two lines, tap to read it all. */
+@Composable
+private fun NoticeChip(text: String) {
+    var expanded by remember { mutableStateOf(false) }
+    Row(
+        verticalAlignment = Alignment.Top,
+        modifier = Modifier
+            .fillMaxWidth()
+            .padding(vertical = 4.dp)
+            .background(de.mvvroute.app.ui.theme.MvvWarningContainer, RoundedCornerShape(8.dp))
+            .border(BorderStroke(1.dp, de.mvvroute.app.ui.theme.MvvWarningBorder), RoundedCornerShape(8.dp))
+            .clickable { expanded = !expanded }
+            .padding(horizontal = 10.dp, vertical = 8.dp),
+    ) {
+        Text(
+            "!",
+            fontWeight = FontWeight.Bold,
+            color = de.mvvroute.app.ui.theme.MvvWarningContainer,
+            modifier = Modifier
+                .background(de.mvvroute.app.ui.theme.MvvWarning, androidx.compose.foundation.shape.CircleShape)
+                .padding(horizontal = 8.dp),
+        )
+        Text(
+            text,
+            style = MaterialTheme.typography.bodySmall,
+            color = de.mvvroute.app.ui.theme.MvvOnWarningContainer,
+            maxLines = if (expanded) Int.MAX_VALUE else 2,
+            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+            modifier = Modifier.padding(start = 8.dp),
+        )
+    }
 }

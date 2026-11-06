@@ -15,6 +15,7 @@ import de.mvvroute.app.domain.model.LegTransfer
 import de.mvvroute.app.domain.model.LegTripCandidate
 import de.mvvroute.app.domain.model.legTransfer
 import de.mvvroute.app.domain.model.LiveDelayLookup
+import de.mvvroute.app.domain.model.LiveStatus
 import de.mvvroute.app.domain.model.MapPoint
 import de.mvvroute.app.domain.model.MapStop
 import de.mvvroute.app.domain.model.PreferredRoute
@@ -26,6 +27,8 @@ import de.mvvroute.app.domain.model.RouteMapSegment
 import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.data.gtfs.isNumberedSBahn
 import de.mvvroute.app.data.mvg.MvgDeparture
+import de.mvvroute.app.data.mvg.mvgNoticeText
+import de.mvvroute.app.data.mvg.mvgPlatformText
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
@@ -96,6 +99,14 @@ data class LegLiveDetail(
     val lineLabel: String?,
     /** Live delay in minutes per intermediate station id; empty when the trip has no live data. */
     val stopDelays: Map<String, Int>,
+    /** Disruption notes for this trip, e.g. "Delay of a preceding train". */
+    val notices: List<String> = emptyList(),
+    /** Platforms at the board and alight stops, where MVG has them. */
+    val boardPlatform: String? = null,
+    val alightPlatform: String? = null,
+    val boardPlatformChanged: Boolean = false,
+    /** Live delay at the alight stop itself - can differ from the boarding delay. */
+    val arrivalDelayMinutes: Int? = null,
 )
 
 /**
@@ -235,10 +246,11 @@ class EstimationRepository(
      * 2. MVG's journey planner for the same departure (often live when the board isn't).
      * Null only when neither has live data for it.
      */
-    private suspend fun liveDelayFor(leg: Leg, headsign: String, scheduledDeparture: LocalDateTime): Int? {
+    private suspend fun liveDelayFor(leg: Leg, headsign: String, scheduledDeparture: LocalDateTime): LiveStatus? {
         val board = departuresFor(leg.boardStopId, scheduledDeparture).await()
         val match = board?.let { matchDeparture(it, leg, headsign, scheduledDeparture) }
-        if (match != null && match.realtime) return match.delayInMinutes ?: 0
+        if (match != null && match.cancelled) return LiveStatus(null, cancelled = true)
+        if (match != null && match.realtime) return LiveStatus(match.delayInMinutes ?: 0)
 
         val part = mvgPartFor(
             line = leg.lineShortName,
@@ -248,7 +260,8 @@ class EstimationRepository(
             scheduledDeparture = scheduledDeparture,
             requireSameDeparture = true,
         )
-        if (part != null && part.realTime) return part.from?.departureDelayInMinutes ?: 0
+        if (part != null && part.isCancelled) return LiveStatus(null, cancelled = true)
+        if (part != null && part.realTime) return LiveStatus(part.from?.departureDelayInMinutes ?: 0)
         return null
     }
 
@@ -290,7 +303,6 @@ class EstimationRepository(
         return departures
             .asSequence()
             .filter { if (anySBahn) isNumberedSBahn(it.label) else it.label == leg.lineShortName }
-            .filter { !it.cancelled }
             .map { it to abs(it.plannedDepartureTime - targetEpochMillis) }
             .filter { (_, diffMillis) -> diffMillis <= LIVE_MATCH_TOLERANCE_MINUTES * 60_000L }
             .minWithOrNull(
@@ -435,7 +447,15 @@ class EstimationRepository(
                         val delay = stop.arrivalDelayInMinutes ?: stop.departureDelayInMinutes ?: 0
                         id to delay
                     }.toMap()
-                LegLiveDetail(part.line?.label?.takeIf { it.isNotBlank() }, delays)
+                LegLiveDetail(
+                    lineLabel = part.line?.label?.takeIf { it.isNotBlank() },
+                    stopDelays = delays,
+                    notices = (part.infos + part.messages).mapNotNull(::mvgNoticeText).distinct(),
+                    boardPlatform = mvgPlatformText(part.from?.platform),
+                    alightPlatform = mvgPlatformText(part.to?.platform),
+                    boardPlatformChanged = part.from?.platformChanged == true,
+                    arrivalDelayMinutes = if (part.realTime) part.to?.arrivalDelayInMinutes ?: part.to?.departureDelayInMinutes ?: 0 else null,
+                )
             }
         }.awaitAll()
     }

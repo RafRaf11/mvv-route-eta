@@ -5,6 +5,7 @@ import de.mvvroute.app.domain.model.GtfsTime
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.LegTripCandidate
 import de.mvvroute.app.domain.model.LiveDelayLookup
+import de.mvvroute.app.domain.model.LiveStatus
 import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteEstimationEngine
@@ -122,7 +123,7 @@ class RouteEstimationEngineTest {
 
         // Leg 1 runs 10 minutes late, so its rider actually arrives at 08:30 - too late for the 08:22 leg2 trip.
         val lookup = LiveDelayLookup { l, _, scheduledDeparture ->
-            if (l == leg1 && scheduledDeparture == LocalDateTime.of(2026, 11, 2, 8, 0)) 10 else null
+            if (l == leg1 && scheduledDeparture == LocalDateTime.of(2026, 11, 2, 8, 0)) LiveStatus(10) else null
         }
 
         val result = engine.estimate(
@@ -296,5 +297,28 @@ class RouteEstimationEngineTest {
 
         val success = result as RouteEstimateResult.Success
         assertEquals(LocalDateTime.of(2026, 11, 2, 8, 30), success.estimate.scheduledDeparture)
+    }
+
+    @Test
+    fun `a cancelled departure is skipped for the next one that runs`() = runTest {
+        val leg = leg("A", "U3", "B")
+        val candidates = listOf(candidate("08:10:00", "08:20:00"), candidate("08:20:00", "08:30:00"), candidate("08:30:00", "08:40:00"))
+        val engine = RouteEstimationEngine(alwaysActiveCalendar())
+        val cancelled = LocalDateTime.of(2026, 11, 2, 8, 10)
+        val lookup = LiveDelayLookup { _, _, departure ->
+            if (departure == cancelled) LiveStatus(null, cancelled = true) else LiveStatus(1)
+        }
+
+        val result = engine.estimate(
+            PreferredRoute(name = "r", legs = listOf(leg)),
+            mapOf(leg to candidates),
+            now = LocalDateTime.of(2026, 11, 2, 8, 0),
+            liveDelayLookup = lookup,
+        ) as RouteEstimateResult.Success
+
+        val legEstimate = result.estimate.legEstimates.single()
+        assertEquals(LocalDateTime.of(2026, 11, 2, 8, 20), legEstimate.scheduledDeparture)
+        assertEquals(listOf(cancelled), legEstimate.cancelledDeparturesSkipped)
+        assertEquals(1, legEstimate.liveDelayMinutes)
     }
 }

@@ -101,7 +101,8 @@ class EstimateViewModel(
         }
 
     /** Live line and per-stop delays from MVG, aligned with the current result's legs. */
-    private var liveLegDetails by mutableStateOf<List<LegLiveDetail?>>(emptyList())
+    var liveLegDetails by mutableStateOf<List<LegLiveDetail?>>(emptyList())
+        private set
     /** The timetable's own line per leg, for "any S-Bahn" legs before live data arrives. */
     private var timetableLines by mutableStateOf<List<String?>>(emptyList())
 

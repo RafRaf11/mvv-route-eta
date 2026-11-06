@@ -30,8 +30,18 @@ class EstimateViewModel(
     var useLiveData by mutableStateOf(true)
     var lineColors by mutableStateOf<Map<String, String>>(emptyMap())
     var mapData by mutableStateOf<RouteMapData?>(null)
+    /** Scheduled stop lists for [stopDetailsTripIds]' trips; [legStopDetails] adds live delays. */
+    private var scheduledStopDetails by mutableStateOf<List<LegStopDetail?>>(emptyList())
+    private var stopDetailsTripIds: List<String> = emptyList()
+
     /** What each leg's trip calls at, aligned by index with the current result's leg estimates. */
-    var legStopDetails by mutableStateOf<List<LegStopDetail?>>(emptyList())
+    val legStopDetails: List<LegStopDetail?>
+        get() {
+            val legs = (result as? RouteEstimateResult.Success)?.estimate?.legEstimates.orEmpty()
+            return scheduledStopDetails.mapIndexed { index, detail -> detail?.withDelay(legs.getOrNull(index)?.liveDelayMinutes) }
+        }
+    /** True while live delays are still being fetched for the times on screen. */
+    var isLoadingLive by mutableStateOf(false)
     /** The gaps between consecutive legs - one fewer than there are legs. */
     var legTransfers by mutableStateOf<List<LegTransfer>>(emptyList())
     /** Set when "earlier" found nothing, so the screen can say so instead of appearing to ignore the tap. */
@@ -49,18 +59,18 @@ class EstimateViewModel(
         }
     }
 
-    fun estimateNow() = runEstimate { route -> estimationRepository.estimateNow(route, useLiveData) }
+    fun estimateNow() = runEstimate { route, live -> estimationRepository.estimateNow(route, live) }
 
     /** The next connection after the one on screen. */
     fun showLater() {
         val reference = currentDeparture() ?: return
-        runEstimate { route -> estimationRepository.estimateLaterThan(route, useLiveData, reference) }
+        runEstimate { route, live -> estimationRepository.estimateLaterThan(route, live, reference) }
     }
 
     /** The connection before the one on screen, if the timetable has one. */
     fun showEarlier() {
         val reference = currentDeparture() ?: return
-        runEstimate { route -> estimationRepository.estimateEarlierThan(route, useLiveData, reference) }
+        runEstimate { route, live -> estimationRepository.estimateEarlierThan(route, live, reference) }
     }
 
     /**
@@ -70,7 +80,12 @@ class EstimateViewModel(
     private fun currentDeparture(): LocalDateTime? =
         (result as? RouteEstimateResult.Success)?.estimate?.scheduledDeparture
 
-    private fun runEstimate(estimate: suspend (PreferredRoute) -> RouteEstimateResult?) {
+    /**
+     * Shows a result in three steps, each as soon as it's ready: the timetable times (local and
+     * instant), then each leg's stops with a quick map, then live delays and the real line
+     * geometry - the two slow, network-bound parts - side by side.
+     */
+    private fun runEstimate(estimate: suspend (PreferredRoute, Boolean) -> RouteEstimateResult?) {
         val currentRoute = route ?: return
         // A new search supersedes whatever is still in flight, so a slow detail load from the
         // previous one can't land late and overwrite the new result's map and stops.
@@ -78,39 +93,75 @@ class EstimateViewModel(
         estimateJob = viewModelScope.launch {
             isLoading = true
             noEarlierConnection = false
-            val estimateResult = estimate(currentRoute)
-            if (estimateResult == null) {
+            val scheduled = estimate(currentRoute, false)
+            if (scheduled == null) {
                 // Only "nothing earlier exists" returns null; keep what's on screen and say so.
                 noEarlierConnection = true
                 isLoading = false
                 return@launch
             }
 
-            result = estimateResult
-            val success = estimateResult as? RouteEstimateResult.Success
-            // Drop the previous estimate's map and stops rather than leaving them on screen
-            // describing a connection that is no longer shown.
-            mapData = null
-            legStopDetails = emptyList()
-            // Cheap - cached station rows, no file or network work - so it comes with the times.
-            legTransfers = success?.let { estimationRepository.transfersFor(it.estimate) }.orEmpty()
-            // The times are what the screen is for, and they're ready now. Everything below needs
-            // a pass over the ~260MB stop_times.txt plus network lookups for the line geometry,
-            // which is far too slow to hold the whole screen on.
+            showResult(scheduled)
             isLoading = false
+            val scheduledSuccess = scheduled as? RouteEstimateResult.Success
 
-            if (success != null) {
-                isLoadingDetails = true
-                try {
-                    val mapResult = estimationRepository.mapDataFor(success.estimate)
-                    mapData = mapResult.mapData
-                    legStopDetails = mapResult.stopDetailsPerLeg
-                } finally {
-                    isLoadingDetails = false
+            if (useLiveData && scheduledSuccess != null) {
+                isLoadingLive = true
+                launch {
+                    try {
+                        // The live run may pick a different trip when a delay breaks a connection.
+                        val live = estimate(currentRoute, true)
+                        if (live != null) {
+                            showResult(live)
+                            val liveSuccess = live as? RouteEstimateResult.Success
+                            if (liveSuccess != null && tripIdsOf(liveSuccess) != stopDetailsTripIds) {
+                                loadDetails(liveSuccess)
+                            }
+                        }
+                    } finally {
+                        isLoadingLive = false
+                    }
                 }
             }
+
+            if (scheduledSuccess != null) loadDetails(scheduledSuccess)
         }
     }
+
+    private suspend fun showResult(estimateResult: RouteEstimateResult) {
+        result = estimateResult
+        val success = estimateResult as? RouteEstimateResult.Success
+        if (success == null || tripIdsOf(success) != stopDetailsTripIds) {
+            // Drop the previous connection's map and stops rather than leaving them on screen
+            // describing trips that are no longer shown.
+            mapData = null
+            scheduledStopDetails = emptyList()
+            stopDetailsTripIds = emptyList()
+        }
+        // Cheap - cached station rows, no file or network work - so it comes with the times.
+        legTransfers = success?.let { estimationRepository.transfersFor(it.estimate) }.orEmpty()
+    }
+
+    private suspend fun loadDetails(success: RouteEstimateResult.Success) {
+        val tripIds = tripIdsOf(success)
+        isLoadingDetails = true
+        try {
+            val quick = estimationRepository.quickMapDataFor(success.estimate)
+            if (tripIdsOf(result) != tripIds) return
+            scheduledStopDetails = quick.stopDetailsPerLeg
+            stopDetailsTripIds = tripIds
+            mapData = quick.mapData
+            isLoadingDetails = false
+
+            val full = estimationRepository.mapDataFor(success.estimate)
+            if (tripIdsOf(result) == tripIds) mapData = full.mapData ?: mapData
+        } finally {
+            if (tripIdsOf(result) == tripIds) isLoadingDetails = false
+        }
+    }
+
+    private fun tripIdsOf(result: RouteEstimateResult?): List<String> =
+        (result as? RouteEstimateResult.Success)?.estimate?.legEstimates?.map { it.tripId }.orEmpty()
 
     fun toggleLiveData(enabled: Boolean) {
         useLiveData = enabled

@@ -23,9 +23,16 @@ class MvgApiException(message: String, cause: Throwable? = null) : Exception(mes
  * and fall back to the static timetable rather than surfacing a hard error.
  */
 class MvgApiClient(
-    private val client: OkHttpClient = OkHttpClient(),
+    client: OkHttpClient = OkHttpClient(),
     private val baseUrl: String = BASE_URL,
 ) {
+    // Live data is a nice-to-have on top of the timetable: a request that hasn't answered in a
+    // few seconds is better given up on than left holding the screen for OkHttp's default 10s+.
+    private val client: OkHttpClient = client.newBuilder()
+        .connectTimeout(4, java.util.concurrent.TimeUnit.SECONDS)
+        .readTimeout(5, java.util.concurrent.TimeUnit.SECONDS)
+        .callTimeout(7, java.util.concurrent.TimeUnit.SECONDS)
+        .build()
 
     suspend fun searchStations(query: String): List<MvgLocation> = withContext(Dispatchers.IO) {
         val url = baseUrl.toHttpUrl().newBuilder()

@@ -12,6 +12,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -23,6 +24,9 @@ import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.MapPoint
 import de.mvvroute.app.domain.model.RouteMapData
 import org.osmdroid.config.Configuration
+import org.osmdroid.events.MapListener
+import org.osmdroid.events.ScrollEvent
+import org.osmdroid.events.ZoomEvent
 import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
@@ -34,6 +38,8 @@ import org.osmdroid.views.overlay.Polyline
 private const val SEGMENT_STROKE_WIDTH_PX = 10f
 private const val BOUNDING_BOX_PADDING_PX = 48
 private const val USER_LOCATION_ZOOM = 16.0
+/** Below this zoom the station names would pile on top of each other, so only the dots are drawn. */
+private const val LABEL_MIN_ZOOM = 14.5
 
 /**
  * A pannable OSM-tile map showing a journey's legs as colored lines through every real stop each
@@ -51,11 +57,16 @@ fun RouteMapView(
     centerOnUserRequest: Int = 0,
 ) {
     val context = LocalContext.current
+    val darkMap = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.5f
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapViewHolder = remember { arrayOfNulls<MapView>(1) }
     // Each label's text differs, so the marker icon has to be generated per station name - cache
     // by name so panning/zooming (which re-runs `update`) doesn't redraw every bitmap each time.
     val labelIconCache = remember { HashMap<String, LabeledStopIcon>() }
+    val dotIcon = remember(context) { stopDotIcon(context) }
+    // Every stop marker with its two looks, so a zoom change can swap them without a rebuild.
+    val stopMarkers = remember { ArrayList<Pair<Marker, LabeledStopIcon>>() }
+    val labelsShown = remember { booleanArrayOf(false) }
     val userLocationIcon = remember(context) { ContextCompat.getDrawable(context, R.drawable.ic_user_location) }
     // `update` re-runs on every recomposition, so fitting the route each time would yank the map
     // back and undo any panning or zooming. Fit once per set of route data instead.
@@ -74,34 +85,58 @@ fun RouteMapView(
                 // Pinch-to-zoom (above) is enough at thumbnail size; the +/- button overlay just
                 // ate into the little space this view has, unlike the official app's plain preview.
                 setBuiltInZoomControls(false)
+                addMapListener(object : MapListener {
+                    override fun onScroll(event: ScrollEvent?) = false
+                    override fun onZoom(event: ZoomEvent?): Boolean {
+                        val show = zoomLevelDouble >= LABEL_MIN_ZOOM
+                        if (show != labelsShown[0]) {
+                            labelsShown[0] = show
+                            applyStopIcons(stopMarkers, dotIcon, show)
+                            invalidate()
+                        }
+                        return false
+                    }
+                })
                 mapViewHolder[0] = this
             }
         },
         update = { mapView ->
             mapView.overlays.clear()
+            // Dark mode gets an inverted, dimmed street map like the reference app's night map.
+            mapView.overlayManager.tilesOverlay.setColorFilter(if (darkMap) darkTileFilter else null)
 
             for (segment in mapData.segments) {
                 val color = resolveLineColor(segment.lineShortName, lineColors).toArgb()
+                // A light casing under each line keeps it readable over busy streets.
+                mapView.overlays.add(
+                    Polyline(mapView).apply {
+                        setPoints(segment.points.map { GeoPoint(it.lat, it.lon) })
+                        outlinePaint.color = Color.WHITE
+                        outlinePaint.strokeWidth = SEGMENT_STROKE_WIDTH_PX + 6f
+                        outlinePaint.strokeCap = Paint.Cap.ROUND
+                    },
+                )
                 val polyline = Polyline(mapView).apply {
                     setPoints(segment.points.map { GeoPoint(it.lat, it.lon) })
                     outlinePaint.color = color
                     outlinePaint.strokeWidth = SEGMENT_STROKE_WIDTH_PX
+                    outlinePaint.strokeCap = Paint.Cap.ROUND
                 }
                 mapView.overlays.add(polyline)
             }
 
+            stopMarkers.clear()
+            labelsShown[0] = mapView.zoomLevelDouble >= LABEL_MIN_ZOOM
             for (stop in mapData.stops) {
                 val icon = labelIconCache.getOrPut(stop.name) { labeledStopIcon(context, stop.name) }
                 val marker = Marker(mapView).apply {
                     position = GeoPoint(stop.point.lat, stop.point.lon)
                     title = stop.name
-                    this.icon = icon.drawable
-                    // Fractional anchor within the generated bitmap, not its center - see
-                    // labeledStopIcon(): the dot (the actual geo position) sits below the label.
-                    setAnchor(icon.dotAnchorX, icon.dotAnchorY)
                 }
+                stopMarkers += marker to icon
                 mapView.overlays.add(marker)
             }
+            applyStopIcons(stopMarkers, dotIcon, labelsShown[0])
 
             if (userLocation != null) {
                 val marker = Marker(mapView).apply {
@@ -153,6 +188,44 @@ fun RouteMapView(
     }
 }
 
+/** Inverts the standard OSM tiles and pulls them toward the app's dark slate background. */
+private val darkTileFilter = android.graphics.ColorMatrixColorFilter(
+    floatArrayOf(
+        -0.75f, 0f, 0f, 0f, 205f,
+        0f, -0.75f, 0f, 0f, 210f,
+        0f, 0f, -0.70f, 0f, 220f,
+        0f, 0f, 0f, 1f, 0f,
+    ),
+)
+
+/** Shows each stop as a named label when zoomed in, or just its dot when zoomed out. */
+private fun applyStopIcons(markers: List<Pair<Marker, LabeledStopIcon>>, dot: LabeledStopIcon, showLabels: Boolean) {
+    for ((marker, labeled) in markers) {
+        val icon = if (showLabels) labeled else dot
+        marker.icon = icon.drawable
+        // Fractional anchor within the bitmap: the geo position belongs at the dot.
+        marker.setAnchor(icon.dotAnchorX, icon.dotAnchorY)
+    }
+}
+
+/** A plain stop dot: white with a dark ring, the way the reference app marks stops along a line. */
+private fun stopDotIcon(context: Context): LabeledStopIcon {
+    val density = context.resources.displayMetrics.density
+    val radius = 6f * density
+    val stroke = 2f * density
+    val size = (radius * 2 + 2).toInt()
+    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val canvas = Canvas(bitmap)
+    val c = size / 2f
+    canvas.drawCircle(c, c, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF1B2333") })
+    canvas.drawCircle(c, c, radius - stroke, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
+    return LabeledStopIcon(
+        drawable = BitmapDrawable(context.resources, bitmap).apply { setBounds(0, 0, size, size) },
+        dotAnchorX = 0.5f,
+        dotAnchorY = 0.5f,
+    )
+}
+
 /** A generated marker icon plus the fractional anchor (within the bitmap) of its dot - the geo position belongs at the dot, not the label above it. */
 private class LabeledStopIcon(val drawable: BitmapDrawable, val dotAnchorX: Float, val dotAnchorY: Float)
 
@@ -190,14 +263,14 @@ private fun labeledStopIcon(context: Context, label: String): LabeledStopIcon {
     val canvas = Canvas(bitmap)
 
     val chipLeft = (totalWidth - chipWidth) / 2f
-    val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#DD00355C") }
+    val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E61B2333") }
     canvas.drawRoundRect(RectF(chipLeft, 0f, chipLeft + chipWidth, chipHeight), cornerRadiusPx, cornerRadiusPx, chipPaint)
     canvas.drawText(label, chipLeft + paddingXPx, chipHeight - paddingYPx - fontMetrics.descent, textPaint)
 
     val dotCenterX = totalWidth / 2f
     val dotCenterY = chipHeight + gapPx + dotRadiusPx
-    canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF00355C") })
-    canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx - dotStrokePx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FFC0D101") })
+    canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF1B2333") })
+    canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx - dotStrokePx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
 
     return LabeledStopIcon(
         drawable = BitmapDrawable(context.resources, bitmap).apply { setBounds(0, 0, bitmap.width, bitmap.height) },

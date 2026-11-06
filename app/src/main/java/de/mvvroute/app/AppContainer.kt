@@ -14,6 +14,7 @@ import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.data.repository.RoutePlanningRepository
 import de.mvvroute.app.data.repository.StopSearchRepository
 import java.io.File
+import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
 class AppContainer(application: Application) {
@@ -52,6 +53,11 @@ class MvvRouteApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // One pass over the timetable builds an index that makes every later trip lookup instant;
+        // doing it now means saving a route or opening its stops never has to wait for it.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {
+            runCatching { container.gtfsSyncRepository.warmUp() }
+        }
 
         // OSM's tile usage policy requires a real User-Agent identifying the app (otherwise
         // requests can be rejected); osmdroid also needs a writable cache path for map tiles.

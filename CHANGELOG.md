@@ -112,6 +112,18 @@ optionally adjusted with live delay data.
     show immediately while the map and stop lists load behind them, with per-leg geometry
     lookups running in parallel and stale searches cancelled.
 
+13. **First on-device feedback round**: a byte-offset index of `stop_times.txt`
+    (`StopTimesIndex`, saved as `stop_times.idx` and built in the background at app start) makes
+    saving a route and loading a leg's stops read only the needed trips instead of all ~260MB.
+    The estimate screen now shows timetable times and stops first and adds live delays after;
+    every leg's live departures are requested in parallel with short timeouts. A general
+    "S-Bahn" line (`ANY_SBAHN`) matches any S line, offered where several S lines share a stop
+    and applied automatically to planned Stammstrecke legs. Overpass gets longer timeouts,
+    mirrors and serialized requests (the old 10s timeout and parallel requests were why rail lines
+    stayed straight), and real alignments are saved to disk. Map station names appear only
+    when zoomed in; dark mode gets a dark map. New blue/slate palette sampled from the
+    official app replaces the lime green.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the downloaded MVV feed's `shapes.txt` is empty (header row only, no

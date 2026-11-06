@@ -46,6 +46,19 @@ data class TripStopCall(val stationId: String, val arrivalSeconds: Int, val depa
 val ROAD_BASED_GTFS_ROUTE_TYPES = setOf(3, 11)
 
 
+data class TripRouteInfo(val routeType: Int?, val lineShortName: String)
+
+/**
+ * The line name a leg uses for "whichever S-Bahn comes first". On the Stammstrecke (Pasing to
+ * Ostbahnhof) every S line runs the same tunnel, so a rider doesn't care which number turns up.
+ */
+const val ANY_SBAHN = "S-Bahn"
+
+fun isAnySBahn(lineShortName: String): Boolean = lineShortName.trim().equals(ANY_SBAHN, ignoreCase = true)
+
+/** S1, S2, ... S20 - the real S-Bahn lines, not "SEV S5" replacement buses. */
+fun isNumberedSBahn(lineShortName: String): Boolean = Regex("^S\\d+$").matches(lineShortName.trim())
+
 private data class TripMeta(val routeId: String, val serviceId: String, val headsign: String)
 private data class StopEvent(val stationId: String, val stopSequence: Int, val arrival: GtfsTime, val departure: GtfsTime)
 
@@ -235,10 +248,18 @@ class GtfsImporter {
                 routeIdsByShortName.keys.firstOrNull { it.equals(typed, ignoreCase = true) }
             }
 
-        val canonicalLineByLeg = legs.associateWith { canonicalLineName(it.lineShortName) }
-        val unmatchedLines = legs.filter { canonicalLineByLeg[it] == null }.map { it.lineShortName }.toSet()
-        val candidateRouteIds = canonicalLineByLeg.values.filterNotNull()
-            .flatMap { routeIdsByShortName[it].orEmpty() }.toSet()
+        // "Any S-Bahn" covers every numbered S line; which of them actually serve both stops is
+        // settled below by the trips themselves.
+        fun routeIdsFor(leg: Leg): Set<String>? =
+            if (isAnySBahn(leg.lineShortName)) {
+                routeIdsByShortName.filterKeys { isNumberedSBahn(it) }.values.flatten().toSet()
+            } else {
+                canonicalLineName(leg.lineShortName)?.let { routeIdsByShortName[it].orEmpty().toSet() }
+            }
+
+        val routeIdsByLeg = legs.associateWith { routeIdsFor(it) }
+        val unmatchedLines = legs.filter { routeIdsByLeg[it].isNullOrEmpty() }.map { it.lineShortName }.toSet()
+        val candidateRouteIds = routeIdsByLeg.values.filterNotNull().flatten().toSet()
         val interestingStationIds = legs.flatMap { listOf(it.boardStopId, it.alightStopId) }.toSet()
 
         // 3) trips.txt, filtered down to trips on a candidate route - small compared to stop_times.
@@ -259,8 +280,8 @@ class GtfsImporter {
         // 4) The one necessary full pass over stop_times.txt: keep only events for trips we
         // already know we care about, at stops we already know we care about.
         val eventsByTrip = HashMap<String, MutableList<StopEvent>>()
-        reader(gtfsDir, "stop_times.txt").use { table ->
-            table.forEachRow { row ->
+        forEachStopTimeOf(gtfsDir, tripMetaById.keys) { row ->
+            run {
                 val tripId = row["trip_id"].orEmpty()
                 if (tripMetaById.containsKey(tripId)) {
                     val stationId = stationIdForStop[row["stop_id"].orEmpty()]
@@ -279,7 +300,7 @@ class GtfsImporter {
         // 5) Resolve candidates per leg: a trip qualifies if it visits the board stop strictly
         // before the alight stop, in stop_sequence order.
         val candidatesByLeg = legs.associateWith { leg ->
-            val legRouteIds = routeIdsByShortName[canonicalLineByLeg[leg]].orEmpty().toSet()
+            val legRouteIds = routeIdsByLeg[leg].orEmpty()
             buildList {
                 for ((tripId, meta) in tripMetaById) {
                     if (meta.routeId !in legRouteIds) continue
@@ -326,11 +347,11 @@ class GtfsImporter {
             }
 
             val eventsByTrip = HashMap<String, MutableList<StopEvent>>()
-            reader(gtfsDir, "stop_times.txt").use { table ->
-                table.forEachRow { row ->
+            forEachStopTimeOf(gtfsDir, tripIds) { row ->
+                run {
                     val tripId = row["trip_id"].orEmpty()
                     if (tripId in tripIds) {
-                        val stationId = stationIdForStop[row["stop_id"].orEmpty()] ?: return@forEachRow
+                        val stationId = stationIdForStop[row["stop_id"].orEmpty()] ?: return@forEachStopTimeOf
                         eventsByTrip.getOrPut(tripId) { mutableListOf() } += StopEvent(
                             stationId = stationId,
                             stopSequence = row["stop_sequence"]?.toIntOrNull() ?: 0,
@@ -370,7 +391,11 @@ class GtfsImporter {
      * [ROAD_BASED_GTFS_ROUTE_TYPES]) from a rail/tram one for the map view. Trips with no match
      * (not found, or a route with no parseable route_type) are simply absent from the result.
      */
-    suspend fun readRouteTypes(gtfsDir: File, tripIds: Set<String>): Map<String, Int> = withContext(Dispatchers.IO) {
+    suspend fun readRouteTypes(gtfsDir: File, tripIds: Set<String>): Map<String, Int> =
+        readRouteInfo(gtfsDir, tripIds).mapNotNull { (trip, info) -> info.routeType?.let { trip to it } }.toMap()
+
+    /** Each trip's route type and line short name, e.g. to learn which S line an "any S-Bahn" leg really took. */
+    suspend fun readRouteInfo(gtfsDir: File, tripIds: Set<String>): Map<String, TripRouteInfo> = withContext(Dispatchers.IO) {
         if (tripIds.isEmpty()) return@withContext emptyMap()
 
         val routeIdByTrip = HashMap<String, String>()
@@ -383,14 +408,17 @@ class GtfsImporter {
             }
         }
 
-        val routeTypeById = HashMap<String, Int>()
+        val infoByRoute = HashMap<String, TripRouteInfo>()
         reader(gtfsDir, "routes.txt").use { table ->
             table.forEachRow { row ->
-                row["route_type"]?.toIntOrNull()?.let { routeTypeById[row["route_id"].orEmpty()] = it }
+                infoByRoute[row["route_id"].orEmpty()] = TripRouteInfo(
+                    routeType = row["route_type"]?.toIntOrNull(),
+                    lineShortName = row["route_short_name"].orEmpty(),
+                )
             }
         }
 
-        routeIdByTrip.mapNotNull { (tripId, routeId) -> routeTypeById[routeId]?.let { tripId to it } }.toMap()
+        routeIdByTrip.mapNotNull { (tripId, routeId) -> infoByRoute[routeId]?.let { tripId to it } }.toMap()
     }
 
     /**
@@ -550,6 +578,25 @@ class GtfsImporter {
             }
         }
         connections
+    }
+
+    /**
+     * Rows of stop_times.txt for just [tripIds], through [StopTimesIndex] so only those trips'
+     * bytes are read. Falls back to a full streaming pass if the index can't be built.
+     */
+    private suspend fun forEachStopTimeOf(gtfsDir: File, tripIds: Set<String>, action: (Map<String, String>) -> Unit) {
+        val index = runCatching { StopTimesIndex.forDirectory(gtfsDir) }.getOrNull()
+        if (index != null) {
+            index.forEachRowOfTrips(tripIds, action)
+        } else {
+            reader(gtfsDir, "stop_times.txt").use { table -> table.forEachRow(action) }
+        }
+    }
+
+    /** Builds (or loads) the stop_times index ahead of time, so the first lookup doesn't pay for it. */
+    suspend fun warmStopTimesIndex(gtfsDir: File) = withContext(Dispatchers.IO) {
+        runCatching { StopTimesIndex.forDirectory(gtfsDir) }
+        Unit
     }
 
     private fun reader(gtfsDir: File, fileName: String): GtfsTableReader =

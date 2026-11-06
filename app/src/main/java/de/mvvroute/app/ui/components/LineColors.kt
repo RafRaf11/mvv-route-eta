@@ -26,6 +26,7 @@ fun resolveLineColor(lineShortName: String, storedColors: Map<String, String>): 
     storedColors[trimmed]?.let { hex -> parseHexColorOrNull(hex)?.let { return it } }
     return when {
         trimmed.equals("U", ignoreCase = true) -> MvvGenericTransferGray
+        de.mvvroute.app.data.gtfs.isAnySBahn(trimmed) -> MvvSBahnGreen
         trimmed.matches(uBahnPattern) -> MvvUBahnBlue
         trimmed.matches(sBahnPattern) -> MvvSBahnGreen
         else -> MvvBusOrangeDefault

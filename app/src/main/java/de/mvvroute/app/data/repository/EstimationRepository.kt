@@ -23,6 +23,11 @@ import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteEstimationEngine
 import de.mvvroute.app.domain.model.RouteMapData
 import de.mvvroute.app.domain.model.RouteMapSegment
+import de.mvvroute.app.data.gtfs.isAnySBahn
+import de.mvvroute.app.data.gtfs.isNumberedSBahn
+import de.mvvroute.app.data.mvg.MvgDeparture
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -36,6 +41,12 @@ import kotlin.math.abs
 /** Everything in this app that isn't explicitly UTC is assumed to be this zone - matching both the GTFS feed and the MVG API. */
 val MUNICH_ZONE: ZoneId = ZoneId.of("Europe/Berlin")
 
+/** How long fetched live departures are reused before asking MVG again. */
+private const val DEPARTURES_CACHE_MILLIS = 30_000L
+
+/** Live departure fetches outlive any one estimate, so a superseded search still warms the cache. */
+private val fetchScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
+
 /** Live-match tolerance: how far a live departure's planned time may differ from our scheduled guess and still count as "the same trip". */
 private const val LIVE_MATCH_TOLERANCE_MINUTES = 6
 
@@ -46,8 +57,14 @@ data class LegIntermediateStop(val name: String, val time: LocalDateTime)
 data class LegStopDetail(
     /** Stops travelled - the boarding stop doesn't count, so a direct hop is 1. */
     val stopsTravelled: Int,
+    /** Scheduled times; see [withDelay] for the live-adjusted ones. */
     val intermediateStops: List<LegIntermediateStop>,
-)
+) {
+    /** The same stops with every time pushed back by a leg's live delay. */
+    fun withDelay(delayMinutes: Int?): LegStopDetail =
+        if (delayMinutes == null || delayMinutes == 0) this
+        else copy(intermediateStops = intermediateStops.map { it.copy(time = it.time.plusMinutes(delayMinutes.toLong())) })
+}
 
 /**
  * Everything the estimate screen needs that comes from resolving each leg's actual trip against
@@ -74,11 +91,16 @@ class EstimationRepository(
      * Concurrent because the per-leg lookups are issued in parallel.
      */
     private val alignmentCache = ConcurrentHashMap<Pair<String, List<MapPoint>>, List<MapPoint>>()
+    /** Real alignments survive app restarts here, so Overpass is asked once per line stretch, not once per session. */
+    private val alignmentDir: File get() = File(gtfsRootDir, "alignments")
+
+    /** Live departures per board stop, kept briefly so Earlier/Later and the live re-run don't refetch them. */
+    private val departuresCache = ConcurrentHashMap<String, Pair<Long, Deferred<List<MvgDeparture>?>>>()
     private val extractedDir: File get() = File(gtfsRootDir, "extracted")
 
     suspend fun estimateNow(route: PreferredRoute, useLiveData: Boolean): RouteEstimateResult {
         val (engine, candidatesByLeg) = prepare(route)
-        return engine.estimate(route, candidatesByLeg, LocalDateTime.now(MUNICH_ZONE), lookupFor(useLiveData))
+        return engine.estimate(route, candidatesByLeg, LocalDateTime.now(MUNICH_ZONE), lookupFor(route, useLiveData))
     }
 
     /** The next connection departing after [reference] - the one after whatever is on screen. */
@@ -90,7 +112,7 @@ class EstimationRepository(
         val (engine, candidatesByLeg) = prepare(route)
         // A minute past the current departure, so the same connection can't match again.
         val anchor = engine.anchorFor(route, reference.plusMinutes(1))
-        return engine.estimate(route, candidatesByLeg, anchor, lookupFor(useLiveData))
+        return engine.estimate(route, candidatesByLeg, anchor, lookupFor(route, useLiveData))
     }
 
     /**
@@ -108,7 +130,7 @@ class EstimationRepository(
             route,
             candidatesByLeg,
             engine.anchorFor(route, previousDeparture),
-            lookupFor(useLiveData),
+            lookupFor(route, useLiveData),
         )
     }
 
@@ -128,19 +150,46 @@ class EstimationRepository(
         return RouteEstimationEngine(calendar) to candidatesByLeg
     }
 
-    private fun lookupFor(useLiveData: Boolean): LiveDelayLookup =
-        if (useLiveData) liveLookup() else LiveDelayLookup { _, _, _ -> null }
-
-    private fun liveLookup(): LiveDelayLookup = LiveDelayLookup { leg, headsign, scheduledDeparture ->
-        fetchLiveDelay(leg, headsign, scheduledDeparture)
+    /**
+     * Live lookups for [route]. Every leg's board stop is requested at once, up front: the engine
+     * walks the legs one after another, and fetching each stop only when it got there used to
+     * add one full round trip per leg - most of a 30-second wait on a four-leg route.
+     */
+    private fun lookupFor(route: PreferredRoute, useLiveData: Boolean): LiveDelayLookup {
+        if (!useLiveData) return LiveDelayLookup { _, _, _ -> null }
+        val departuresByStop = route.legs.map { it.boardStopId }.distinct().associateWith { departuresFor(it) }
+        return LiveDelayLookup { leg, headsign, scheduledDeparture ->
+            val departures = (departuresByStop[leg.boardStopId] ?: departuresFor(leg.boardStopId)).await()
+            departures?.let { matchLiveDelay(it, leg, headsign, scheduledDeparture) }
+        }
     }
 
-    private suspend fun fetchLiveDelay(leg: Leg, headsign: String, scheduledDeparture: LocalDateTime): Int? {
+    private fun departuresFor(stopId: String): Deferred<List<MvgDeparture>?> {
+        val now = System.currentTimeMillis()
+        departuresCache[stopId]?.let { (fetchedAt, deferred) ->
+            if (now - fetchedAt < DEPARTURES_CACHE_MILLIS) return deferred
+        }
+        val deferred = fetchScope.async {
+            // Any failure (network, parsing, unexpected API shape) just means "no live data";
+            // the caller always has the timetable to fall back on.
+            runCatching { mvgApiClient.departures(globalId = stopId, limit = 80, offsetMinutes = -5) }.getOrNull()
+        }
+        departuresCache[stopId] = now to deferred
+        return deferred
+    }
+
+    private fun matchLiveDelay(
+        departures: List<MvgDeparture>,
+        leg: Leg,
+        headsign: String,
+        scheduledDeparture: LocalDateTime,
+    ): Int? {
         val targetEpochMillis = scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli()
+        val anySBahn = isAnySBahn(leg.lineShortName)
         return try {
-            mvgApiClient.departures(globalId = leg.boardStopId, limit = 40, offsetMinutes = -5)
+            departures
                 .asSequence()
-                .filter { it.label == leg.lineShortName }
+                .filter { if (anySBahn) isNumberedSBahn(it.label) else it.label == leg.lineShortName }
                 .filter { headsign.isBlank() || it.destination == headsign || it.destination.contains(headsign) || headsign.contains(it.destination) }
                 .map { it to abs(it.plannedDepartureTime - targetEpochMillis) }
                 .filter { (_, diffMillis) -> diffMillis <= LIVE_MATCH_TOLERANCE_MINUTES * 60_000L }
@@ -193,16 +242,54 @@ class EstimationRepository(
      * failing the whole map. Returns null only if nothing could be resolved.
      */
     suspend fun mapDataFor(estimate: RouteEstimate): RouteMapResult {
+        val (stopDetails, pendingSegments, stops) = stopsFor(estimate)
+        // Each leg's geometry is an independent lookup, so they go out together; the Overpass
+        // client itself queues its requests to stay inside the public servers' limits.
+        val segments = coroutineScope {
+            pendingSegments
+                .map { pending -> async { RouteMapSegment(pending.lineShortName, alignmentFor(pending)) } }
+                .awaitAll()
+        }
+        return RouteMapResult(
+            mapData = if (segments.isEmpty()) null else RouteMapData(segments, stops),
+            stopDetailsPerLeg = stopDetails,
+        )
+    }
+
+    /**
+     * The fast half of [mapDataFor]: each leg's stop list plus whatever line geometry is already
+     * cached (straight lines otherwise), with no network. Lets the screen show the stops while
+     * the real line geometry is still being fetched.
+     */
+    suspend fun quickMapDataFor(estimate: RouteEstimate): RouteMapResult {
+        val (stopDetails, pendingSegments, stops) = stopsFor(estimate)
+        val segments = pendingSegments.map { pending ->
+            val cached = alignmentCache[pending.lineShortName to pending.stopPoints] ?: readStoredAlignment(pending)
+            RouteMapSegment(pending.lineShortName, cached ?: pending.stopPoints)
+        }
+        return RouteMapResult(
+            mapData = if (segments.isEmpty()) null else RouteMapData(segments, stops),
+            stopDetailsPerLeg = stopDetails,
+        )
+    }
+
+    private data class ResolvedStops(
+        val stopDetails: List<LegStopDetail?>,
+        val pendingSegments: List<PendingSegment>,
+        val stops: List<MapStop>,
+    )
+
+    private suspend fun stopsFor(estimate: RouteEstimate): ResolvedStops {
         val tripIds = estimate.legEstimates.map { it.tripId }.toSet()
         val queries = estimate.legEstimates.map { TripStopQuery(it.tripId, it.leg.boardStopId, it.leg.alightStopId) }
         val stationSequenceByQuery: Map<TripStopQuery, List<TripStopCall>>
-        val routeTypeByTrip: Map<String, Int>
+        val routeInfoByTrip: Map<String, de.mvvroute.app.data.gtfs.TripRouteInfo>
         if (extractedDir.isDirectory) {
             stationSequenceByQuery = importer.readTripStopSequence(extractedDir, queries)
-            routeTypeByTrip = importer.readRouteTypes(extractedDir, tripIds)
+            routeInfoByTrip = importer.readRouteInfo(extractedDir, tripIds)
         } else {
             stationSequenceByQuery = emptyMap()
-            routeTypeByTrip = emptyMap()
+            routeInfoByTrip = emptyMap()
         }
 
         val stopCache = HashMap<String, MapStop?>()
@@ -224,7 +311,6 @@ class EstimationRepository(
                 // turns every other call into a real timestamp, past-midnight ones included.
                 val serviceDayStart = legEstimate.scheduledDeparture
                     .minusSeconds(resolved.first().departureSeconds.toLong())
-                val delayMinutes = legEstimate.liveDelayMinutes?.toLong() ?: 0L
                 LegStopDetail(
                     stopsTravelled = resolved.size - 1,
                     intermediateStops = resolved.drop(1).dropLast(1).mapNotNull { call ->
@@ -232,8 +318,7 @@ class EstimationRepository(
                             LegIntermediateStop(
                                 name = stop.name,
                                 time = serviceDayStart
-                                    .plusSeconds(call.arrivalSeconds.toLong())
-                                    .plusMinutes(delayMinutes),
+                                    .plusSeconds(call.arrivalSeconds.toLong()),
                             )
                         }
                     },
@@ -244,28 +329,42 @@ class EstimationRepository(
             val stopPoints = stationIds.mapNotNull { stopFor(it)?.point }
             if (stopPoints.size < 2) continue
 
-            pendingSegments += PendingSegment(leg.lineShortName, stopPoints, routeTypeByTrip[legEstimate.tripId])
+            val info = routeInfoByTrip[legEstimate.tripId]
+            // An "any S-Bahn" leg is drawn with the line the chosen train actually is.
+            val drawnLine = info?.lineShortName?.takeIf { it.isNotBlank() && isAnySBahn(leg.lineShortName) }
+                ?: leg.lineShortName
+            pendingSegments += PendingSegment(drawnLine, stopPoints, info?.routeType)
         }
 
-        // Each leg's geometry is an independent network lookup, so they go out together rather
-        // than one after another - a four-leg journey otherwise waits through four round trips.
-        // Station coordinates were all resolved above, so nothing here touches the shared cache.
-        val segments = coroutineScope {
-            pendingSegments
-                .map { pending ->
-                    async { RouteMapSegment(pending.lineShortName, alignmentFor(pending)) }
-                }
-                .awaitAll()
-        }
-
-        return RouteMapResult(
-            mapData = if (segments.isEmpty()) null else RouteMapData(segments, stopCache.values.filterNotNull()),
-            stopDetailsPerLeg = stopDetails,
-        )
+        return ResolvedStops(stopDetails, pendingSegments, stopCache.values.filterNotNull())
     }
 
     /** A leg's stops resolved and waiting for its line geometry to be looked up. */
     private data class PendingSegment(val lineShortName: String, val stopPoints: List<MapPoint>, val routeType: Int?)
+
+    private fun alignmentFile(pending: PendingSegment): File {
+        val key = pending.lineShortName + "|" + pending.stopPoints.joinToString(";") {
+            "%.5f,%.5f".format(java.util.Locale.ROOT, it.lat, it.lon)
+        }
+        val digest = java.security.MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
+        return File(alignmentDir, digest.joinToString("") { "%02x".format(it) } + ".txt")
+    }
+
+    private fun readStoredAlignment(pending: PendingSegment): List<MapPoint>? = runCatching {
+        val file = alignmentFile(pending)
+        if (!file.isFile) return null
+        file.readLines().mapNotNull { line ->
+            val parts = line.split(',')
+            if (parts.size == 2) MapPoint(parts[0].toDouble(), parts[1].toDouble()) else null
+        }.takeIf { it.size >= 2 }
+    }.getOrNull()
+
+    private fun storeAlignment(pending: PendingSegment, points: List<MapPoint>) {
+        runCatching {
+            alignmentDir.mkdirs()
+            alignmentFile(pending).writeText(points.joinToString("\n") { "${it.lat},${it.lon}" })
+        }
+    }
 
     /**
      * The best line geometry available for a leg, in descending order of truthfulness:
@@ -283,6 +382,10 @@ class EstimationRepository(
         val (lineShortName, stopPoints, routeType) = pending
         val cacheKey = lineShortName to stopPoints
         alignmentCache[cacheKey]?.let { return it }
+        readStoredAlignment(pending)?.let { stored ->
+            alignmentCache[cacheKey] = stored
+            return stored
+        }
 
         val alignment = overpassRouteClient.alignmentFor(lineShortName, stopPoints)
             ?: if (routeType in ROAD_BASED_GTFS_ROUTE_TYPES) roadRoutingClient.roadRoute(stopPoints) else null
@@ -290,7 +393,10 @@ class EstimationRepository(
         val resolved = alignment ?: stopPoints
         // Only worth remembering a real alignment - caching the straight-line fallback would pin
         // a transient Overpass outage for the rest of the session.
-        if (alignment != null) alignmentCache[cacheKey] = resolved
+        if (alignment != null) {
+            alignmentCache[cacheKey] = resolved
+            storeAlignment(pending, resolved)
+        }
         return resolved
     }
 }

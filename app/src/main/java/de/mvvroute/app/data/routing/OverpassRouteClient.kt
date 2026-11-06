@@ -10,6 +10,9 @@ import kotlinx.serialization.json.Json
 import okhttp3.FormBody
 import okhttp3.OkHttpClient
 import okhttp3.Request
+import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
 
 private val OverpassJson: Json = Json {
     ignoreUnknownKeys = true
@@ -45,9 +48,19 @@ private data class OverpassPoint(val lat: Double, val lon: Double)
  * rather than showing nothing.
  */
 class OverpassRouteClient(
-    private val client: OkHttpClient = OkHttpClient(),
-    private val baseUrl: String = BASE_URL,
+    client: OkHttpClient = OkHttpClient(),
+    private val baseUrls: List<String> = MIRROR_URLS,
 ) {
+    // Overpass answers slowly under load - well past OkHttp's 10s default, which used to cut
+    // nearly every rail query off and leave straight lines on the map.
+    private val client: OkHttpClient = client.newBuilder()
+        .connectTimeout(10, TimeUnit.SECONDS)
+        .readTimeout(45, TimeUnit.SECONDS)
+        .callTimeout(60, TimeUnit.SECONDS)
+        .build()
+
+    /** The public servers allow only a couple of parallel requests per client; more get HTTP 429. */
+    private val requestLock = Mutex()
 
     /**
      * The alignment of [lineRef] between the first and last of [stops], or null if OSM has no
@@ -62,7 +75,9 @@ class OverpassRouteClient(
         withContext(Dispatchers.IO) {
             if (lineRef.isBlank() || stops.size < 2) return@withContext null
 
-            val response = runCatching { queryRelations(lineRef, stops) }.getOrNull() ?: return@withContext null
+            val response = requestLock.withLock {
+                baseUrls.firstNotNullOfOrNull { url -> runCatching { queryRelations(url, lineRef, stops) }.getOrNull() }
+            } ?: return@withContext null
 
             response.elements
                 .map { element ->
@@ -79,7 +94,7 @@ class OverpassRouteClient(
                 ?.let { (path, _) -> RouteGeometry.sliceBetweenStops(path, stops) }
         }
 
-    private fun queryRelations(lineRef: String, stops: List<MapPoint>): OverpassResponse? {
+    private fun queryRelations(baseUrl: String, lineRef: String, stops: List<MapPoint>): OverpassResponse? {
         val padding = 0.02 // ~2km, enough to catch a relation whose ways run outside the stops' box.
         val south = stops.minOf { it.lat } - padding
         val west = stops.minOf { it.lon } - padding
@@ -109,6 +124,12 @@ class OverpassRouteClient(
 
     companion object {
         const val BASE_URL = "https://overpass-api.de/api/interpreter"
+        /** Tried in order: the main instance first, then public mirrors when it's busy or down. */
+        val MIRROR_URLS = listOf(
+            BASE_URL,
+            "https://overpass.private.coffee/api/interpreter",
+            "https://maps.mail.ru/osm/tools/overpass/api/interpreter",
+        )
         private const val QUERY_TIMEOUT_SECONDS = 25
     }
 }

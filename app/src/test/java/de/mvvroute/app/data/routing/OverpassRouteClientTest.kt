@@ -21,7 +21,7 @@ class OverpassRouteClientTest {
     fun setUp() {
         server = MockWebServer()
         server.start()
-        client = OverpassRouteClient(baseUrl = server.url("/api/interpreter").toString())
+        client = OverpassRouteClient(baseUrls = listOf(server.url("/api/interpreter").toString()))
     }
 
     @After

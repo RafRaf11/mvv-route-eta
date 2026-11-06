@@ -6,7 +6,9 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import de.mvvroute.app.data.gtfs.ANY_SBAHN
 import de.mvvroute.app.data.gtfs.StationStop
+import de.mvvroute.app.data.gtfs.isNumberedSBahn
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.JourneyOption
 import de.mvvroute.app.data.repository.MUNICH_ZONE
@@ -132,7 +134,10 @@ class RouteEditViewModel(
     private fun loadAvailableLines(leg: LegDraft) {
         if (leg.boardStopId.isBlank()) return
         viewModelScope.launch {
-            leg.availableLines = stopSearchRepository.linesForStation(leg.boardStopId)
+            val lines = stopSearchRepository.linesForStation(leg.boardStopId)
+            // Where several S lines call (the Stammstrecke and its approaches), offer "any S-Bahn"
+            // first: the rider takes whichever comes, and the estimate should too.
+            leg.availableLines = if (lines.count { isNumberedSBahn(it) } >= 2) listOf(ANY_SBAHN) + lines else lines
             // Offer every line straight away if nothing's been typed yet, rather than making the
             // user guess a number before suggestions appear.
             if (leg.lineShortName.isBlank()) {
@@ -316,8 +321,26 @@ class RouteEditViewModel(
             },
         )
         for (leg in legs) loadAvailableLines(leg)
+        generaliseSharedSBahnLegs()
         if (routeName.isBlank()) {
             routeName = "$planOriginStopName to $planDestinationStopName"
+        }
+    }
+
+    /**
+     * A planned S-Bahn leg between two stations that several S lines serve in common (the
+     * Stammstrecke) becomes "any S-Bahn": the planner picked one number, but every one of them
+     * makes the same trip, so pinning the route to it would only ever show that line's trains.
+     */
+    private fun generaliseSharedSBahnLegs() {
+        val drafts = legs.toList()
+        viewModelScope.launch {
+            for (leg in drafts) {
+                if (!isNumberedSBahn(leg.lineShortName)) continue
+                val atBoard = stopSearchRepository.linesForStation(leg.boardStopId).filter { isNumberedSBahn(it) }.toSet()
+                val atAlight = stopSearchRepository.linesForStation(leg.alightStopId).filter { isNumberedSBahn(it) }.toSet()
+                if ((atBoard intersect atAlight).size >= 2) leg.lineShortName = ANY_SBAHN
+            }
         }
     }
 

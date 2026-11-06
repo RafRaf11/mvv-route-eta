@@ -114,6 +114,11 @@ class GtfsSyncRepository(
      *   never on the same trip, or no service active soon) is not reported here; that only
      *   shows up as an empty estimate later.
      */
+    /** Prepares the stop_times index in the background so the first save or stop list doesn't wait for it. */
+    suspend fun warmUp() {
+        if (extractedDir.isDirectory) importer.warmStopTimesIndex(extractedDir)
+    }
+
     suspend fun importCandidatesFor(legs: List<Leg>): Set<String> {
         if (legs.isEmpty() || !extractedDir.isDirectory) return emptySet()
         val result = importer.importLegCandidates(extractedDir, legs)

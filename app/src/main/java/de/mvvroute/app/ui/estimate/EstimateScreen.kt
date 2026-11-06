@@ -184,10 +184,10 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                     }
                 },
                 colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.primary,
-                    titleContentColor = MaterialTheme.colorScheme.onPrimary,
-                    navigationIconContentColor = MaterialTheme.colorScheme.onPrimary,
-                    actionIconContentColor = MaterialTheme.colorScheme.onPrimary,
+                    containerColor = MaterialTheme.colorScheme.background,
+                    titleContentColor = MaterialTheme.colorScheme.onSurface,
+                    navigationIconContentColor = MaterialTheme.colorScheme.primary,
+                    actionIconContentColor = MaterialTheme.colorScheme.primary,
                 ),
             )
         },
@@ -530,7 +530,7 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
 
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.primaryContainer),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.secondaryContainer),
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
@@ -823,7 +823,7 @@ private fun StopTimeRow(stopName: String, effective: LocalDateTime, scheduled: L
                 color = when {
                     delayMinutes == null -> MaterialTheme.colorScheme.onSurface
                     delayMinutes > 0 -> MaterialTheme.colorScheme.error
-                    else -> MaterialTheme.colorScheme.primary
+                    else -> de.mvvroute.app.ui.theme.MvvOnTime
                 },
             )
             if (delayMinutes != null && delayMinutes > 0) {

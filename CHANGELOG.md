@@ -23,6 +23,11 @@ optionally adjusted with live delay data.
   1. MVV's official GTFS static timetable feed (download URL in `GtfsDownloader.kt`).
   2. MVG's **unofficial** live-departures API (`www.mvg.de/api/bgw-pt/v3`) — not documented, not
      guaranteed stable; the app always degrades gracefully to schedule-only if it fails.
+  3. OpenStreetMap tiles (osmdroid), OSM route relations via the **Overpass API** (real line
+     geometry for every mode) and **OSRM**'s public demo server (road fallback for buses). All
+     free community services with no uptime guarantee; every failure falls back to straight lines.
+- **Open work and the reasoning behind non-obvious decisions** live in [`ROADMAP.md`](ROADMAP.md) -
+  read that before changing the database, the map geometry or the estimate loading flow.
 - **Domain logic is pure Kotlin** and unit-tested without needing an Android emulator:
   `RouteEstimationEngine` (chains fixed legs, re-picks a trip if a live delay breaks a connection)
   and `ConnectionScanRouter` (a from-scratch implementation of the Connection Scan Algorithm for
@@ -101,6 +106,11 @@ optionally adjusted with live delay data.
     it, plus a locate button that shows a "you are here" dot - location is read only on tap, asks
     for permission only then, and the map is fully usable without it. The summary counts down to
     departure, and the journey can be shared as plain text or sent to the device calendar.
+12. **Real line paths, earlier/later, faster loading**: map geometry now comes from OpenStreetMap
+    route relations for every mode (OSRM only as a bus fallback, straight hops last); the
+    estimate screen has Earlier/Later buttons stepping to adjacent connections; and the times
+    show immediately while the map and stop lists load behind them, with per-leg geometry
+    lookups running in parallel and stale searches cancelled.
 
 ## Known limitations (be aware of these)
 
@@ -159,7 +169,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-106 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+111 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

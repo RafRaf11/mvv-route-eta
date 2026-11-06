@@ -17,6 +17,8 @@ class RouteListViewModel(
     private val routeRepository: PreferredRouteRepository,
     private val gtfsSyncRepository: GtfsSyncRepository,
     private val recentRoutePreferences: RecentRoutePreferences,
+    /** Called after a pin changes, so the home-screen widget can follow the new favourite. */
+    private val onFavouritesChanged: () -> Unit = {},
 ) : ViewModel() {
 
     val routes: StateFlow<List<PreferredRoute>> = routeRepository.observeRoutes()
@@ -43,6 +45,13 @@ class RouteListViewModel(
         viewModelScope.launch {
             _hasTimetable.value = gtfsSyncRepository.hasLocalFeed()
             _lineColors.value = gtfsSyncRepository.lineColors()
+        }
+    }
+
+    fun togglePinned(route: PreferredRoute) {
+        viewModelScope.launch {
+            routeRepository.setPinned(route.id, !route.pinned)
+            onFavouritesChanged()
         }
     }
 

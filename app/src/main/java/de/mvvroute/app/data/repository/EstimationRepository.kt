@@ -137,6 +137,15 @@ class EstimationRepository(
         return estimateWithLive(engine, route, candidatesByLeg, LocalDateTime.now(MUNICH_ZONE), useLiveData)
     }
 
+    /**
+     * The connection whose first leg leaves at [departure] (or the next one after it), with live
+     * data - used to re-check a connection an alert was set for.
+     */
+    suspend fun estimateFor(route: PreferredRoute, useLiveData: Boolean, departure: LocalDateTime): RouteEstimateResult {
+        val (engine, candidatesByLeg) = prepare(route)
+        return estimateWithLive(engine, route, candidatesByLeg, engine.anchorFor(route, departure), useLiveData)
+    }
+
     /** The next connection departing after [reference] - the one after whatever is on screen. */
     suspend fun estimateLaterThan(
         route: PreferredRoute,

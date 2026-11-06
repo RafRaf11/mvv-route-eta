@@ -1,6 +1,7 @@
 package de.mvvroute.app.data.db
 
 import androidx.room.migration.Migration
+import androidx.sqlite.db.SupportSQLiteDatabase
 
 /**
  * The first schema version whose data is kept on upgrade. Versions before it come from early
@@ -26,4 +27,12 @@ const val FIRST_MIGRATED_VERSION = 4
  * 4. `MigrationsTest` (unit) fails until every step has a migration; `MigrationTest`
  *    (instrumented, on a device) checks the migrated schema matches what Room expects.
  */
-val ALL_MIGRATIONS: Array<Migration> = arrayOf()
+/** 4 -> 5: favourites. Every existing route starts unpinned. */
+val MIGRATION_4_5 = object : Migration(4, 5) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE preferred_routes ADD COLUMN pinned INTEGER NOT NULL DEFAULT 0")
+    }
+}
+
+// Declared last: top-level vals initialise in file order, so this must follow every migration.
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5)

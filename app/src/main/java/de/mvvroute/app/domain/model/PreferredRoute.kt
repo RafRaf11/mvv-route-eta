@@ -20,4 +20,6 @@ data class PreferredRoute(
     val id: Long = 0,
     val name: String,
     val legs: List<Leg>,
+    /** Pinned routes sort first; the first one drives the home-screen widget. */
+    val pinned: Boolean = false,
 )

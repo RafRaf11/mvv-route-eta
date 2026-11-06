@@ -22,12 +22,23 @@ data class RouteWithLegs(
 interface PreferredRouteDao {
 
     @Transaction
-    @Query("SELECT * FROM preferred_routes ORDER BY position ASC")
+    @Query("SELECT * FROM preferred_routes ORDER BY pinned DESC, position ASC")
     fun observeAllWithLegs(): Flow<List<RouteWithLegs>>
 
     @Transaction
-    @Query("SELECT * FROM preferred_routes ORDER BY position ASC")
+    @Query("SELECT * FROM preferred_routes ORDER BY pinned DESC, position ASC")
     suspend fun getAllWithLegsOnce(): List<RouteWithLegs>
+
+    /** The favourite the widget shows: the first pinned route in list order. */
+    @Transaction
+    @Query("SELECT * FROM preferred_routes WHERE pinned = 1 ORDER BY position ASC LIMIT 1")
+    suspend fun getFirstPinnedWithLegs(): RouteWithLegs?
+
+    @Query("UPDATE preferred_routes SET pinned = :pinned WHERE id = :routeId")
+    suspend fun setPinned(routeId: Long, pinned: Boolean)
+
+    @Query("SELECT * FROM preferred_routes WHERE id = :routeId")
+    suspend fun getRouteEntity(routeId: Long): PreferredRouteEntity?
 
     @Transaction
     @Query("SELECT * FROM preferred_routes WHERE id = :routeId")

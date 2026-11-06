@@ -18,6 +18,7 @@ has been worked through:
   lines, station names only when zoomed in, standard OSM tiles.
 - **Look**: blue/slate palette sampled from the official app; new launcher icon.
 - **Data safety**: Room migrations replace the destructive fallback (see below).
+- **Favourites, departure alerts and a home-screen widget** (not yet confirmed on a device).
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
 no freeze when expanding stops. 118 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
@@ -30,26 +31,27 @@ plus a debug build on every push.
 - [ ] Locate button: permission prompt, blue dot, recentre; message when no fix is available
 - [ ] Share sheet and calendar hand-off
 - [ ] Dark / light / system toggle, including status- and navigation-bar icon contrast
+- [ ] Pinning: star in the list and on the estimate screen; pinned routes sort first
+- [ ] Departure alert: permission prompt, notification on time, moves later when delayed,
+      "connection changed" when a later leg is a different trip, survives a reboot
+- [ ] Widget: shows the first pinned route, refresh button, rolls on after departure,
+      tap opens the route
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
 
-1. **Departure alerts** for a pinned route ("leave now: U6 in 5 min, +2").
-2. **Home-screen widget** with the favourite route's next departure and ETA.
-3. **Favourites / pinning**, distinct from the automatic recents - now possible as a Room column
-   with a migration.
-4. **Cancellations and disruptions**: MVG departures carry `cancelled`/`sev`; flag a cancelled leg
+1. **Cancellations and disruptions**: MVG departures carry `cancelled`/`sev`; flag a cancelled leg
    and move to the next connection.
-5. **Earlier/Later on the route planner's departure list** (`ConnectionScanRouter.findJourneys`
+2. **Earlier/Later on the route planner's departure list** (`ConnectionScanRouter.findJourneys`
    returns 5 options from *now* only).
-6. **Platform numbers** - MVG route parts include a platform per stop.
-7. **Door-to-door walking legs** from an address or the current location.
-8. **"Find an alternative onward connection"** from a mid-journey stop.
-9. **Release build hardening**: `isMinifyEnabled = false`; enabling it needs keep rules for Room,
+3. **Platform numbers** - MVG route parts include a platform per stop.
+4. **Door-to-door walking legs** from an address or the current location.
+5. **"Find an alternative onward connection"** from a mid-journey stop.
+6. **Release build hardening**: `isMinifyEnabled = false`; enabling it needs keep rules for Room,
     kotlinx.serialization and osmdroid, verified on a device. Also a stable release signing key.
-10. **Repository tests**: `EstimationRepository` (MVG path/walk matching especially - the API is
+7. **Repository tests**: `EstimationRepository` (MVG path/walk matching especially - the API is
     unofficial), `GtfsSyncRepository`, `RoutePlanningRepository`.
-11. **Deprecation cleanup**: `Icons.Filled.ArrowBack` (use AutoMirrored), `LocalLifecycleOwner`
+8. **Deprecation cleanup**: `Icons.Filled.ArrowBack` (use AutoMirrored), `LocalLifecycleOwner`
     (moved to lifecycle-runtime-compose), `PreferenceManager`, `setBuiltInZoomControls`.
 
 ### Not buildable with the data available
@@ -124,6 +126,22 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   delayed time would skip connections in between.
 - **Transfer walking time is an estimate**: straight-line distance at 1.1 m/s, rounded up
   (`LegTransfer`). The drawn walking path doesn't feed into it yet.
+
+### Favourites, alerts, widget
+- **Pinned is a Room column** (`preferred_routes.pinned`, schema 5, `MIGRATION_4_5`). Pinned
+  routes sort first; the *first* pinned route is the widget's.
+- **Alerts** (`alerts/`): one per route, stored in SharedPreferences (`DepartureAlertStore`) and
+  fired by AlarmManager - exact where allowed (`USE_EXACT_ALARM` on 13+, `SCHEDULE_EXACT_ALARM`
+  on 12), otherwise within a minute. `DepartureAlertReceiver` re-checks the connection with live
+  data (`EstimationRepository.estimateFor`, 8s budget inside the broadcast): if the train is
+  delayed so that "leave now" would be 2+ minutes early it quietly re-arms for the new time; if
+  the trip ids differ from when the alert was set it says the connection changed. Alerts are
+  re-armed on boot, app update and app start.
+- **Widget** (`widget/`): plain RemoteViews, refreshed by a WorkManager worker - every 15
+  minutes, one minute after the shown train leaves, on pin changes, after an alert fires, and
+  from its refresh button. Times only, no countdown: a countdown would be stale between updates.
+- **Notifications and the widget open a route** through `MainActivity.openRouteIntent`, which
+  `AppNavHost` turns into a navigation to that route's estimate.
 
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform

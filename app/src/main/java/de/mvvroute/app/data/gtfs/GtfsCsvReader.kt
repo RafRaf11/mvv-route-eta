@@ -122,7 +122,7 @@ class GtfsTableReader(reader: Reader) : AutoCloseable {
     init {
         val headerRow = csv.readRow() ?: emptyList()
         // MVV's files are UTF-8 with a BOM; strip it from the first header cell if present.
-        header = headerRow.mapIndexed { i, h -> if (i == 0) h.removePrefix("﻿") else h }
+        header = headerRow.mapIndexed { i, h -> if (i == 0) h.removePrefix("\uFEFF") else h }
     }
 
     /**

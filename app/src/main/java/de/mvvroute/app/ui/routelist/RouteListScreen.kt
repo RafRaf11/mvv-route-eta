@@ -28,6 +28,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.mvvroute.app.R
@@ -46,7 +47,12 @@ fun RouteListScreen(
     onOpenSettings: () -> Unit,
 ) {
     val viewModel = appViewModel { container ->
-        RouteListViewModel(container.routeRepository, container.gtfsSyncRepository, container.recentRoutePreferences)
+        RouteListViewModel(
+            container.routeRepository,
+            container.gtfsSyncRepository,
+            container.recentRoutePreferences,
+            onFavouritesChanged = container.widgetUpdater,
+        )
     }
     val routes by viewModel.routes.collectAsState()
     val recentRoutes by viewModel.recentRoutes.collectAsState()
@@ -116,6 +122,7 @@ fun RouteListScreen(
                             onClick = { openRoute(route) },
                             onEdit = { onEditRoute(route.id) },
                             onDelete = { viewModel.deleteRoute(route) },
+                            onTogglePinned = { viewModel.togglePinned(route) },
                         )
                     }
                 }
@@ -168,6 +175,7 @@ private fun RouteRow(
     onClick: () -> Unit,
     onEdit: () -> Unit,
     onDelete: () -> Unit,
+    onTogglePinned: () -> Unit,
 ) {
     ListItem(
         headlineContent = { Text(route.name) },
@@ -184,6 +192,13 @@ private fun RouteRow(
         },
         trailingContent = {
             Row {
+                IconButton(onClick = onTogglePinned) {
+                    Icon(
+                        painterResource(if (route.pinned) R.drawable.ic_star else R.drawable.ic_star_border),
+                        contentDescription = stringResource(if (route.pinned) R.string.routes_unpin_cd else R.string.routes_pin_cd),
+                        tint = if (route.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
                 IconButton(onClick = onEdit) {
                     Icon(Icons.Filled.Edit, contentDescription = stringResource(R.string.routes_edit_cd))
                 }

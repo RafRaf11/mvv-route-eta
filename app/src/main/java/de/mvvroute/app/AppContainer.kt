@@ -17,7 +17,7 @@ import java.io.File
 import kotlinx.coroutines.launch
 import okhttp3.OkHttpClient
 
-class AppContainer(application: Application) {
+class AppContainer(private val application: Application) {
     private val db = AppDatabase.get(application)
     private val gtfsRootDir = File(application.filesDir, "gtfs")
 
@@ -45,6 +45,10 @@ class AppContainer(application: Application) {
     val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao())
     val themePreferences = ThemePreferences(application)
     val recentRoutePreferences = RecentRoutePreferences(application)
+    val departureAlertStore = de.mvvroute.app.alerts.DepartureAlertStore(application)
+
+    /** Refreshes the home-screen widget, e.g. after the favourite changes. */
+    val widgetUpdater: () -> Unit = { de.mvvroute.app.widget.RouteWidgetUpdater.requestUpdate(application) }
 }
 
 class MvvRouteApplication : Application() {
@@ -53,6 +57,13 @@ class MvvRouteApplication : Application() {
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)
+        // Alarms are dropped when the app is force-stopped; re-arm pending departure alerts.
+        runCatching { container.departureAlertStore.rescheduleAll() }
+        // Keep the widget's background refresh scheduled while one is on the home screen.
+        if (de.mvvroute.app.widget.RouteWidgetUpdater.hasWidgets(this)) {
+            de.mvvroute.app.widget.RouteWidgetUpdater.schedulePeriodic(this)
+        }
+
         // One pass over the timetable builds an index that makes every later trip lookup instant;
         // doing it now means saving a route or opening its stops never has to wait for it.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {

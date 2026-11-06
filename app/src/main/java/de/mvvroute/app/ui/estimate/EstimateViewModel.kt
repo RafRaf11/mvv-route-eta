@@ -7,6 +7,9 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.repository.LegStopDetail
+import de.mvvroute.app.alerts.DepartureAlert
+import de.mvvroute.app.alerts.DepartureAlertStore
+import de.mvvroute.app.data.repository.MUNICH_ZONE
 import de.mvvroute.app.data.repository.LegLiveDetail
 import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.data.repository.GtfsSyncRepository
@@ -24,7 +27,59 @@ class EstimateViewModel(
     private val routeRepository: PreferredRouteRepository,
     private val estimationRepository: EstimationRepository,
     private val gtfsSyncRepository: GtfsSyncRepository,
+    private val alertStore: DepartureAlertStore? = null,
+    private val widgetUpdater: () -> Unit = {},
 ) : ViewModel() {
+
+    /** The pending departure alert for this route, if any. */
+    val alert: DepartureAlert?
+        get() = alertStore?.alerts?.value?.firstOrNull { it.routeId == routeId }
+    private var alertVersion by mutableStateOf(0)
+
+    /** Re-reads [alert] for the screen after it changes. */
+    val currentAlert: DepartureAlert?
+        get() { alertVersion; return alert }
+
+    val lastLeadMinutes: Int get() = alertStore?.lastLeadMinutes ?: 10
+
+    fun togglePinned() {
+        val current = route ?: return
+        viewModelScope.launch {
+            routeRepository.setPinned(current.id, !current.pinned)
+            route = current.copy(pinned = !current.pinned)
+            widgetUpdater()
+        }
+    }
+
+    /**
+     * A reminder [leadMinutes] before the connection on screen leaves - timed off the live
+     * departure when there is one. Returns the reminder time, or null without a connection.
+     */
+    fun setAlert(leadMinutes: Int): LocalDateTime? {
+        val store = alertStore ?: return null
+        val currentRoute = route ?: return null
+        val estimate = (result as? RouteEstimateResult.Success)?.estimate ?: return null
+        val first = estimate.legEstimates.first()
+        val notifyAt = first.effectiveDeparture.minusMinutes(leadMinutes.toLong())
+        store.lastLeadMinutes = leadMinutes
+        store.set(
+            DepartureAlert(
+                routeId = currentRoute.id,
+                routeName = currentRoute.name,
+                departureEpochMillis = first.scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
+                leadMinutes = leadMinutes,
+                tripIds = estimate.legEstimates.map { it.tripId },
+                notifyAtEpochMillis = notifyAt.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
+            ),
+        )
+        alertVersion++
+        return notifyAt
+    }
+
+    fun cancelAlert() {
+        alertStore?.cancel(routeId)
+        alertVersion++
+    }
 
     var route by mutableStateOf<PreferredRoute?>(null)
     var result by mutableStateOf<RouteEstimateResult?>(null)

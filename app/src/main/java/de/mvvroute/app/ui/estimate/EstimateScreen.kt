@@ -150,8 +150,16 @@ private fun Context.addJourneyToCalendar(routeName: String, estimate: RouteEstim
 @Composable
 fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
     val viewModel = appViewModel { container ->
-        EstimateViewModel(routeId, container.routeRepository, container.estimationRepository, container.gtfsSyncRepository)
+        EstimateViewModel(
+            routeId,
+            container.routeRepository,
+            container.estimationRepository,
+            container.gtfsSyncRepository,
+            container.departureAlertStore,
+            container.widgetUpdater,
+        )
     }
+    var showAlertDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.estimate_share_title)
     val successResult = viewModel.displayResult as? RouteEstimateResult.Success
@@ -166,6 +174,22 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                     }
                 },
                 actions = {
+                    viewModel.route?.let { route ->
+                        IconButton(onClick = viewModel::togglePinned) {
+                            Icon(
+                                painterResource(if (route.pinned) R.drawable.ic_star else R.drawable.ic_star_border),
+                                contentDescription = stringResource(if (route.pinned) R.string.estimate_unpin_cd else R.string.estimate_pin_cd),
+                            )
+                        }
+                    }
+                    if (successResult != null || viewModel.currentAlert != null) {
+                        IconButton(onClick = { showAlertDialog = true }) {
+                            Icon(
+                                painterResource(if (viewModel.currentAlert != null) R.drawable.ic_bell_active else R.drawable.ic_bell),
+                                contentDescription = stringResource(R.string.alert_set_cd),
+                            )
+                        }
+                    }
                     // Only offer sharing once there's an actual itinerary to describe.
                     if (successResult != null) {
                         val routeName = viewModel.route?.name.orEmpty()
@@ -198,6 +222,9 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
             )
         },
     ) { padding ->
+        if (showAlertDialog) {
+            DepartureAlertDialog(viewModel, successResult, onDismiss = { showAlertDialog = false })
+        }
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             Row(
                 modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
@@ -842,4 +869,99 @@ private fun timeWithDelay(scheduled: LocalDateTime, delayMinutes: Int?): Annotat
             }
         }
     }
+}
+
+/**
+ * Pick how long before departure to be reminded, or cancel the existing reminder. Asks for the
+ * notification permission (Android 13+) when setting one.
+ */
+@Composable
+private fun DepartureAlertDialog(
+    viewModel: EstimateViewModel,
+    successResult: RouteEstimateResult.Success?,
+    onDismiss: () -> Unit,
+) {
+    val context = LocalContext.current
+    val existing = viewModel.currentAlert
+    var pendingLead by remember { mutableStateOf<Int?>(null) }
+    // Resolved during composition, so the confirmation follows the app's own configuration.
+    val confirmationFormat = stringResource(R.string.alert_set_confirmation)
+    val confirm: (Int) -> Unit = { lead ->
+        val at = viewModel.setAlert(lead)
+        if (at != null) {
+            android.widget.Toast.makeText(
+                context,
+                confirmationFormat.replace("%1\$s", at.format(timeFormatter)),
+                android.widget.Toast.LENGTH_SHORT,
+            ).show()
+        }
+        onDismiss()
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (!granted) {
+            android.widget.Toast.makeText(context, R.string.alert_notifications_blocked, android.widget.Toast.LENGTH_LONG).show()
+        }
+        pendingLead?.let(confirm)
+    }
+    val choose: (Int) -> Unit = { lead ->
+        if (de.mvvroute.app.alerts.DepartureNotifications.canPost(context)) {
+            confirm(lead)
+        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+            pendingLead = lead
+            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+        } else {
+            confirm(lead)
+        }
+    }
+
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.alert_dialog_title)) },
+        text = {
+            Column {
+                if (existing != null) {
+                    Text(
+                        stringResource(
+                            R.string.alert_existing,
+                            existing.departure.format(timeFormatter),
+                            if (existing.leadMinutes == 0) stringResource(R.string.alert_at_departure)
+                            else stringResource(R.string.alert_minutes_before, existing.leadMinutes),
+                        ),
+                        modifier = Modifier.padding(bottom = 12.dp),
+                    )
+                }
+                val first = successResult?.estimate?.legEstimates?.firstOrNull()
+                if (first != null) {
+                    Text(
+                        stringResource(R.string.alert_dialog_text, first.scheduledDeparture.format(timeFormatter), first.leg.boardStopName),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    val last = viewModel.lastLeadMinutes
+                    val options = (listOf(last) + listOf(0, 5, 10, 15, 20, 30)).distinct()
+                    for (lead in options) {
+                        androidx.compose.material3.TextButton(onClick = { choose(lead) }) {
+                            Text(
+                                if (lead == 0) stringResource(R.string.alert_at_departure)
+                                else stringResource(R.string.alert_minutes_before, lead),
+                            )
+                        }
+                    }
+                }
+            }
+        },
+        confirmButton = {
+            if (existing != null) {
+                androidx.compose.material3.TextButton(onClick = { viewModel.cancelAlert(); onDismiss() }) {
+                    Text(stringResource(R.string.alert_cancel))
+                }
+            }
+        },
+        dismissButton = {
+            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) }
+        },
+    )
 }

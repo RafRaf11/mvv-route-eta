@@ -129,6 +129,11 @@ optionally adjusted with live delay data.
     launcher icon. Room migrations replace `fallbackToDestructiveMigration`, so app updates no
     longer wipe saved routes.
 
+15. **Live data and everyday use**: the running S line on "S-Bahn" legs; live times per stop;
+    delays shown as a red +N / green -N next to the timetable time; live data gathered per leg
+    around its own time from two MVG sources. Favourites (pin with a star), departure alerts
+    that re-check live data before firing, and a home-screen widget for the pinned route.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from
@@ -151,7 +156,7 @@ optionally adjusted with live delay data.
 
 Versions 1-3 were development schemas, wiped and rebuilt on each bump (`station_lines`,
 `line_colors`, then v4's `feed_meta.sourceLastModified`). From **version 4** on, saved routes are
-kept across updates: every schema change ships with a Room migration in `Migrations.kt`, guarded
+kept across updates (v5 added `preferred_routes.pinned`): every schema change ships with a Room migration in `Migrations.kt`, guarded
 by `MigrationsTest` (unit) and `MigrationTest` (instrumented). Only pre-v4 databases and
 downgrades are still rebuilt. The how-to is in `ROADMAP.md` -> "Database".
 

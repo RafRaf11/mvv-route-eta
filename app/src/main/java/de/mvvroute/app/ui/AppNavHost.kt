@@ -18,8 +18,16 @@ private const val SETTINGS = "settings"
 private const val NEW_ROUTE_ARG = -1L
 
 @Composable
-fun AppNavHost() {
+fun AppNavHost(routeToOpen: Long? = null, onRouteOpened: () -> Unit = {}) {
     val navController = rememberNavController()
+
+    // A tapped alert or widget opens that route's estimate on top of the route list.
+    androidx.compose.runtime.LaunchedEffect(routeToOpen) {
+        if (routeToOpen != null) {
+            navController.navigate("estimate/$routeToOpen") { launchSingleTop = true }
+            onRouteOpened()
+        }
+    }
 
     NavHost(navController = navController, startDestination = ROUTE_LIST) {
         composable(ROUTE_LIST) {

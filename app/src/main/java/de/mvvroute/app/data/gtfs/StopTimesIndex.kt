@@ -41,7 +41,7 @@ class StopTimesIndex private constructor(
         if (ranges.isEmpty()) return
 
         val header = GtfsCsvReader(StringReader(headerLine)).readRow().orEmpty()
-            .mapIndexed { i, h -> if (i == 0) h.removePrefix("﻿") else h }
+            .mapIndexed { i, h -> if (i == 0) h.removePrefix("\uFEFF") else h }
         val row = HashMap<String, String>(header.size * 2)
 
         RandomAccessFile(stopTimesFile, "r").use { file ->
@@ -99,7 +99,7 @@ class StopTimesIndex private constructor(
                 }
                 val headerLine = headerBytes.toString(Charsets.UTF_8.name()).trimEnd('\r')
                 val header = GtfsCsvReader(StringReader(headerLine)).readRow().orEmpty()
-                    .mapIndexed { i, h -> if (i == 0) h.removePrefix("﻿") else h }
+                    .mapIndexed { i, h -> if (i == 0) h.removePrefix("\uFEFF") else h }
                 val tripColumn = header.indexOf("trip_id").takeIf { it >= 0 } ?: 0
 
                 val ranges = HashMap<String, MutableList<Long>>()

@@ -16,12 +16,26 @@ class PreferredRouteRepository(private val dao: PreferredRouteDao) {
 
     suspend fun getRoute(routeId: Long): PreferredRoute? = dao.getWithLegs(routeId)?.toDomain()
 
+    /** The first pinned route, or null when nothing is pinned. */
+    suspend fun firstPinnedRoute(): PreferredRoute? = dao.getFirstPinnedWithLegs()?.toDomain()
+
+    suspend fun setPinned(routeId: Long, pinned: Boolean) = dao.setPinned(routeId, pinned)
+
     /** Creates or fully replaces a route's legs. Returns the persisted route with real ids. */
     suspend fun saveRoute(route: PreferredRoute): PreferredRoute {
         val routeId = if (route.id == 0L) {
             dao.insertRoute(PreferredRouteEntity(name = route.name, position = dao.countRoutes()))
         } else {
-            dao.updateRoute(PreferredRouteEntity(id = route.id, name = route.name, position = 0))
+            // Editing a route keeps its place in the list and its pinned state.
+            val existing = dao.getRouteEntity(route.id)
+            dao.updateRoute(
+                PreferredRouteEntity(
+                    id = route.id,
+                    name = route.name,
+                    position = existing?.position ?: 0,
+                    pinned = existing?.pinned ?: false,
+                ),
+            )
             route.id
         }
 
@@ -54,6 +68,7 @@ private fun RouteWithLegs.toDomain(): PreferredRoute = PreferredRoute(
     id = route.id,
     name = route.name,
     legs = legs.sortedBy { it.position }.map { it.toDomain() },
+    pinned = route.pinned,
 )
 
 private fun LegEntity.toDomain(): Leg = Leg(

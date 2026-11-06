@@ -12,7 +12,6 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Modifier
-import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalLifecycleOwner
@@ -57,7 +56,6 @@ fun RouteMapView(
     centerOnUserRequest: Int = 0,
 ) {
     val context = LocalContext.current
-    val darkMap = androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.5f
     val lifecycleOwner = LocalLifecycleOwner.current
     val mapViewHolder = remember { arrayOfNulls<MapView>(1) }
     // Each label's text differs, so the marker icon has to be generated per station name - cache
@@ -104,7 +102,8 @@ fun RouteMapView(
         update = { mapView ->
             mapView.overlays.clear()
             // A calm, low-detail basemap in the app's own light/dark look, so the lines stand out.
-            mapView.overlayManager.tilesOverlay.setColorFilter(if (darkMap) darkTileFilter else lightTileFilter)
+            // The original OSM map, unfiltered in both themes.
+            mapView.overlayManager.tilesOverlay.setColorFilter(null)
 
             for (segment in mapData.segments) {
                 val color = resolveLineColor(segment.lineShortName, lineColors).toArgb()
@@ -197,28 +196,6 @@ fun RouteMapView(
         }
     }
 }
-
-/**
- * Dark mode: the standard OSM tiles turned grey and inverted, then pulled toward the app's dark
- * slate. Greyscale first, so nothing comes out purple or cyan the way a plain inversion does.
- */
-private val darkTileFilter = run {
-    val r = 0.299f; val g = 0.587f; val b = 0.114f
-    val k = -0.72f
-    android.graphics.ColorMatrixColorFilter(
-        floatArrayOf(
-            k * r, k * g, k * b, 0f, 205f,
-            k * r, k * g, k * b, 0f, 210f,
-            k * r, k * g, k * b, 0f, 220f,
-            0f, 0f, 0f, 1f, 0f,
-        ),
-    )
-}
-
-/** Light mode: the standard tiles slightly desaturated, so the coloured lines stand out. */
-private val lightTileFilter = android.graphics.ColorMatrixColorFilter(
-    android.graphics.ColorMatrix().apply { setSaturation(0.55f) },
-)
 
 /** Shows each stop as a named label when zoomed in, or just its dot when zoomed out. */
 private fun applyStopIcons(markers: List<Pair<Marker, LabeledStopIcon>>, dot: LabeledStopIcon, showLabels: Boolean) {

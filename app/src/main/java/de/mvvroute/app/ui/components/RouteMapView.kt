@@ -27,7 +27,7 @@ import org.osmdroid.config.Configuration
 import org.osmdroid.events.MapListener
 import org.osmdroid.events.ScrollEvent
 import org.osmdroid.events.ZoomEvent
-import org.osmdroid.tileprovider.tilesource.XYTileSource
+import org.osmdroid.tileprovider.tilesource.TileSourceFactory
 import org.osmdroid.util.BoundingBox
 import org.osmdroid.util.GeoPoint
 import org.osmdroid.views.MapView
@@ -80,7 +80,7 @@ fun RouteMapView(
         factory = { context ->
             Configuration.getInstance().load(context, android.preference.PreferenceManager.getDefaultSharedPreferences(context))
             MapView(context).apply {
-                setTileSource(if (darkMap) cartoDarkTiles else cartoLightTiles)
+                setTileSource(TileSourceFactory.MAPNIK)
                 isTilesScaledToDpi = true
                 setMultiTouchControls(true)
                 // Pinch-to-zoom (above) is enough at thumbnail size; the +/- button overlay just
@@ -104,8 +104,7 @@ fun RouteMapView(
         update = { mapView ->
             mapView.overlays.clear()
             // A calm, low-detail basemap in the app's own light/dark look, so the lines stand out.
-            val tiles = if (darkMap) cartoDarkTiles else cartoLightTiles
-            if (mapView.tileProvider.tileSource != tiles) mapView.setTileSource(tiles)
+            mapView.overlayManager.tilesOverlay.setColorFilter(if (darkMap) darkTileFilter else lightTileFilter)
 
             for (segment in mapData.segments) {
                 val color = resolveLineColor(segment.lineShortName, lineColors).toArgb()
@@ -158,13 +157,22 @@ fun RouteMapView(
                 val points = mapData.stops.map { GeoPoint(it.point.lat, it.point.lon) }
                 if (points.isNotEmpty()) {
                     val box = BoundingBox.fromGeoPoints(points).increaseByScale(1.3f)
-                    mapView.post { mapView.zoomToBoundingBox(box, false, BOUNDING_BOX_PADDING_PX) }
+                    // Only fit once the view has a real size: osmdroid's zoom maths on a detached or
+                    // zero-sized view (a map scrolled out of the list mid-load) can hang.
+                    fun fit() {
+                        if (mapView.isAttachedToWindow && mapView.width > 0 && mapView.height > 0) {
+                            runCatching { mapView.zoomToBoundingBox(box, false, BOUNDING_BOX_PADDING_PX) }
+                        }
+                    }
+                    if (mapView.width > 0 && mapView.height > 0) mapView.post { fit() }
+                    else mapView.addOnFirstLayoutListener { _, _, _, _, _ -> fit() }
                 }
             }
 
             if (centerOnUserRequest != handledCenterRequest[0] && userLocation != null) {
                 handledCenterRequest[0] = centerOnUserRequest
                 mapView.post {
+                    if (!mapView.isAttachedToWindow) return@post
                     mapView.controller.animateTo(GeoPoint(userLocation.lat, userLocation.lon))
                     mapView.controller.setZoom(USER_LOCATION_ZOOM)
                 }
@@ -190,15 +198,27 @@ fun RouteMapView(
     }
 }
 
-private fun cartoTiles(name: String, style: String) = XYTileSource(
-    name, 0, 20, 256, ".png",
-    arrayOf("a", "b", "c", "d").map { "https://$it.basemaps.cartocdn.com/$style/" }.toTypedArray(),
-    "© OpenStreetMap contributors © CARTO",
-)
+/**
+ * Dark mode: the standard OSM tiles turned grey and inverted, then pulled toward the app's dark
+ * slate. Greyscale first, so nothing comes out purple or cyan the way a plain inversion does.
+ */
+private val darkTileFilter = run {
+    val r = 0.299f; val g = 0.587f; val b = 0.114f
+    val k = -0.72f
+    android.graphics.ColorMatrixColorFilter(
+        floatArrayOf(
+            k * r, k * g, k * b, 0f, 205f,
+            k * r, k * g, k * b, 0f, 210f,
+            k * r, k * g, k * b, 0f, 220f,
+            0f, 0f, 0f, 1f, 0f,
+        ),
+    )
+}
 
-/** CARTO's basemaps (OSM data): "dark_all" matches the dark theme, "voyager" is a clean light map. */
-private val cartoDarkTiles = cartoTiles("CartoDark", "dark_all")
-private val cartoLightTiles = cartoTiles("CartoVoyager", "rastertiles/voyager")
+/** Light mode: the standard tiles slightly desaturated, so the coloured lines stand out. */
+private val lightTileFilter = android.graphics.ColorMatrixColorFilter(
+    android.graphics.ColorMatrix().apply { setSaturation(0.55f) },
+)
 
 /** Shows each stop as a named label when zoomed in, or just its dot when zoomed out. */
 private fun applyStopIcons(markers: List<Pair<Marker, LabeledStopIcon>>, dot: LabeledStopIcon, showLabels: Boolean) {

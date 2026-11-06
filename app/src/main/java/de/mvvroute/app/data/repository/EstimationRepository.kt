@@ -28,6 +28,8 @@ import de.mvvroute.app.data.gtfs.isNumberedSBahn
 import de.mvvroute.app.data.mvg.MvgDeparture
 import kotlinx.coroutines.CoroutineScope
 import kotlinx.coroutines.Deferred
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
@@ -241,7 +243,7 @@ class EstimationRepository(
      * cached station table (e.g. a stale/partial timetable) are skipped entirely rather than
      * failing the whole map. Returns null only if nothing could be resolved.
      */
-    suspend fun mapDataFor(estimate: RouteEstimate): RouteMapResult {
+    suspend fun mapDataFor(estimate: RouteEstimate): RouteMapResult = withContext(Dispatchers.IO) {
         val (stopDetails, pendingSegments, stops) = stopsFor(estimate)
         // Each leg's geometry is an independent lookup, so they go out together; the Overpass
         // client itself queues its requests to stay inside the public servers' limits.
@@ -250,7 +252,7 @@ class EstimationRepository(
                 .map { pending -> async { RouteMapSegment(pending.lineShortName, alignmentFor(pending)) } }
                 .awaitAll()
         }
-        return RouteMapResult(
+        RouteMapResult(
             mapData = if (segments.isEmpty()) null else RouteMapData(segments, stops),
             stopDetailsPerLeg = stopDetails,
         )
@@ -261,13 +263,13 @@ class EstimationRepository(
      * cached (straight lines otherwise), with no network. Lets the screen show the stops while
      * the real line geometry is still being fetched.
      */
-    suspend fun quickMapDataFor(estimate: RouteEstimate): RouteMapResult {
+    suspend fun quickMapDataFor(estimate: RouteEstimate): RouteMapResult = withContext(Dispatchers.IO) {
         val (stopDetails, pendingSegments, stops) = stopsFor(estimate)
         val segments = pendingSegments.map { pending ->
             val cached = alignmentCache[pending.lineShortName to pending.stopPoints] ?: readStoredAlignment(pending)
             RouteMapSegment(pending.lineShortName, cached ?: pending.stopPoints)
         }
-        return RouteMapResult(
+        RouteMapResult(
             mapData = if (segments.isEmpty()) null else RouteMapData(segments, stops),
             stopDetailsPerLeg = stopDetails,
         )
@@ -279,7 +281,18 @@ class EstimationRepository(
         val stops: List<MapStop>,
     )
 
+    /** The last resolved stops, so the quick and full map passes don't each re-read trips.txt. */
+    @Volatile private var lastResolvedStops: Pair<List<LegEstimateKey>, ResolvedStops>? = null
+
+    private data class LegEstimateKey(val tripId: String, val board: String, val alight: String, val departure: LocalDateTime)
+
     private suspend fun stopsFor(estimate: RouteEstimate): ResolvedStops {
+        val key = estimate.legEstimates.map { LegEstimateKey(it.tripId, it.leg.boardStopId, it.leg.alightStopId, it.scheduledDeparture) }
+        lastResolvedStops?.takeIf { it.first == key }?.let { return it.second }
+        return resolveStops(estimate).also { lastResolvedStops = key to it }
+    }
+
+    private suspend fun resolveStops(estimate: RouteEstimate): ResolvedStops {
         val tripIds = estimate.legEstimates.map { it.tripId }.toSet()
         val queries = estimate.legEstimates.map { TripStopQuery(it.tripId, it.leg.boardStopId, it.leg.alightStopId) }
         val stationSequenceByQuery: Map<TripStopQuery, List<TripStopCall>>

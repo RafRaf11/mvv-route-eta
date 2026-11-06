@@ -41,7 +41,7 @@
     <string name="estimate_no_earlier">No earlier connection in the timetable.</string>
     <string name="estimate_refresh">Refresh estimate</string>
     <string name="estimate_failure_message">No upcoming departure found for leg %1$d (%2$s from %3$s). The timetable may be out of date, or the line/stop names don\'t match the GTFS feed - check Settings.</string>
-    <string name="estimate_time_summary">%1$s – %2$s · %3$d min</string>
+    <string name="estimate_duration_minutes">%1$d min</string>
     <string name="estimate_scheduled_duration">Scheduled would be %1$d min</string>
     <string name="estimate_leg_stops_and_duration">%1$d stops · %2$d min</string>
     <string name="estimate_leg_duration_only">%1$d min</string>

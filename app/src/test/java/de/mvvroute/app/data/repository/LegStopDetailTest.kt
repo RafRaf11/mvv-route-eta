@@ -17,19 +17,19 @@ class LegStopDetailTest {
     @Test
     fun `each stop uses its own live delay, falling back to the leg's`() {
         val adjusted = detail.withDelays(legDelayMinutes = 1, perStop = mapOf("de:2" to 3))
-        assertEquals(t.plusMinutes(3), adjusted.intermediateStops[0].time)
-        assertEquals(t.plusMinutes(7), adjusted.intermediateStops[1].time)
+        assertEquals(listOf(1, 3), adjusted.intermediateStops.map { it.delayMinutes })
+        // Times stay as timetabled; the delay is shown next to them.
+        assertEquals(t.plusMinutes(4), adjusted.intermediateStops[1].time)
     }
 
     @Test
-    fun `no delays leaves the timetable times`() {
+    fun `no live data leaves stops without a delay`() {
         assertEquals(detail, detail.withDelays(null, null))
-        assertEquals(detail, detail.withDelay(0))
     }
 
     @Test
-    fun `a stop reported on time stays on time even when boarding was late`() {
-        val adjusted = detail.withDelays(legDelayMinutes = 2, perStop = mapOf("de:1" to 0, "de:2" to 0))
-        assertEquals(t.plusMinutes(2), adjusted.intermediateStops[0].time)
+    fun `early and on-time stops keep their own value`() {
+        val adjusted = detail.withDelays(legDelayMinutes = 2, perStop = mapOf("de:1" to 0, "de:2" to -1))
+        assertEquals(listOf(0, -1), adjusted.intermediateStops.map { it.delayMinutes })
     }
 }

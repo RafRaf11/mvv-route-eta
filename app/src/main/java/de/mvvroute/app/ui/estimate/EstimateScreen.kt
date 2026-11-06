@@ -78,6 +78,12 @@ import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.LineBadge
 import de.mvvroute.app.ui.components.RouteMapView
 import de.mvvroute.app.ui.components.resolveLineColor
+import androidx.compose.ui.text.AnnotatedString
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.font.FontWeight
+import de.mvvroute.app.ui.theme.MvvOnTime
 import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
@@ -481,7 +487,7 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail
                                 modifier = Modifier.weight(1f).padding(end = 8.dp),
                             )
                             Text(
-                                stop.time.format(timeFormatter),
+                                timeWithDelay(stop.time, stop.delayMinutes),
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant,
                             )
@@ -534,12 +540,13 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
     ) {
         Column(modifier = Modifier.padding(16.dp)) {
             Text(
-                stringResource(
-                    R.string.estimate_time_summary,
-                    estimate.effectiveDeparture.format(timeFormatter),
-                    estimate.effectiveArrival.format(timeFormatter),
-                    estimate.effectiveTotalDuration.toMinutes(),
-                ),
+                buildAnnotatedString {
+                    append(timeWithDelay(estimate.scheduledDeparture, estimate.legEstimates.first().liveDelayMinutes))
+                    append(" – ")
+                    append(timeWithDelay(estimate.scheduledArrival, estimate.legEstimates.last().liveDelayMinutes))
+                    append(" · ")
+                    append(stringResource(R.string.estimate_duration_minutes, estimate.effectiveTotalDuration.toMinutes()))
+                },
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
@@ -804,9 +811,8 @@ private fun RailRow(
 }
 
 /**
- * A stop's name with its time aligned right. With live data the time is colored (green on time,
- * error color when delayed) and a delayed one additionally shows the original scheduled time
- * struck through beneath it, the way the reference apps surface a delay.
+ * A stop's name with its timetable time aligned right, followed by the live difference: a red
+ * "+N" when late, a green "−N" when early, nothing when on time or without live data.
  */
 @Composable
 private fun StopTimeRow(stopName: String, effective: LocalDateTime, scheduled: LocalDateTime, delayMinutes: Int?) {
@@ -816,23 +822,23 @@ private fun StopTimeRow(stopName: String, effective: LocalDateTime, scheduled: L
             style = MaterialTheme.typography.titleSmall,
             modifier = Modifier.weight(1f).padding(end = 8.dp),
         )
-        Column(horizontalAlignment = Alignment.End) {
-            Text(
-                effective.format(timeFormatter),
-                style = MaterialTheme.typography.titleSmall,
-                color = when {
-                    delayMinutes == null -> MaterialTheme.colorScheme.onSurface
-                    delayMinutes > 0 -> MaterialTheme.colorScheme.error
-                    else -> de.mvvroute.app.ui.theme.MvvOnTime
-                },
-            )
-            if (delayMinutes != null && delayMinutes > 0) {
-                Text(
-                    scheduled.format(timeFormatter),
-                    style = MaterialTheme.typography.bodySmall,
-                    textDecoration = TextDecoration.LineThrough,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                )
+        Text(
+            timeWithDelay(scheduled, delayMinutes),
+            style = MaterialTheme.typography.titleSmall,
+        )
+    }
+}
+
+/** "23:09 +3" with the "+3" red, or "23:09 −1" with the "−1" green; just the time when on time. */
+@Composable
+private fun timeWithDelay(scheduled: LocalDateTime, delayMinutes: Int?): AnnotatedString {
+    val late = MaterialTheme.colorScheme.error
+    return buildAnnotatedString {
+        append(scheduled.format(timeFormatter))
+        if (delayMinutes != null && delayMinutes != 0) {
+            append(" ")
+            withStyle(SpanStyle(color = if (delayMinutes > 0) late else MvvOnTime, fontWeight = FontWeight.Bold)) {
+                append(if (delayMinutes > 0) "+$delayMinutes" else "\u2212${-delayMinutes}")
             }
         }
     }

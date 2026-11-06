@@ -56,7 +56,14 @@ private val fetchScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + kot
 private const val LIVE_MATCH_TOLERANCE_MINUTES = 6
 
 /** A stop a leg passes through without the rider boarding or alighting there, for the expandable stop list. */
-data class LegIntermediateStop(val name: String, val time: LocalDateTime, val stationId: String = "")
+data class LegIntermediateStop(
+    val name: String,
+    /** Timetable time; the live difference is [delayMinutes]. */
+    val time: LocalDateTime,
+    val stationId: String = "",
+    /** Live minutes late (negative: early); null without live data. */
+    val delayMinutes: Int? = null,
+)
 
 /** What a leg's chosen trip actually calls at between board and alight. */
 data class LegStopDetail(
@@ -65,19 +72,18 @@ data class LegStopDetail(
     /** Scheduled times; see [withDelay] for the live-adjusted ones. */
     val intermediateStops: List<LegIntermediateStop>,
 ) {
-    /** The same stops with every time pushed back by a leg's live delay. */
+    /** The same stops carrying a leg's live delay. */
     fun withDelay(delayMinutes: Int?): LegStopDetail = withDelays(delayMinutes, null)
 
     /**
-     * Live-adjusted stops: each stop's own live delay from [perStop] (by station id) where MVG
-     * reported one, otherwise the leg's boarding delay.
+     * Stops with their live delay: each stop's own from [perStop] (by station id) where MVG
+     * reported one, otherwise the leg's boarding delay. Times stay as timetabled.
      */
     fun withDelays(legDelayMinutes: Int?, perStop: Map<String, Int>?): LegStopDetail {
-        if (perStop == null && (legDelayMinutes == null || legDelayMinutes == 0)) return this
+        if (perStop == null && legDelayMinutes == null) return this
         return copy(
             intermediateStops = intermediateStops.map { stop ->
-                val delay = perStop?.get(stop.stationId) ?: legDelayMinutes ?: 0
-                if (delay == 0) stop else stop.copy(time = stop.time.plusMinutes(delay.toLong()))
+                stop.copy(delayMinutes = perStop?.get(stop.stationId) ?: legDelayMinutes)
             },
         )
     }

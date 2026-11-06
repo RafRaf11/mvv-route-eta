@@ -193,4 +193,108 @@ class RouteEstimationEngineTest {
         assertEquals(LocalDateTime.of(2026, 11, 2, 8, 0), result.estimate.scheduledDeparture)
         assertTrue(weekdayOnly.isActiveOn("weekday", LocalDate.of(2026, 11, 2)))
     }
+
+    @Test
+    fun `previous departure finds the latest one strictly before the given time`() {
+        val leg = leg("A", "U3", "B")
+        val candidates = listOf(
+            candidate("08:10:00", "08:20:00"),
+            candidate("08:30:00", "08:40:00"),
+            candidate("08:50:00", "09:00:00"),
+        )
+        val engine = RouteEstimationEngine(alwaysActiveCalendar())
+        val route = PreferredRoute(name = "r", legs = listOf(leg))
+
+        val previous = engine.previousFirstDeparture(
+            route,
+            mapOf(leg to candidates),
+            before = LocalDateTime.of(2026, 11, 2, 8, 50),
+        )
+
+        // Strictly before: the 08:50 departure itself must not be returned.
+        assertEquals(LocalDateTime.of(2026, 11, 2, 8, 30), previous)
+    }
+
+    @Test
+    fun `previous departure reaches back to an earlier service day`() {
+        val leg = leg("A", "U3", "B")
+        val candidates = listOf(candidate("23:40:00", "23:55:00"))
+        val engine = RouteEstimationEngine(alwaysActiveCalendar())
+        val route = PreferredRoute(name = "r", legs = listOf(leg))
+
+        val previous = engine.previousFirstDeparture(
+            route,
+            mapOf(leg to candidates),
+            before = LocalDateTime.of(2026, 11, 2, 6, 0),
+        )
+
+        assertEquals(LocalDateTime.of(2026, 11, 1, 23, 40), previous)
+    }
+
+    @Test
+    fun `previous departure is null when nothing runs earlier`() {
+        val leg = leg("A", "U3", "B")
+        val engine = RouteEstimationEngine(
+            ServiceCalendar(
+                listOf(CalendarRule("always", ALL_DAYS, LocalDate.of(2026, 11, 2), LocalDate.of(2026, 11, 2))),
+                emptyList(),
+            ),
+        )
+        val route = PreferredRoute(name = "r", legs = listOf(leg))
+
+        val previous = engine.previousFirstDeparture(
+            route,
+            mapOf(leg to listOf(candidate("08:10:00", "08:20:00"))),
+            before = LocalDateTime.of(2026, 11, 2, 8, 0),
+        )
+
+        assertEquals(null, previous)
+    }
+
+    @Test
+    fun `stepping back lands on the previous connection rather than skipping past it`() = runTest {
+        // The first leg needs 5 minutes to reach the platform, which estimate() adds to whatever
+        // anchor it is given - the anchor has to compensate or the step would return 08:30 again.
+        val first = leg("A", "U3", "B", minTransferMinutes = 5)
+        val engine = RouteEstimationEngine(alwaysActiveCalendar())
+        val route = PreferredRoute(name = "r", legs = listOf(first))
+        val candidatesByLeg = mapOf(
+            first to listOf(candidate("08:10:00", "08:20:00"), candidate("08:30:00", "08:40:00")),
+        )
+
+        val previous = engine.previousFirstDeparture(
+            route,
+            candidatesByLeg,
+            before = LocalDateTime.of(2026, 11, 2, 8, 30),
+        )!!
+        val result = engine.estimate(
+            route,
+            candidatesByLeg,
+            now = engine.anchorFor(route, previous),
+            liveDelayLookup = noLiveData,
+        )
+
+        val success = result as RouteEstimateResult.Success
+        assertEquals(LocalDateTime.of(2026, 11, 2, 8, 10), success.estimate.scheduledDeparture)
+    }
+
+    @Test
+    fun `stepping forward lands on the next connection`() = runTest {
+        val first = leg("A", "U3", "B", minTransferMinutes = 5)
+        val engine = RouteEstimationEngine(alwaysActiveCalendar())
+        val route = PreferredRoute(name = "r", legs = listOf(first))
+        val candidatesByLeg = mapOf(
+            first to listOf(candidate("08:10:00", "08:20:00"), candidate("08:30:00", "08:40:00")),
+        )
+
+        val result = engine.estimate(
+            route,
+            candidatesByLeg,
+            now = engine.anchorFor(route, LocalDateTime.of(2026, 11, 2, 8, 10).plusMinutes(1)),
+            liveDelayLookup = noLiveData,
+        )
+
+        val success = result as RouteEstimateResult.Success
+        assertEquals(LocalDateTime.of(2026, 11, 2, 8, 30), success.estimate.scheduledDeparture)
+    }
 }

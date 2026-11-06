@@ -71,6 +71,51 @@ class RouteEstimationEngine(
         return RouteEstimateResult.Success(RouteEstimate(route, legEstimates))
     }
 
+    /**
+     * The value to pass as `now` to [estimate] so that the first leg can actually depart at
+     * [departure].
+     *
+     * [estimate] applies the first leg's own boarding buffer to whatever it's given, so handing it
+     * a departure time directly would push the lower bound past that departure and silently return
+     * the *next* connection instead. Backing the anchor off by the same buffer lands on it.
+     */
+    fun anchorFor(route: PreferredRoute, departure: LocalDateTime): LocalDateTime {
+        val firstLegBuffer = route.legs.firstOrNull()?.minTransferMinutes ?: 0
+        return departure.minusMinutes(firstLegBuffer.toLong())
+    }
+
+    /**
+     * The first leg's latest departure strictly before [before], or null if the timetable has none
+     * within the searched window.
+     *
+     * [estimate]'s scan only ever moves forward ("the next departure at or after X"), so stepping
+     * back to the previous connection can't reuse it and needs this backwards lookup instead.
+     */
+    fun previousFirstDeparture(
+        route: PreferredRoute,
+        candidatesByLeg: Map<Leg, List<LegTripCandidate>>,
+        before: LocalDateTime,
+    ): LocalDateTime? {
+        val firstLeg = route.legs.firstOrNull() ?: return null
+        val candidates = candidatesByLeg[firstLeg].orEmpty()
+
+        var latest: LocalDateTime? = null
+        // Every service day in the window is checked rather than stopping at the first one with a
+        // match: a late-night trip is encoded on the *previous* service day with an hour >= 24, so
+        // an earlier service date can still hold a later clock time than the date before `before`.
+        for (offset in 0..maxDaysAhead) {
+            val serviceDate = before.toLocalDate().minusDays(offset.toLong())
+            for (candidate in candidates) {
+                if (!calendar.isActiveOn(candidate.serviceId, serviceDate)) continue
+                val departure = candidate.boardDeparture.toLocalDateTime(serviceDate)
+                if (departure.isBefore(before) && (latest == null || departure.isAfter(latest))) {
+                    latest = departure
+                }
+            }
+        }
+        return latest
+    }
+
     private fun findNextDeparture(
         candidates: List<LegTripCandidate>,
         lowerBound: LocalDateTime,

@@ -39,6 +39,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.rememberBottomSheetScaffoldState
 import androidx.compose.material3.Switch
@@ -206,6 +207,38 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                 enabled = !viewModel.isLoading,
             ) {
                 Text(stringResource(if (viewModel.isLoading) R.string.estimate_checking else R.string.estimate_refresh))
+            }
+
+            // Step to the connection before or after the one on screen, for planning a trip that
+            // isn't "right now". "Refresh estimate" above comes back to the present.
+            if (successResult != null) {
+                Row(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    OutlinedButton(
+                        onClick = viewModel::showEarlier,
+                        enabled = !viewModel.isLoading,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.estimate_earlier))
+                    }
+                    OutlinedButton(
+                        onClick = viewModel::showLater,
+                        enabled = !viewModel.isLoading,
+                        modifier = Modifier.weight(1f),
+                    ) {
+                        Text(stringResource(R.string.estimate_later))
+                    }
+                }
+                if (viewModel.noEarlierConnection) {
+                    Text(
+                        stringResource(R.string.estimate_no_earlier),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp),
+                    )
+                }
             }
 
             if (viewModel.isLoading) {

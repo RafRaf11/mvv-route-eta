@@ -70,6 +70,42 @@ class EstimationRepository(
     private val extractedDir: File get() = File(gtfsRootDir, "extracted")
 
     suspend fun estimateNow(route: PreferredRoute, useLiveData: Boolean): RouteEstimateResult {
+        val (engine, candidatesByLeg) = prepare(route)
+        return engine.estimate(route, candidatesByLeg, LocalDateTime.now(MUNICH_ZONE), lookupFor(useLiveData))
+    }
+
+    /** The next connection departing after [reference] - the one after whatever is on screen. */
+    suspend fun estimateLaterThan(
+        route: PreferredRoute,
+        useLiveData: Boolean,
+        reference: LocalDateTime,
+    ): RouteEstimateResult {
+        val (engine, candidatesByLeg) = prepare(route)
+        // A minute past the current departure, so the same connection can't match again.
+        val anchor = engine.anchorFor(route, reference.plusMinutes(1))
+        return engine.estimate(route, candidatesByLeg, anchor, lookupFor(useLiveData))
+    }
+
+    /**
+     * The connection before [reference], or null when the timetable has nothing earlier - which
+     * the caller should surface rather than silently leaving the current result on screen.
+     */
+    suspend fun estimateEarlierThan(
+        route: PreferredRoute,
+        useLiveData: Boolean,
+        reference: LocalDateTime,
+    ): RouteEstimateResult? {
+        val (engine, candidatesByLeg) = prepare(route)
+        val previousDeparture = engine.previousFirstDeparture(route, candidatesByLeg, reference) ?: return null
+        return engine.estimate(
+            route,
+            candidatesByLeg,
+            engine.anchorFor(route, previousDeparture),
+            lookupFor(useLiveData),
+        )
+    }
+
+    private suspend fun prepare(route: PreferredRoute): Pair<RouteEstimationEngine, Map<Leg, List<LegTripCandidate>>> {
         val calendar = loadServiceCalendar(cacheDao)
         val candidatesByLeg = route.legs.associateWith { leg ->
             candidateDao.forLeg(leg.id).map {
@@ -82,12 +118,11 @@ class EstimationRepository(
                 )
             }
         }
-
-        val engine = RouteEstimationEngine(calendar)
-        val lookup = if (useLiveData) liveLookup() else LiveDelayLookup { _, _, _ -> null }
-        val now = LocalDateTime.now(MUNICH_ZONE)
-        return engine.estimate(route, candidatesByLeg, now, lookup)
+        return RouteEstimationEngine(calendar) to candidatesByLeg
     }
+
+    private fun lookupFor(useLiveData: Boolean): LiveDelayLookup =
+        if (useLiveData) liveLookup() else LiveDelayLookup { _, _, _ -> null }
 
     private fun liveLookup(): LiveDelayLookup = LiveDelayLookup { leg, headsign, scheduledDeparture ->
         fetchLiveDelay(leg, headsign, scheduledDeparture)

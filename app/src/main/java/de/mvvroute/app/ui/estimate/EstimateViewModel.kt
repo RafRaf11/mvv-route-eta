@@ -13,6 +13,7 @@ import de.mvvroute.app.domain.model.LegTransfer
 import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteMapData
+import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 
 class EstimateViewModel(
@@ -32,6 +33,8 @@ class EstimateViewModel(
     var legStopDetails by mutableStateOf<List<LegStopDetail?>>(emptyList())
     /** The gaps between consecutive legs - one fewer than there are legs. */
     var legTransfers by mutableStateOf<List<LegTransfer>>(emptyList())
+    /** Set when "earlier" found nothing, so the screen can say so instead of appearing to ignore the tap. */
+    var noEarlierConnection by mutableStateOf(false)
 
     init {
         viewModelScope.launch {
@@ -41,11 +44,40 @@ class EstimateViewModel(
         }
     }
 
-    fun estimateNow() {
+    fun estimateNow() = runEstimate { route -> estimationRepository.estimateNow(route, useLiveData) }
+
+    /** The next connection after the one on screen. */
+    fun showLater() {
+        val reference = currentDeparture() ?: return
+        runEstimate { route -> estimationRepository.estimateLaterThan(route, useLiveData, reference) }
+    }
+
+    /** The connection before the one on screen, if the timetable has one. */
+    fun showEarlier() {
+        val reference = currentDeparture() ?: return
+        runEstimate { route -> estimationRepository.estimateEarlierThan(route, useLiveData, reference) }
+    }
+
+    /**
+     * Anchored on the *scheduled* departure rather than the live one: stepping from a delayed
+     * time would skip over connections that leave in between.
+     */
+    private fun currentDeparture(): LocalDateTime? =
+        (result as? RouteEstimateResult.Success)?.estimate?.scheduledDeparture
+
+    private fun runEstimate(estimate: suspend (PreferredRoute) -> RouteEstimateResult?) {
         val currentRoute = route ?: return
         viewModelScope.launch {
             isLoading = true
-            val estimateResult = estimationRepository.estimateNow(currentRoute, useLiveData)
+            noEarlierConnection = false
+            val estimateResult = estimate(currentRoute)
+            if (estimateResult == null) {
+                // Only "nothing earlier exists" returns null; keep what's on screen and say so.
+                noEarlierConnection = true
+                isLoading = false
+                return@launch
+            }
+
             result = estimateResult
             // The map follows whichever trips were actually picked for this estimate (schedule
             // can differ by time of day), not just the route's fixed board/alight stops.

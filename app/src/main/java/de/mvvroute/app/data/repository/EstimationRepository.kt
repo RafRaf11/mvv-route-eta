@@ -31,6 +31,7 @@ import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 import kotlinx.coroutines.async
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.coroutineScope
 import java.io.File
@@ -53,7 +54,7 @@ private const val DEPARTURES_CACHE_MILLIS = 30_000L
 private val fetchScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO)
 
 /** Live-match tolerance: how far a live departure's planned time may differ from our scheduled guess and still count as "the same trip". */
-private const val LIVE_MATCH_TOLERANCE_MINUTES = 6
+private const val LIVE_MATCH_TOLERANCE_MINUTES = 2
 
 /** A stop a leg passes through without the rider boarding or alighting there, for the expandable stop list. */
 data class LegIntermediateStop(
@@ -133,7 +134,7 @@ class EstimationRepository(
 
     suspend fun estimateNow(route: PreferredRoute, useLiveData: Boolean): RouteEstimateResult {
         val (engine, candidatesByLeg) = prepare(route)
-        return engine.estimate(route, candidatesByLeg, LocalDateTime.now(MUNICH_ZONE), lookupFor(route, useLiveData))
+        return estimateWithLive(engine, route, candidatesByLeg, LocalDateTime.now(MUNICH_ZONE), useLiveData)
     }
 
     /** The next connection departing after [reference] - the one after whatever is on screen. */
@@ -145,7 +146,7 @@ class EstimationRepository(
         val (engine, candidatesByLeg) = prepare(route)
         // A minute past the current departure, so the same connection can't match again.
         val anchor = engine.anchorFor(route, reference.plusMinutes(1))
-        return engine.estimate(route, candidatesByLeg, anchor, lookupFor(route, useLiveData))
+        return estimateWithLive(engine, route, candidatesByLeg, anchor, useLiveData)
     }
 
     /**
@@ -159,12 +160,7 @@ class EstimationRepository(
     ): RouteEstimateResult? {
         val (engine, candidatesByLeg) = prepare(route)
         val previousDeparture = engine.previousFirstDeparture(route, candidatesByLeg, reference) ?: return null
-        return engine.estimate(
-            route,
-            candidatesByLeg,
-            engine.anchorFor(route, previousDeparture),
-            lookupFor(route, useLiveData),
-        )
+        return estimateWithLive(engine, route, candidatesByLeg, engine.anchorFor(route, previousDeparture), useLiveData)
     }
 
     private suspend fun prepare(route: PreferredRoute): Pair<RouteEstimationEngine, Map<Leg, List<LegTripCandidate>>> {
@@ -188,51 +184,118 @@ class EstimationRepository(
      * walks the legs one after another, and fetching each stop only when it got there used to
      * add one full round trip per leg - most of a 30-second wait on a four-leg route.
      */
-    private fun lookupFor(route: PreferredRoute, useLiveData: Boolean): LiveDelayLookup {
-        if (!useLiveData) return LiveDelayLookup { _, _, _ -> null }
-        val departuresByStop = route.legs.map { it.boardStopId }.distinct().associateWith { departuresFor(it) }
-        return LiveDelayLookup { leg, headsign, scheduledDeparture ->
-            val departures = (departuresByStop[leg.boardStopId] ?: departuresFor(leg.boardStopId)).await()
-            departures?.let { matchLiveDelay(it, leg, headsign, scheduledDeparture) }
+    /**
+     * Runs the estimate with live data gathered as thoroughly as the sources allow.
+     *
+     * A timetable-only pass first tells us which departure each leg will most likely take, so
+     * every leg's live sources can be requested at once, each aimed at that leg's own time - MVG
+     * returns only about 30 departures (half an hour at a busy station), so one "from now" request
+     * misses every later leg. The engine then walks the legs with the live lookups; a leg whose
+     * departure moved because of an earlier delay is fetched on demand.
+     */
+    private suspend fun estimateWithLive(
+        engine: RouteEstimationEngine,
+        route: PreferredRoute,
+        candidatesByLeg: Map<Leg, List<LegTripCandidate>>,
+        anchor: LocalDateTime,
+        useLiveData: Boolean,
+    ): RouteEstimateResult {
+        val noLive = LiveDelayLookup { _, _, _ -> null }
+        if (!useLiveData) return engine.estimate(route, candidatesByLeg, anchor, noLive)
+
+        val planned = engine.estimate(route, candidatesByLeg, anchor, noLive)
+        (planned as? RouteEstimateResult.Success)?.estimate?.legEstimates?.forEach { legEstimate ->
+            departuresFor(legEstimate.leg.boardStopId, legEstimate.scheduledDeparture)
+            fetchScope.launch {
+                mvgPartFor(
+                    line = legEstimate.leg.lineShortName,
+                    routeType = null,
+                    boardStopId = legEstimate.leg.boardStopId,
+                    alightStopId = legEstimate.leg.alightStopId,
+                    scheduledDeparture = legEstimate.scheduledDeparture,
+                    requireSameDeparture = true,
+                )
+            }
         }
+        return engine.estimate(route, candidatesByLeg, anchor, LiveDelayLookup(::liveDelayFor))
     }
 
-    private fun departuresFor(stopId: String): Deferred<List<MvgDeparture>?> {
+    /**
+     * A leg's live delay, from the first source that has one for this exact departure:
+     * 1. the stop's live departure board, aimed at the scheduled time;
+     * 2. MVG's journey planner for the same departure (often live when the board isn't).
+     * Null only when neither has live data for it.
+     */
+    private suspend fun liveDelayFor(leg: Leg, headsign: String, scheduledDeparture: LocalDateTime): Int? {
+        val board = departuresFor(leg.boardStopId, scheduledDeparture).await()
+        val match = board?.let { matchDeparture(it, leg, headsign, scheduledDeparture) }
+        if (match != null && match.realtime) return match.delayInMinutes ?: 0
+
+        val part = mvgPartFor(
+            line = leg.lineShortName,
+            routeType = null,
+            boardStopId = leg.boardStopId,
+            alightStopId = leg.alightStopId,
+            scheduledDeparture = scheduledDeparture,
+            requireSameDeparture = true,
+        )
+        if (part != null && part.realTime) return part.from?.departureDelayInMinutes ?: 0
+        return null
+    }
+
+    /**
+     * Live departures from [stopId] around [around]. Requests are bucketed to 10-minute offsets
+     * so legs at the same stop share one, and kept for 30 seconds.
+     */
+    private fun departuresFor(stopId: String, around: LocalDateTime): Deferred<List<MvgDeparture>?> {
+        val minutesAhead = Duration.between(LocalDateTime.now(MUNICH_ZONE), around).toMinutes()
+        val offset = (Math.floorDiv(minutesAhead, 10L) * 10 - 5).coerceIn(-30L, 24 * 60L).toInt()
+        val key = "$stopId|$offset"
         val now = System.currentTimeMillis()
-        departuresCache[stopId]?.let { (fetchedAt, deferred) ->
+        departuresCache[key]?.let { (fetchedAt, deferred) ->
             if (now - fetchedAt < DEPARTURES_CACHE_MILLIS) return deferred
         }
         val deferred = fetchScope.async {
             // Any failure (network, parsing, unexpected API shape) just means "no live data";
             // the caller always has the timetable to fall back on.
-            runCatching { mvgApiClient.departures(globalId = stopId, limit = 80, offsetMinutes = -5) }.getOrNull()
+            runCatching { mvgApiClient.departures(globalId = stopId, limit = 80, offsetMinutes = offset) }.getOrNull()
         }
-        departuresCache[stopId] = now to deferred
+        departuresCache[key] = now to deferred
         return deferred
     }
 
-    private fun matchLiveDelay(
+    /**
+     * The board's entry for this leg's departure: same line, planned within a couple of minutes
+     * of the timetable (they normally agree to the minute). The destination only breaks ties -
+     * the timetable and MVG name places differently ("München-Pasing" / "Pasing"), so requiring
+     * it to match threw away correct matches.
+     */
+    private fun matchDeparture(
         departures: List<MvgDeparture>,
         leg: Leg,
         headsign: String,
         scheduledDeparture: LocalDateTime,
-    ): Int? {
+    ): MvgDeparture? {
         val targetEpochMillis = scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli()
         val anySBahn = isAnySBahn(leg.lineShortName)
-        return try {
-            departures
-                .asSequence()
-                .filter { if (anySBahn) isNumberedSBahn(it.label) else it.label == leg.lineShortName }
-                .filter { headsign.isBlank() || it.destination == headsign || it.destination.contains(headsign) || headsign.contains(it.destination) }
-                .map { it to abs(it.plannedDepartureTime - targetEpochMillis) }
-                .filter { (_, diffMillis) -> diffMillis <= LIVE_MATCH_TOLERANCE_MINUTES * 60_000L }
-                .minByOrNull { (_, diffMillis) -> diffMillis }
-                ?.first?.delayInMinutes
-        } catch (e: Exception) {
-            // Any failure here (network, parsing, unexpected API shape) just means "no live
-            // data" - the caller always has a schedule-only fallback.
-            null
-        }
+        return departures
+            .asSequence()
+            .filter { if (anySBahn) isNumberedSBahn(it.label) else it.label == leg.lineShortName }
+            .filter { !it.cancelled }
+            .map { it to abs(it.plannedDepartureTime - targetEpochMillis) }
+            .filter { (_, diffMillis) -> diffMillis <= LIVE_MATCH_TOLERANCE_MINUTES * 60_000L }
+            .minWithOrNull(
+                compareBy<Pair<MvgDeparture, Long>> { (_, diff) -> diff }
+                    .thenBy { (departure, _) -> if (sameDestination(departure.destination, headsign)) 0 else 1 },
+            )
+            ?.first
+    }
+
+    private fun sameDestination(a: String, b: String): Boolean {
+        fun norm(x: String) = x.lowercase().replace("münchen", "").replace(Regex("[^a-zäöüß]"), "")
+        val na = norm(a)
+        val nb = norm(b)
+        return na.isNotEmpty() && nb.isNotEmpty() && (na.contains(nb) || nb.contains(na))
     }
 
     /**

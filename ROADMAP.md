@@ -75,9 +75,13 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   waits for it. If it can't be built, lookups fall back to a full streaming pass.
 
 ### Live data
-- **Departures for every leg's board stop are requested at once** and reused for 30 seconds
-  (`EstimationRepository.departuresFor`); MVG calls time out after ~7s and fall back to the
-  timetable. The engine still walks legs in order - it just doesn't wait on the network per leg.
+- **Live delays come from two sources** (`EstimationRepository.estimateWithLive`): a timetable
+  pass first finds each leg's likely departure, then every leg's sources are requested at once,
+  aimed at that leg's own time. (1) The stop's departure board, with `offsetInMinutes` bucketed
+  to 10 minutes - MVG returns only ~30 departures, so a single "from now" request missed later
+  legs. Matched on line and planned time within 2 minutes; the destination only breaks ties,
+  since GTFS and MVG name places differently. (2) If that has no live value, MVG's journey
+  planner for the same departure. Requests are cached 30s and time out after ~7s.
 - **The estimate screen loads in stages** (`EstimateViewModel.runEstimate`): timetable estimate
   -> stops and a quick map -> live estimate and real geometry in parallel. If the live run picks
   different trips, stops are reloaded. A new search cancels the previous job.

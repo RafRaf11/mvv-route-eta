@@ -210,11 +210,20 @@ private fun FindFastestRouteCard(viewModel: RouteEditViewModel) {
             }
 
             if (viewModel.planOptions.isNotEmpty()) {
-                Text(
-                    stringResource(R.string.route_edit_options_header),
-                    style = MaterialTheme.typography.titleSmall,
-                    modifier = Modifier.padding(top = 12.dp, bottom = 4.dp),
-                )
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth().padding(top = 12.dp, bottom = 4.dp),
+                ) {
+                    Text(
+                        stringResource(R.string.route_edit_options_header),
+                        style = MaterialTheme.typography.titleSmall,
+                        modifier = Modifier.weight(1f),
+                    )
+                    androidx.compose.material3.TextButton(
+                        onClick = viewModel::showEarlierPlanOptions,
+                        enabled = !viewModel.isPagingPlan,
+                    ) { Text(stringResource(R.string.route_edit_earlier)) }
+                }
                 viewModel.planOptions.forEachIndexed { index, option ->
                     JourneyOptionRow(
                         option = option,
@@ -222,6 +231,19 @@ private fun FindFastestRouteCard(viewModel: RouteEditViewModel) {
                         selected = index == viewModel.selectedPlanOption,
                         onClick = { viewModel.applyPlanOption(index) },
                     )
+                }
+                Row(
+                    horizontalArrangement = Arrangement.End,
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier.fillMaxWidth(),
+                ) {
+                    if (viewModel.isPagingPlan) {
+                        CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                    }
+                    androidx.compose.material3.TextButton(
+                        onClick = viewModel::showLaterPlanOptions,
+                        enabled = !viewModel.isPagingPlan,
+                    ) { Text(stringResource(R.string.route_edit_later)) }
                 }
             }
 

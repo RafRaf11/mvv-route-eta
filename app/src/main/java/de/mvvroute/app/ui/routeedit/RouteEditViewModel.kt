@@ -21,6 +21,8 @@ import de.mvvroute.app.domain.model.PreferredRoute
 import java.time.LocalDateTime
 import kotlinx.coroutines.launch
 
+private const val EARLIER_WINDOW_MINUTES = 120L
+
 class RouteEditViewModel(
     private val routeId: Long?,
     private val routeRepository: PreferredRouteRepository,
@@ -302,6 +304,52 @@ class RouteEditViewModel(
                 RoutePlanResult.NoTimetable ->
                     planError = "No timetable downloaded yet - go to Settings and tap \"Update timetable\" first."
             }
+        }
+    }
+
+    /** True while Earlier/Later is fetching more options. */
+    var isPagingPlan by mutableStateOf(false)
+
+    /** More options leaving after the last one shown. */
+    fun showLaterPlanOptions() {
+        val last = planOptions.lastOrNull() ?: return
+        pagePlan(from = last.departure.plusMinutes(1)) { found ->
+            val known = planOptions.map { it.departure to it.legs }.toSet()
+            val added = found.filter { (it.departure to it.legs) !in known }
+            planOptions = planOptions + added
+            added.isNotEmpty()
+        }
+    }
+
+    /** Options leaving before the first one shown, searched in a window up to two hours back. */
+    fun showEarlierPlanOptions() {
+        val first = planOptions.firstOrNull() ?: return
+        pagePlan(from = first.departure.minusMinutes(EARLIER_WINDOW_MINUTES), maxOptions = 10) { found ->
+            val earlier = found.filter { it.departure.isBefore(first.departure) }.takeLast(5)
+            val selected = selectedPlanOption
+            planOptions = earlier + planOptions
+            // Keep the highlighted option pointing at the same journey.
+            if (selected != null) selectedPlanOption = selected + earlier.size
+            earlier.isNotEmpty()
+        }
+    }
+
+    private fun pagePlan(from: LocalDateTime, maxOptions: Int = 5, merge: (List<JourneyOption>) -> Boolean) {
+        if (isPagingPlan) return
+        isPagingPlan = true
+        planError = null
+        viewModelScope.launch {
+            val result = routePlanningRepository.planJourneys(
+                originStationId = planOriginStopId,
+                originStationName = planOriginStopName,
+                destinationStationId = planDestinationStopId,
+                destinationStationName = planDestinationStopName,
+                now = from,
+                maxOptions = maxOptions,
+            )
+            isPagingPlan = false
+            val found = (result as? RoutePlanResult.Success)?.options.orEmpty()
+            if (!merge(found)) planError = "No further connections found in that direction."
         }
     }
 

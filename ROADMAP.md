@@ -34,26 +34,22 @@ plus a debug build on every push.
 
 ## 2. Open work, roughly by value
 
-1. **Show the actual S line on "S-Bahn" legs** ("S3 → Holzkirchen"). The live departure's `label`
-   is already fetched in `EstimationRepository.matchLiveDelay`; it just isn't kept.
-2. **Live per-stop times.** Intermediate stops are shifted by the boarding stop's delay
-   (`LegStopDetail.withDelay`). MVG's `routes` parts carry live times per intermediate stop.
-3. **Departure alerts** for a pinned route ("leave now: U6 in 5 min, +2").
-4. **Home-screen widget** with the favourite route's next departure and ETA.
-5. **Favourites / pinning**, distinct from the automatic recents - now possible as a Room column
+1. **Departure alerts** for a pinned route ("leave now: U6 in 5 min, +2").
+2. **Home-screen widget** with the favourite route's next departure and ETA.
+3. **Favourites / pinning**, distinct from the automatic recents - now possible as a Room column
    with a migration.
-6. **Cancellations and disruptions**: MVG departures carry `cancelled`/`sev`; flag a cancelled leg
+4. **Cancellations and disruptions**: MVG departures carry `cancelled`/`sev`; flag a cancelled leg
    and move to the next connection.
-7. **Earlier/Later on the route planner's departure list** (`ConnectionScanRouter.findJourneys`
+5. **Earlier/Later on the route planner's departure list** (`ConnectionScanRouter.findJourneys`
    returns 5 options from *now* only).
-8. **Platform numbers** - MVG route parts include a platform per stop.
-9. **Door-to-door walking legs** from an address or the current location.
-10. **"Find an alternative onward connection"** from a mid-journey stop.
-11. **Release build hardening**: `isMinifyEnabled = false`; enabling it needs keep rules for Room,
+6. **Platform numbers** - MVG route parts include a platform per stop.
+7. **Door-to-door walking legs** from an address or the current location.
+8. **"Find an alternative onward connection"** from a mid-journey stop.
+9. **Release build hardening**: `isMinifyEnabled = false`; enabling it needs keep rules for Room,
     kotlinx.serialization and osmdroid, verified on a device. Also a stable release signing key.
-12. **Repository tests**: `EstimationRepository` (MVG path/walk matching especially - the API is
+10. **Repository tests**: `EstimationRepository` (MVG path/walk matching especially - the API is
     unofficial), `GtfsSyncRepository`, `RoutePlanningRepository`.
-13. **Deprecation cleanup**: `Icons.Filled.ArrowBack` (use AutoMirrored), `LocalLifecycleOwner`
+11. **Deprecation cleanup**: `Icons.Filled.ArrowBack` (use AutoMirrored), `LocalLifecycleOwner`
     (moved to lifecycle-runtime-compose), `PreferenceManager`, `setBuiltInZoomControls`.
 
 ### Not buildable with the data available
@@ -85,6 +81,12 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **The estimate screen loads in stages** (`EstimateViewModel.runEstimate`): timetable estimate
   -> stops and a quick map -> live estimate and real geometry in parallel. If the live run picks
   different trips, stops are reloaded. A new search cancels the previous job.
+- **Live detail per leg comes from MVG's journey planner** (`liveLegDetails`): the same
+  `routes` request the map uses (shared through a 30s cache) finds the part leaving at the exact
+  scheduled minute and gives the real line label and a live delay per intermediate stop.
+  `EstimateViewModel.displayResult` swaps an "S-Bahn" leg's label for the running line (live,
+  else the timetable's `linePerLeg`); lookups keep using `result`, whose legs are the saved ones.
+  The arrival at the alight stop still uses the boarding delay.
 - **"S-Bahn" (`ANY_SBAHN`)** matches every numbered S line (`isNumberedSBahn`, so not "SEV S5"
   buses) in the importer, the live match and the map. The editor offers it where two or more S
   lines call; the planner converts an S leg when board and alight share two or more S lines.

@@ -148,7 +148,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
     }
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.estimate_share_title)
-    val successResult = viewModel.result as? RouteEstimateResult.Success
+    val successResult = viewModel.displayResult as? RouteEstimateResult.Success
 
     Scaffold(
         topBar = {
@@ -250,7 +250,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
             // its leg list clipped by the bottom of the screen with no way to reach it (only the
             // toggle/button above stayed fixed; nothing below them could scroll as a whole).
             Box(modifier = Modifier.weight(1f)) {
-                when (val result = viewModel.result) {
+                when (val result = viewModel.displayResult) {
                     null -> Unit
                     is RouteEstimateResult.Success ->
                         EstimateSuccess(

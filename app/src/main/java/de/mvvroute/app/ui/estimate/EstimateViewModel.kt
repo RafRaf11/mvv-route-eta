@@ -7,6 +7,8 @@ import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.repository.LegStopDetail
+import de.mvvroute.app.data.repository.LegLiveDetail
+import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.domain.model.LegTransfer
@@ -38,7 +40,30 @@ class EstimateViewModel(
     val legStopDetails: List<LegStopDetail?>
         get() {
             val legs = (result as? RouteEstimateResult.Success)?.estimate?.legEstimates.orEmpty()
-            return scheduledStopDetails.mapIndexed { index, detail -> detail?.withDelay(legs.getOrNull(index)?.liveDelayMinutes) }
+            return scheduledStopDetails.mapIndexed { index, detail ->
+                detail?.withDelays(legs.getOrNull(index)?.liveDelayMinutes, liveLegDetails.getOrNull(index)?.stopDelays?.takeIf { it.isNotEmpty() })
+            }
+        }
+
+    /** Live line and per-stop delays from MVG, aligned with the current result's legs. */
+    private var liveLegDetails by mutableStateOf<List<LegLiveDetail?>>(emptyList())
+    /** The timetable's own line per leg, for "any S-Bahn" legs before live data arrives. */
+    private var timetableLines by mutableStateOf<List<String?>>(emptyList())
+
+    /**
+     * [result] as the screen should show it: an "S-Bahn" leg carries the line that's actually
+     * running ("S3"), live where MVG knows it, else from the timetable. Lookups keep using
+     * [result], whose legs are the saved ones.
+     */
+    val displayResult: RouteEstimateResult?
+        get() {
+            val success = result as? RouteEstimateResult.Success ?: return result
+            val legs = success.estimate.legEstimates.mapIndexed { index, legEstimate ->
+                if (!isAnySBahn(legEstimate.leg.lineShortName)) return@mapIndexed legEstimate
+                val actual = liveLegDetails.getOrNull(index)?.lineLabel ?: timetableLines.getOrNull(index)
+                if (actual.isNullOrBlank()) legEstimate else legEstimate.copy(leg = legEstimate.leg.copy(lineShortName = actual))
+            }
+            return RouteEstimateResult.Success(success.estimate.copy(legEstimates = legs))
         }
     /** True while live delays are still being fetched for the times on screen. */
     var isLoadingLive by mutableStateOf(false)
@@ -114,6 +139,12 @@ class EstimateViewModel(
                         if (live != null) {
                             showResult(live)
                             val liveSuccess = live as? RouteEstimateResult.Success
+                            if (liveSuccess != null) {
+                                launch {
+                                    val details = estimationRepository.liveLegDetails(liveSuccess.estimate)
+                                    if (tripIdsOf(result) == tripIdsOf(liveSuccess)) liveLegDetails = details
+                                }
+                            }
                             if (liveSuccess != null && tripIdsOf(liveSuccess) != stopDetailsTripIds) {
                                 loadDetails(liveSuccess)
                             }
@@ -137,6 +168,8 @@ class EstimateViewModel(
             mapData = null
             scheduledStopDetails = emptyList()
             stopDetailsTripIds = emptyList()
+            timetableLines = emptyList()
+            liveLegDetails = emptyList()
         }
         // Cheap - cached station rows, no file or network work - so it comes with the times.
         legTransfers = success?.let { estimationRepository.transfersFor(it.estimate) }.orEmpty()
@@ -149,6 +182,7 @@ class EstimateViewModel(
             val quick = estimationRepository.quickMapDataFor(success.estimate)
             if (tripIdsOf(result) != tripIds) return
             scheduledStopDetails = quick.stopDetailsPerLeg
+            timetableLines = quick.linePerLeg
             stopDetailsTripIds = tripIds
             mapData = quick.mapData
             isLoadingDetails = false

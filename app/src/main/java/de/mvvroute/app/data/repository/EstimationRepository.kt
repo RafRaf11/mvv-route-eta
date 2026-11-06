@@ -56,7 +56,7 @@ private val fetchScope = CoroutineScope(kotlinx.coroutines.SupervisorJob() + kot
 private const val LIVE_MATCH_TOLERANCE_MINUTES = 6
 
 /** A stop a leg passes through without the rider boarding or alighting there, for the expandable stop list. */
-data class LegIntermediateStop(val name: String, val time: LocalDateTime)
+data class LegIntermediateStop(val name: String, val time: LocalDateTime, val stationId: String = "")
 
 /** What a leg's chosen trip actually calls at between board and alight. */
 data class LegStopDetail(
@@ -66,10 +66,30 @@ data class LegStopDetail(
     val intermediateStops: List<LegIntermediateStop>,
 ) {
     /** The same stops with every time pushed back by a leg's live delay. */
-    fun withDelay(delayMinutes: Int?): LegStopDetail =
-        if (delayMinutes == null || delayMinutes == 0) this
-        else copy(intermediateStops = intermediateStops.map { it.copy(time = it.time.plusMinutes(delayMinutes.toLong())) })
+    fun withDelay(delayMinutes: Int?): LegStopDetail = withDelays(delayMinutes, null)
+
+    /**
+     * Live-adjusted stops: each stop's own live delay from [perStop] (by station id) where MVG
+     * reported one, otherwise the leg's boarding delay.
+     */
+    fun withDelays(legDelayMinutes: Int?, perStop: Map<String, Int>?): LegStopDetail {
+        if (perStop == null && (legDelayMinutes == null || legDelayMinutes == 0)) return this
+        return copy(
+            intermediateStops = intermediateStops.map { stop ->
+                val delay = perStop?.get(stop.stationId) ?: legDelayMinutes ?: 0
+                if (delay == 0) stop else stop.copy(time = stop.time.plusMinutes(delay.toLong()))
+            },
+        )
+    }
 }
+
+/** What MVG knows live about one leg's exact trip. */
+data class LegLiveDetail(
+    /** The line actually running - e.g. "S3" for an "any S-Bahn" leg. */
+    val lineLabel: String?,
+    /** Live delay in minutes per intermediate station id; empty when the trip has no live data. */
+    val stopDelays: Map<String, Int>,
+)
 
 /**
  * Everything the estimate screen needs that comes from resolving each leg's actual trip against
@@ -80,6 +100,8 @@ data class RouteMapResult(
     val mapData: RouteMapData?,
     /** Aligned by index with [RouteEstimate.legEstimates]; null for a leg whose stop sequence couldn't be resolved. */
     val stopDetailsPerLeg: List<LegStopDetail?>,
+    /** The timetable's own line for each leg's chosen trip - e.g. "S3" where the leg says "S-Bahn". */
+    val linePerLeg: List<String?> = emptyList(),
 )
 
 class EstimationRepository(
@@ -247,7 +269,7 @@ class EstimationRepository(
      * failing the whole map. Returns null only if nothing could be resolved.
      */
     suspend fun mapDataFor(estimate: RouteEstimate): RouteMapResult = withContext(Dispatchers.IO) {
-        val (stopDetails, pendingSegments, stops) = stopsFor(estimate)
+        val (stopDetails, linePerLeg, pendingSegments, stops) = stopsFor(estimate)
         // Each leg's geometry is an independent lookup, so they go out together; the Overpass
         // client itself queues its requests to stay inside the public servers' limits.
         val segments = coroutineScope {
@@ -269,6 +291,7 @@ class EstimationRepository(
         RouteMapResult(
             mapData = if (segments.isEmpty()) null else RouteMapData(segments, snapStopsToLines(stops, segments), walks),
             stopDetailsPerLeg = stopDetails,
+            linePerLeg = linePerLeg,
         )
     }
 
@@ -290,7 +313,7 @@ class EstimationRepository(
      * the real line geometry is still being fetched.
      */
     suspend fun quickMapDataFor(estimate: RouteEstimate): RouteMapResult = withContext(Dispatchers.IO) {
-        val (stopDetails, pendingSegments, stops) = stopsFor(estimate)
+        val (stopDetails, linePerLeg, pendingSegments, stops) = stopsFor(estimate)
         val segments = pendingSegments.map { pending ->
             val cached = alignmentCache[pending.lineShortName to pending.stopPoints] ?: readStoredAlignment(pending)
             RouteMapSegment(pending.lineShortName, cached ?: pending.stopPoints)
@@ -308,11 +331,93 @@ class EstimationRepository(
         RouteMapResult(
             mapData = if (segments.isEmpty()) null else RouteMapData(segments, snapStopsToLines(stops, segments), walks),
             stopDetailsPerLeg = stopDetails,
+            linePerLeg = linePerLeg,
         )
+    }
+
+    /**
+     * Live detail for each leg's exact trip from MVG's journey planner: the real line label and a
+     * live delay per stop. Null for a leg MVG couldn't match to the same departure.
+     */
+    suspend fun liveLegDetails(estimate: RouteEstimate): List<LegLiveDetail?> = coroutineScope {
+        estimate.legEstimates.map { legEstimate ->
+            async {
+                val leg = legEstimate.leg
+                val part = mvgPartFor(
+                    line = leg.lineShortName,
+                    routeType = null,
+                    boardStopId = leg.boardStopId,
+                    alightStopId = leg.alightStopId,
+                    scheduledDeparture = legEstimate.scheduledDeparture,
+                    requireSameDeparture = true,
+                ) ?: return@async null
+                val delays = if (!part.realTime) emptyMap() else part.intermediateStops
+                    .mapNotNull { stop ->
+                        val id = stop.stationGlobalId ?: return@mapNotNull null
+                        val delay = stop.arrivalDelayInMinutes ?: stop.departureDelayInMinutes ?: 0
+                        id to delay
+                    }.toMap()
+                LegLiveDetail(part.line?.label?.takeIf { it.isNotBlank() }, delays)
+            }
+        }.awaitAll()
+    }
+
+    /** MVG journeys per (from, to, time, modes), briefly shared by the map, walks and live stop times. */
+    private val mvgRoutesCache = ConcurrentHashMap<String, Pair<Long, Deferred<List<de.mvvroute.app.data.mvg.MvgConnection>?>>>()
+
+    private suspend fun mvgRoutes(
+        from: String,
+        to: String,
+        departureUtc: String,
+        transportTypes: List<String>,
+    ): List<de.mvvroute.app.data.mvg.MvgConnection>? {
+        val key = "$from|$to|$departureUtc|${transportTypes.joinToString(",")}"
+        val now = System.currentTimeMillis()
+        val cached = mvgRoutesCache[key]?.takeIf { now - it.first < DEPARTURES_CACHE_MILLIS }?.second
+        val deferred = cached ?: fetchScope.async {
+            runCatching { mvgApiClient.routes(from, to, departureUtc, transportTypes) }.getOrNull()
+        }.also { mvgRoutesCache[key] = now to it }
+        return deferred.await()
+    }
+
+    /**
+     * The part of an MVG journey that rides [line] from [boardStopId] to [alightStopId],
+     * preferring the one leaving at [scheduledDeparture] - i.e. the same trip the estimate chose.
+     * With [requireSameDeparture], only that exact departure counts.
+     */
+    private suspend fun mvgPartFor(
+        line: String,
+        routeType: Int?,
+        boardStopId: String,
+        alightStopId: String,
+        scheduledDeparture: LocalDateTime,
+        requireSameDeparture: Boolean,
+    ): de.mvvroute.app.data.mvg.MvgConnectionPart? {
+        val transportType = when {
+            Regex("^U\\d+$").matches(line) -> "UBAHN"
+            isNumberedSBahn(line) || isAnySBahn(line) -> "SBAHN"
+            routeType == 0 || routeType == 900 -> "TRAM"
+            else -> null
+        }
+        val departureUtc = scheduledDeparture.minusMinutes(2).atZone(MUNICH_ZONE).toInstant().toString()
+        val connections = mvgRoutes(boardStopId, alightStopId, departureUtc, listOfNotNull(transportType)) ?: return null
+        val candidates = connections.flatMap { it.parts }.filter { part ->
+            val label = part.line?.label.orEmpty()
+            val sameLine = label == line || (isAnySBahn(line) && isNumberedSBahn(label))
+            sameLine && part.from?.stationGlobalId == boardStopId && part.to?.stationGlobalId == alightStopId
+        }
+        val sameDeparture = candidates.firstOrNull { part ->
+            val planned = part.from?.plannedDeparture?.let {
+                runCatching { java.time.OffsetDateTime.parse(it).atZoneSameInstant(MUNICH_ZONE).toLocalDateTime() }.getOrNull()
+            }
+            planned != null && abs(Duration.between(planned, scheduledDeparture).toMinutes()) <= 1
+        }
+        return sameDeparture ?: if (requireSameDeparture) null else candidates.firstOrNull()
     }
 
     private data class ResolvedStops(
         val stopDetails: List<LegStopDetail?>,
+        val linePerLeg: List<String?>,
         val pendingSegments: List<PendingSegment>,
         val stops: List<MapStop>,
     )
@@ -365,6 +470,7 @@ class EstimationRepository(
                     intermediateStops = resolved.drop(1).dropLast(1).mapNotNull { call ->
                         stopFor(call.stationId)?.let { stop ->
                             LegIntermediateStop(
+                                stationId = call.stationId,
                                 name = stop.name,
                                 time = serviceDayStart
                                     .plusSeconds(call.arrivalSeconds.toLong()),
@@ -393,7 +499,8 @@ class EstimationRepository(
             )
         }
 
-        return ResolvedStops(stopDetails, pendingSegments, stopCache.values.filterNotNull())
+        val linePerLeg = estimate.legEstimates.map { routeInfoByTrip[it.tripId]?.lineShortName?.takeIf { name -> name.isNotBlank() } }
+        return ResolvedStops(stopDetails, linePerLeg, pendingSegments, stopCache.values.filterNotNull())
     }
 
     /** A leg's stops resolved and waiting for its line geometry to be looked up. */
@@ -413,30 +520,18 @@ class EstimationRepository(
      * runs exactly board-to-alight. Same servers as the live delays, so it works wherever those
      * do - unlike the public Overpass servers, which are often overloaded or unreachable.
      */
-    private suspend fun mvgPathFor(pending: PendingSegment): List<MapPoint>? {
-        val line = pending.lineShortName
-        val transportType = when {
-            Regex("^U\\d+$").matches(line) -> "UBAHN"
-            isNumberedSBahn(line) || isAnySBahn(line) -> "SBAHN"
-            pending.routeType == 0 || pending.routeType == 900 -> "TRAM"
-            else -> null
-        }
-        val departureUtc = pending.departure.minusMinutes(2).atZone(MUNICH_ZONE).toInstant().toString()
-        val connections = runCatching {
-            mvgApiClient.routes(pending.boardStopId, pending.alightStopId, departureUtc, listOfNotNull(transportType))
-        }.getOrNull() ?: return null
-        return connections.asSequence()
-            .flatMap { it.parts.asSequence() }
-            .filter { part ->
-                val label = part.line?.label.orEmpty()
-                val sameLine = label == line || (isAnySBahn(line) && isNumberedSBahn(label))
-                sameLine &&
-                    part.from?.stationGlobalId == pending.boardStopId &&
-                    part.to?.stationGlobalId == pending.alightStopId
-            }
-            .map { de.mvvroute.app.domain.model.RouteGeometry.decodePolyline(it.pathPolyline) }
-            .firstOrNull { it.size >= 2 }
-    }
+    private suspend fun mvgPathFor(pending: PendingSegment): List<MapPoint>? =
+        mvgPartFor(
+            line = pending.lineShortName,
+            routeType = pending.routeType,
+            boardStopId = pending.boardStopId,
+            alightStopId = pending.alightStopId,
+            scheduledDeparture = pending.departure,
+            requireSameDeparture = false,
+        )?.pathPolyline
+            ?.takeIf { it.isNotBlank() }
+            ?.let { de.mvvroute.app.domain.model.RouteGeometry.decodePolyline(it) }
+            ?.takeIf { it.size >= 2 }
 
     /**
      * The walk between two consecutive legs, as MVG's planner draws it: the in-station path from

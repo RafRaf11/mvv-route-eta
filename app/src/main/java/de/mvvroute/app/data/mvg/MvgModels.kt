@@ -40,14 +40,25 @@ data class MvgConnectionPart(
     val from: MvgConnectionStop? = null,
     val to: MvgConnectionStop? = null,
     val line: MvgConnectionLine? = null,
+    val intermediateStops: List<MvgConnectionStop> = emptyList(),
     /** Google encoded-polyline path of the vehicle's actual route - what MVG's own map draws. */
     val pathPolyline: String = "",
     /** Walk from this part's arrival platform to the next part's departure platform, if any. */
     val interchangePathPolyline: String? = null,
+    /** Whether the stop delays on this part are live rather than just the timetable. */
+    val realTime: Boolean = false,
 )
 
 @Serializable
-data class MvgConnectionStop(val stationGlobalId: String? = null, val name: String? = null)
+data class MvgConnectionStop(
+    val stationGlobalId: String? = null,
+    val name: String? = null,
+    /** ISO-8601 with offset, e.g. 2026-11-06T23:09:00+01:00. */
+    val plannedDeparture: String? = null,
+    /** Live delays; MVG leaves them out when the vehicle is on time or has no live data. */
+    val arrivalDelayInMinutes: Int? = null,
+    val departureDelayInMinutes: Int? = null,
+)
 
 @Serializable
 data class MvgConnectionLine(val label: String = "", val transportType: String? = null)

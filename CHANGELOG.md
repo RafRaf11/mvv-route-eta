@@ -90,6 +90,17 @@ optionally adjusted with live delay data.
     option fills its legs in. Each leg also lists the stops it passes through, expandable from its
     "N stops · M min" row - the times come from the same trip stop sequence the map already
     resolves, anchored on the boarding call so past-midnight stops land on the right day.
+11. **Transfers, recents and the expanded map**: the gap between two legs is now shown as its own
+    row - where you change, the walk (straight-line distance at a deliberately slow 1.1 m/s,
+    rounded up) and the slack left over, flagging tight changes and ones the walk can't actually
+    be made in; the math is pure Kotlin in `LegTransfer`, so it's unit-tested without Room.
+    The route list surfaces the last three routes opened, kept in SharedPreferences rather than a
+    Room column *specifically* to avoid a schema bump, which under
+    `fallbackToDestructiveMigration` would wipe every saved route and the timetable with it.
+    Expanding the map now opens it full-screen with the itinerary in a sheet that drags up over
+    it, plus a locate button that shows a "you are here" dot - location is read only on tap, asks
+    for permission only then, and the map is fully usable without it. The summary counts down to
+    departure, and the journey can be shared as plain text or sent to the device calendar.
 
 ## Known limitations (be aware of these)
 
@@ -139,14 +150,14 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-80 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+87 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),
 the MVG live API client (against real captured JSON, not invented fixtures), the GTFS downloader's
 conditional-update check and error handling (against a mock server), the intermediate-stop-sequence
 and route_type resolution used for the map view, the OSRM road-routing client (against a mock
-server), and line-color resolution.
+server), transfer distance/walk-time/slack math, and line-color resolution.
 No instrumented/UI tests — this environment has no Android emulator, so UI correctness has been
 verified by the user on a real device after each build. Repository-level classes that wrap Room
 DAOs (`GtfsSyncRepository`, `RoutePlanningRepository`, `EstimationRepository`) aren't unit-tested

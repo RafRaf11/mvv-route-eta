@@ -92,6 +92,18 @@ data class LegStopDetail(
     }
 }
 
+/** Walking from the user's position to a route's first stop. */
+data class WalkFromHere(
+    val minutes: Int,
+    val metres: Int,
+    /** Where MVG says the walk starts - usually a street address. Null when it gave none. */
+    val fromLabel: String?,
+    /** The walking path, or a straight line when MVG couldn't route it. */
+    val path: List<MapPoint>,
+    /** False when this is only a straight-line estimate. */
+    val routed: Boolean,
+)
+
 /** What MVG knows live about one leg's exact trip. */
 data class LegLiveDetail(
     /** The line actually running - e.g. "S3" for an "any S-Bahn" leg. */
@@ -426,6 +438,48 @@ class EstimationRepository(
                 )
             }
         }.awaitAll()
+    }
+
+    /**
+     * The walk from [from] to [stopId]: MVG's walking route where it has one, otherwise a
+     * straight-line estimate at walking pace (the same 1.1 m/s used for transfers).
+     */
+    suspend fun walkFromHere(from: MapPoint, stopId: String): WalkFromHere? {
+        val nowUtc = java.time.Instant.now().toString()
+        val connections = runCatching {
+            mvgApiClient.routesFromLocation(from.lat, from.lon, stopId, nowUtc, listOf("PEDESTRIAN"))
+        }.getOrNull().orEmpty()
+        val walk = connections.firstOrNull { c ->
+            c.parts.isNotEmpty() && c.parts.all { it.line?.transportType == "PEDESTRIAN" }
+        }
+        if (walk != null) {
+            val first = walk.parts.first()
+            val last = walk.parts.last()
+            val start = first.from?.plannedDeparture?.let { runCatching { java.time.OffsetDateTime.parse(it) }.getOrNull() }
+            val end = last.to?.plannedDeparture?.let { runCatching { java.time.OffsetDateTime.parse(it) }.getOrNull() }
+            val minutes = if (start != null && end != null) Duration.between(start, end).toMinutes().toInt() else null
+            val path = walk.parts.flatMap { part ->
+                part.pathPolyline.takeIf { it.isNotBlank() }
+                    ?.let { de.mvvroute.app.domain.model.RouteGeometry.decodePolyline(it) }
+                    .orEmpty()
+            }
+            val metres = walk.parts.sumOf { it.distance ?: 0.0 }.toInt()
+            if (minutes != null && path.size >= 2) {
+                return WalkFromHere(minutes, metres, first.from?.name?.takeIf { it.isNotBlank() }, path, routed = true)
+            }
+        }
+
+        // Fallback: straight line to the station's coordinates.
+        val station = cacheDao.station(stopId) ?: return null
+        val target = MapPoint(station.lat, station.lon)
+        val metres = de.mvvroute.app.domain.model.metresBetween(from, target)
+        return WalkFromHere(
+            minutes = kotlin.math.ceil(metres / 1.1 / 60.0).toInt(),
+            metres = metres.toInt(),
+            fromLabel = null,
+            path = listOf(from, target),
+            routed = false,
+        )
     }
 
     /** MVG journeys per (from, to, time, modes), briefly shared by the map, walks and live stop times. */

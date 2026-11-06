@@ -52,6 +52,8 @@ data class MvgConnectionPart(
     val intermediateStops: List<MvgConnectionStop> = emptyList(),
     /** Google encoded-polyline path of the vehicle's actual route - what MVG's own map draws. */
     val pathPolyline: String = "",
+    /** Metres, for walking parts. */
+    val distance: Double? = null,
     /** Walk from this part's arrival platform to the next part's departure platform, if any. */
     val interchangePathPolyline: String? = null,
     /** Whether the stop delays on this part are live rather than just the timetable. */

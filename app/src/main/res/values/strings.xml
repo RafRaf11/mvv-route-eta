@@ -126,4 +126,14 @@
     <string name="estimate_platform_changed">Platform %1$s (changed)</string>
     <string name="route_edit_earlier">↑ Earlier</string>
     <string name="route_edit_later">↓ Later</string>
+    <string name="walk_from_here_prompt">How long to walk to %1$s?</string>
+    <string name="walk_from_here_button">From here</string>
+    <string name="walk_update_button">Update</string>
+    <string name="walk_from_here">%1$d min walk (%2$d m) from your location</string>
+    <string name="walk_from_here_named">%1$d min walk (%2$d m) from %3$s</string>
+    <string name="walk_leave_by">Leave by %1$s – in %2$d min</string>
+    <string name="walk_leave_now">Leave now</string>
+    <string name="walk_too_late">You\'d have needed to leave by %1$s – try Later</string>
+    <string name="walk_straight_line_note">Straight-line estimate – no walking route available</string>
+    <string name="walk_no_location">Couldn\'t get your location. Is location turned on?</string>
 </resources>

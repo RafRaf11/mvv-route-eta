@@ -42,6 +42,41 @@ class EstimateViewModel(
 
     val lastLeadMinutes: Int get() = alertStore?.lastLeadMinutes ?: 10
 
+    /** The walk from the user's position to the first stop, once they've asked for it. */
+    var walkFromHere by mutableStateOf<de.mvvroute.app.data.repository.WalkFromHere?>(null)
+        private set
+    var isLoadingWalk by mutableStateOf(false)
+        private set
+    /** Set when no position could be found, so the screen can say so. */
+    var walkLocationUnavailable by mutableStateOf(false)
+        private set
+
+    /** Works out the walk from [location] to the route's first stop. */
+    fun loadWalkFromHere(location: de.mvvroute.app.domain.model.MapPoint?) {
+        val firstStop = route?.legs?.firstOrNull()?.boardStopId ?: return
+        if (location == null) {
+            walkLocationUnavailable = true
+            return
+        }
+        walkLocationUnavailable = false
+        isLoadingWalk = true
+        viewModelScope.launch {
+            try {
+                walkFromHere = estimationRepository.walkFromHere(location, firstStop)
+            } finally {
+                isLoadingWalk = false
+            }
+        }
+    }
+
+    /** The map, plus the walk from the user's position when there is one. */
+    val mapDataWithWalk: RouteMapData?
+        get() {
+            val base = mapData ?: return null
+            val walk = walkFromHere ?: return base
+            return base.copy(walks = base.walks + de.mvvroute.app.domain.model.RouteMapWalk(walk.path))
+        }
+
     fun togglePinned() {
         val current = route ?: return
         viewModelScope.launch {

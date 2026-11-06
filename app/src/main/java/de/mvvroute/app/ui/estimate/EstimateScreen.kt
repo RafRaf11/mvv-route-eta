@@ -89,6 +89,7 @@ import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 
 private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
@@ -150,6 +151,9 @@ private fun Context.addJourneyToCalendar(routeName: String, estimate: RouteEstim
 /** Live MVG detail per leg (notices, platforms, arrival delay), aligned with the shown legs. */
 private val LocalLegLiveDetails = androidx.compose.runtime.compositionLocalOf<List<LegLiveDetail?>> { emptyList() }
 
+/** The estimate screen's ViewModel, for the walk-from-here card deep in the list. */
+private val LocalEstimateViewModel = androidx.compose.runtime.compositionLocalOf<EstimateViewModel?> { null }
+
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
@@ -168,7 +172,10 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
     val shareTitle = stringResource(R.string.estimate_share_title)
     val successResult = viewModel.displayResult as? RouteEstimateResult.Success
 
-    androidx.compose.runtime.CompositionLocalProvider(LocalLegLiveDetails provides viewModel.liveLegDetails) {
+    androidx.compose.runtime.CompositionLocalProvider(
+        LocalLegLiveDetails provides viewModel.liveLegDetails,
+        LocalEstimateViewModel provides viewModel,
+    ) {
     Scaffold(
         topBar = {
             TopAppBar(
@@ -294,7 +301,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
                         EstimateSuccess(
                             result.estimate,
                             viewModel.lineColors,
-                            viewModel.mapData,
+                            viewModel.mapDataWithWalk,
                             viewModel.legStopDetails,
                             viewModel.legTransfers,
                             viewModel.isLoadingDetails,
@@ -335,6 +342,7 @@ private fun EstimateSuccess(
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
         item { RouteSummaryCard(estimate, lineColors) }
+        item { WalkFromHereCard(estimate) }
 
         itemsIndexed(estimate.legEstimates) { index, legEstimate ->
             // The transfer belongs to the gap before this leg, so it renders above it.
@@ -1053,5 +1061,91 @@ private fun NoticeChip(text: String) {
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 8.dp),
         )
+    }
+}
+
+/**
+ * "6 min walk (377 m) from Oberanger 9 · leave by 23:03" - the walk from the user's position to
+ * the first stop. Location is read only when the button is tapped.
+ */
+@Composable
+private fun WalkFromHereCard(estimate: RouteEstimate) {
+    val viewModel = LocalEstimateViewModel.current ?: return
+    val context = LocalContext.current
+    val scope = androidx.compose.runtime.rememberCoroutineScope()
+    val locationProvider = remember(context) { DeviceLocationProvider(context) }
+    val locate: () -> Unit = {
+        scope.launch { viewModel.loadWalkFromHere(locationProvider.currentLocation()) }
+    }
+    val permissionLauncher = rememberLauncherForActivityResult(
+        ActivityResultContracts.RequestMultiplePermissions(),
+    ) { granted ->
+        if (granted.values.any { it }) locate() else viewModel.loadWalkFromHere(null)
+    }
+
+    val walk = viewModel.walkFromHere
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_walk),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.primary,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
+            when {
+                walk != null -> {
+                    val leaveBy = estimate.effectiveDeparture.minusMinutes(walk.minutes.toLong())
+                    val minutesLeft = Duration.between(LocalDateTime.now(MUNICH_ZONE), leaveBy).toMinutes()
+                    Text(
+                        if (walk.fromLabel != null) {
+                            stringResource(R.string.walk_from_here_named, walk.minutes, walk.metres, walk.fromLabel)
+                        } else {
+                            stringResource(R.string.walk_from_here, walk.minutes, walk.metres)
+                        },
+                        style = MaterialTheme.typography.bodyMedium,
+                    )
+                    Text(
+                        when {
+                            minutesLeft > 0 -> stringResource(R.string.walk_leave_by, leaveBy.format(timeFormatter), minutesLeft)
+                            minutesLeft == 0L -> stringResource(R.string.walk_leave_now)
+                            else -> stringResource(R.string.walk_too_late, leaveBy.format(timeFormatter))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        fontWeight = FontWeight.Bold,
+                        color = if (minutesLeft >= 0) MvvOnTime else MaterialTheme.colorScheme.error,
+                    )
+                    if (!walk.routed) {
+                        Text(
+                            stringResource(R.string.walk_straight_line_note),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                }
+                viewModel.walkLocationUnavailable -> Text(
+                    stringResource(R.string.walk_no_location),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+                else -> Text(
+                    stringResource(R.string.walk_from_here_prompt, estimate.legEstimates.first().leg.boardStopName),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
+        if (viewModel.isLoadingWalk) {
+            CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+        } else {
+            androidx.compose.material3.TextButton(
+                onClick = {
+                    if (locationProvider.hasPermission()) locate()
+                    else permissionLauncher.launch(DeviceLocationProvider.PERMISSIONS)
+                },
+            ) { Text(stringResource(if (walk == null) R.string.walk_from_here_button else R.string.walk_update_button)) }
+        }
     }
 }

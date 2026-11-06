@@ -35,6 +35,32 @@ class DeviceLocationProvider(private val context: Context) {
             ?.let { MapPoint(it.latitude, it.longitude) }
     }
 
+    /**
+     * A fresh position where the system can give one quickly (Android 11+), else the last known
+     * one. Null without permission or any fix.
+     */
+    @SuppressLint("MissingPermission") // Guarded by hasPermission().
+    suspend fun currentLocation(timeoutMillis: Long = 8_000): MapPoint? {
+        if (!hasPermission()) return null
+        val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return lastKnownLocation()
+        if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return lastKnownLocation()
+        val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+            .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
+            ?: return lastKnownLocation()
+        val fresh = kotlinx.coroutines.withTimeoutOrNull(timeoutMillis) {
+            kotlinx.coroutines.suspendCancellableCoroutine<android.location.Location?> { continuation ->
+                val cancel = android.os.CancellationSignal()
+                continuation.invokeOnCancellation { cancel.cancel() }
+                runCatching {
+                    manager.getCurrentLocation(provider, cancel, context.mainExecutor) { location ->
+                        if (continuation.isActive) continuation.resumeWith(Result.success(location))
+                    }
+                }.onFailure { if (continuation.isActive) continuation.resumeWith(Result.success(null)) }
+            }
+        }
+        return fresh?.let { MapPoint(it.latitude, it.longitude) } ?: lastKnownLocation()
+    }
+
     companion object {
         val PERMISSIONS = arrayOf(Manifest.permission.ACCESS_COARSE_LOCATION, Manifest.permission.ACCESS_FINE_LOCATION)
     }

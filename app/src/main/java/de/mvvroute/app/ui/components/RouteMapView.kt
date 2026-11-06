@@ -170,7 +170,9 @@ fun RouteMapView(
 
             if (fittedRoute[0] !== mapData) {
                 fittedRoute[0] = mapData
-                val points = mapData.stops.map { GeoPoint(it.point.lat, it.point.lon) }
+                // Stops plus walks, so a walk from the user's position is in view too.
+                val points = (mapData.stops.map { it.point } + mapData.walks.flatMap { it.points })
+                    .map { GeoPoint(it.lat, it.lon) }
                 if (points.isNotEmpty()) {
                     val box = BoundingBox.fromGeoPoints(points).increaseByScale(1.3f)
                     // Only fit once the view has a real size: osmdroid's zoom maths on a detached or

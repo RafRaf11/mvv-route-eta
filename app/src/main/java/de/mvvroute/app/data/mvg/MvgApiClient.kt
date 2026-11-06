@@ -77,6 +77,25 @@ class MvgApiClient(
         execute(url)
     }
 
+    /** Journeys from a coordinate (e.g. the user's position) to a station, by [transportTypes]. */
+    suspend fun routesFromLocation(
+        latitude: Double,
+        longitude: Double,
+        destinationGlobalId: String,
+        departureUtc: String,
+        transportTypes: List<String>,
+    ): List<MvgConnection> = withContext(Dispatchers.IO) {
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegment("routes")
+            .addQueryParameter("originLatitude", latitude.toString())
+            .addQueryParameter("originLongitude", longitude.toString())
+            .addQueryParameter("destinationStationGlobalId", destinationGlobalId)
+            .addQueryParameter("routingDateTime", departureUtc)
+            .addQueryParameter("transportTypes", transportTypes.joinToString(","))
+            .build()
+        execute(url)
+    }
+
     private inline fun <reified T> execute(url: okhttp3.HttpUrl): List<T> {
         val request = Request.Builder()
             .url(url)

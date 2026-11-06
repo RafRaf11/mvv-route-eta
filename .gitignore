@@ -4,6 +4,10 @@
 *.apk
 *.aab
 
+# Release signing (the debug key in app/keystore/ is deliberately committed)
+keystore.properties
+*.jks
+
 # Gradle
 .gradle/
 gradle-app.setting

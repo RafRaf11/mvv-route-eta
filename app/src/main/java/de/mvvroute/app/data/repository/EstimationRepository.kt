@@ -43,6 +43,9 @@ import kotlin.math.abs
 /** Everything in this app that isn't explicitly UTC is assumed to be this zone - matching both the GTFS feed and the MVG API. */
 val MUNICH_ZONE: ZoneId = ZoneId.of("Europe/Berlin")
 
+/** Walks shorter than this (a cross-platform change) aren't worth a dotted line. */
+private const val MIN_DRAWN_WALK_METRES = 25.0
+
 /** How long fetched live departures are reused before asking MVG again. */
 private const val DEPARTURES_CACHE_MILLIS = 30_000L
 
@@ -252,8 +255,19 @@ class EstimationRepository(
                 .map { pending -> async { RouteMapSegment(pending.lineShortName, alignmentFor(pending)) } }
                 .awaitAll()
         }
+        val walks = coroutineScope {
+            pendingSegments.zipWithNext()
+                .filter { (a, b) -> b.legIndex == a.legIndex + 1 }
+                .map { (a, b) ->
+                    val from = segments[pendingSegments.indexOf(a)].points.last()
+                    val to = segments[pendingSegments.indexOf(b)].points.first()
+                    async { walkBetween(a, b, from, to, allowNetwork = true) }
+                }
+                .awaitAll()
+                .filterNotNull()
+        }
         RouteMapResult(
-            mapData = if (segments.isEmpty()) null else RouteMapData(segments, snapStopsToLines(stops, segments)),
+            mapData = if (segments.isEmpty()) null else RouteMapData(segments, snapStopsToLines(stops, segments), walks),
             stopDetailsPerLeg = stopDetails,
         )
     }
@@ -281,8 +295,18 @@ class EstimationRepository(
             val cached = alignmentCache[pending.lineShortName to pending.stopPoints] ?: readStoredAlignment(pending)
             RouteMapSegment(pending.lineShortName, cached ?: pending.stopPoints)
         }
+        val walks = pendingSegments.zipWithNext()
+            .filter { (a, b) -> b.legIndex == a.legIndex + 1 }
+            .mapNotNull { (a, b) ->
+                walkBetween(
+                    a, b,
+                    segments[pendingSegments.indexOf(a)].points.last(),
+                    segments[pendingSegments.indexOf(b)].points.first(),
+                    allowNetwork = false,
+                )
+            }
         RouteMapResult(
-            mapData = if (segments.isEmpty()) null else RouteMapData(segments, snapStopsToLines(stops, segments)),
+            mapData = if (segments.isEmpty()) null else RouteMapData(segments, snapStopsToLines(stops, segments), walks),
             stopDetailsPerLeg = stopDetails,
         )
     }
@@ -325,7 +349,7 @@ class EstimationRepository(
 
         val pendingSegments = mutableListOf<PendingSegment>()
         val stopDetails = mutableListOf<LegStopDetail?>()
-        for (legEstimate in estimate.legEstimates) {
+        for ((legIndex, legEstimate) in estimate.legEstimates.withIndex()) {
             val leg = legEstimate.leg
             val query = TripStopQuery(legEstimate.tripId, leg.boardStopId, leg.alightStopId)
             val calls = stationSequenceByQuery[query]?.takeIf { it.size >= 2 }
@@ -359,6 +383,7 @@ class EstimationRepository(
             val drawnLine = info?.lineShortName?.takeIf { it.isNotBlank() && isAnySBahn(leg.lineShortName) }
                 ?: leg.lineShortName
             pendingSegments += PendingSegment(
+                legIndex = legIndex,
                 lineShortName = drawnLine,
                 stopPoints = stopPoints,
                 routeType = info?.routeType,
@@ -373,6 +398,7 @@ class EstimationRepository(
 
     /** A leg's stops resolved and waiting for its line geometry to be looked up. */
     private data class PendingSegment(
+        val legIndex: Int,
         val lineShortName: String,
         val stopPoints: List<MapPoint>,
         val routeType: Int?,
@@ -412,6 +438,98 @@ class EstimationRepository(
             .firstOrNull { it.size >= 2 }
     }
 
+    /**
+     * The walk between two consecutive legs, as MVG's planner draws it: the in-station path from
+     * one platform to the next, or a footpath between two stations. Falls back to a straight
+     * dotted hop between the two lines' ends. Null when the change needs no visible walk.
+     */
+    private suspend fun walkBetween(
+        arriving: PendingSegment,
+        departing: PendingSegment,
+        from: MapPoint,
+        to: MapPoint,
+        allowNetwork: Boolean,
+    ): de.mvvroute.app.domain.model.RouteMapWalk? {
+        val key = "walk|${arriving.lineShortName}|${arriving.boardStopId}|${arriving.alightStopId}|" +
+            "${departing.lineShortName}|${departing.boardStopId}|${departing.alightStopId}"
+        val file = cacheFile(key)
+        val stored = readPoints(file)
+        val path = stored
+            ?: if (allowNetwork) mvgWalkFor(arriving, departing)?.also { writePoints(file, it) } else null
+
+        // Join the walk onto both lines so the dotted path reads as one continuous route.
+        val points = buildList {
+            add(from)
+            path?.let { addAll(it) }
+            add(to)
+        }.fold(mutableListOf<MapPoint>()) { acc, p ->
+            if (acc.isEmpty() || de.mvvroute.app.domain.model.metresBetween(acc.last(), p) > 1.0) acc += p
+            acc
+        }
+        val length = points.zipWithNext().sumOf { (a, b) -> de.mvvroute.app.domain.model.metresBetween(a, b) }
+        return if (points.size >= 2 && length >= MIN_DRAWN_WALK_METRES) de.mvvroute.app.domain.model.RouteMapWalk(points) else null
+    }
+
+    private suspend fun mvgWalkFor(arriving: PendingSegment, departing: PendingSegment): List<MapPoint>? {
+        fun matches(part: de.mvvroute.app.data.mvg.MvgConnectionPart, pending: PendingSegment): Boolean {
+            val label = part.line?.label.orEmpty()
+            val sameLine = label == pending.lineShortName ||
+                (isAnySBahn(pending.lineShortName) && isNumberedSBahn(label))
+            return sameLine && part.from?.stationGlobalId == pending.boardStopId &&
+                part.to?.stationGlobalId == pending.alightStopId
+        }
+        fun decode(polyline: String?) =
+            polyline?.takeIf { it.isNotBlank() }?.let { de.mvvroute.app.domain.model.RouteGeometry.decodePolyline(it) }.orEmpty()
+
+        // 1) A planner journey that rides both legs: its interchange path is the real walk.
+        val departureUtc = arriving.departure.minusMinutes(2).atZone(MUNICH_ZONE).toInstant().toString()
+        val bothLegs = runCatching {
+            mvgApiClient.routes(arriving.boardStopId, departing.alightStopId, departureUtc)
+        }.getOrNull().orEmpty()
+        for (connection in bothLegs) {
+            val parts = connection.parts
+            val first = parts.indexOfFirst { matches(it, arriving) }
+            if (first < 0) continue
+            val next = (first + 1 until parts.size).firstOrNull { parts[it].line?.transportType != "PEDESTRIAN" } ?: continue
+            if (!matches(parts[next], departing)) continue
+            val walk = decode(parts[first].interchangePathPolyline) +
+                (first + 1 until next).flatMap { decode(parts[it].pathPolyline) }
+            if (walk.size >= 2) return walk
+        }
+
+        // 2) Between two different stations: a walking-only journey between them.
+        if (arriving.alightStopId != departing.boardStopId) {
+            val arrivalUtc = arriving.departure.atZone(MUNICH_ZONE).toInstant().toString()
+            val footOnly = runCatching {
+                mvgApiClient.routes(arriving.alightStopId, departing.boardStopId, arrivalUtc)
+            }.getOrNull().orEmpty()
+                .firstOrNull { c -> c.parts.isNotEmpty() && c.parts.all { it.line?.transportType == "PEDESTRIAN" } }
+            val walk = footOnly?.parts?.flatMap { decode(it.pathPolyline) }.orEmpty()
+            if (walk.size >= 2) return walk
+        }
+        return null
+    }
+
+    private fun cacheFile(key: String): File {
+        val digest = java.security.MessageDigest.getInstance("SHA-1").digest(key.toByteArray())
+        return File(alignmentDir, digest.joinToString("") { "%02x".format(it) } + ".txt")
+    }
+
+    private fun readPoints(file: File): List<MapPoint>? = runCatching {
+        if (!file.isFile) return null
+        file.readLines().mapNotNull { line ->
+            val parts = line.split(',')
+            if (parts.size == 2) MapPoint(parts[0].toDouble(), parts[1].toDouble()) else null
+        }.takeIf { it.size >= 2 }
+    }.getOrNull()
+
+    private fun writePoints(file: File, points: List<MapPoint>) {
+        runCatching {
+            alignmentDir.mkdirs()
+            file.writeText(points.joinToString("\n") { "${it.lat},${it.lon}" })
+        }
+    }
+
     private fun alignmentFile(pending: PendingSegment): File {
         val key = pending.lineShortName + "|" + pending.stopPoints.joinToString(";") {
             "%.5f,%.5f".format(java.util.Locale.ROOT, it.lat, it.lon)
@@ -449,7 +567,9 @@ class EstimationRepository(
      * lifetime and every failure simply falls through to the next option.
      */
     private suspend fun alignmentFor(pending: PendingSegment): List<MapPoint> {
-        val (lineShortName, stopPoints, routeType) = pending
+        val lineShortName = pending.lineShortName
+        val stopPoints = pending.stopPoints
+        val routeType = pending.routeType
         val cacheKey = lineShortName to stopPoints
         alignmentCache[cacheKey]?.let { return it }
         readStoredAlignment(pending)?.let { stored ->

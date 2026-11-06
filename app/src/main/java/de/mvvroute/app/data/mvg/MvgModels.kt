@@ -42,6 +42,8 @@ data class MvgConnectionPart(
     val line: MvgConnectionLine? = null,
     /** Google encoded-polyline path of the vehicle's actual route - what MVG's own map draws. */
     val pathPolyline: String = "",
+    /** Walk from this part's arrival platform to the next part's departure platform, if any. */
+    val interchangePathPolyline: String? = null,
 )
 
 @Serializable

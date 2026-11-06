@@ -13,4 +13,11 @@ data class MapStop(val name: String, val point: MapPoint)
  */
 data class RouteMapSegment(val lineShortName: String, val points: List<MapPoint>)
 
-data class RouteMapData(val segments: List<RouteMapSegment>, val stops: List<MapStop>)
+/** Where a change between legs is walked: the dotted line on the map, the way the official app shows it. */
+data class RouteMapWalk(val points: List<MapPoint>)
+
+data class RouteMapData(
+    val segments: List<RouteMapSegment>,
+    val stops: List<MapStop>,
+    val walks: List<RouteMapWalk> = emptyList(),
+)

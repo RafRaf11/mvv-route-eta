@@ -127,6 +127,23 @@ fun RouteMapView(
 
             stopMarkers.clear()
             labelsShown[0] = mapView.zoomLevelDouble >= LABEL_MIN_ZOOM
+            // Walks between legs: white dots with a dark edge, the official app's footpath style.
+            val density = context.resources.displayMetrics.density
+            for (walk in mapData.walks) {
+                val geo = walk.points.map { GeoPoint(it.lat, it.lon) }
+                for ((width, color) in listOf(7f * density to Color.parseColor("#661B2333"), 4.5f * density to Color.WHITE)) {
+                    mapView.overlays.add(
+                        Polyline(mapView).apply {
+                            setPoints(geo)
+                            outlinePaint.color = color
+                            outlinePaint.strokeWidth = width
+                            outlinePaint.strokeCap = Paint.Cap.ROUND
+                            outlinePaint.pathEffect = android.graphics.DashPathEffect(floatArrayOf(0f, 9f * density), 0f)
+                        },
+                    )
+                }
+            }
+
             for (stop in mapData.stops) {
                 val icon = labelIconCache.getOrPut(stop.name) { labeledStopIcon(context, stop.name) }
                 val marker = Marker(mapView).apply {

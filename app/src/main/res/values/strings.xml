@@ -92,6 +92,10 @@
     <string name="saved_place_name_label">Name, e.g. Home</string>
     <string name="saved_place_save">Save</string>
     <string name="settings_places_header">Saved places</string>
+    <string name="settings_backup_header">Backup</string>
+    <string name="settings_backup_description">Save your routes and places to a file, e.g. before reinstalling, and load them back. Importing adds to what\'s here and skips routes you already have.</string>
+    <string name="settings_backup_export">Export</string>
+    <string name="settings_backup_import">Import</string>
     <string name="settings_places_empty">None yet. Save one from a route\'s start or finish address, or add one here.</string>
     <string name="settings_places_delete_cd">Delete %1$s</string>
     <string name="settings_places_add">Add place</string>

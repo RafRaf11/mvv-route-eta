@@ -8,6 +8,9 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.material3.DropdownMenu
 import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.OutlinedButton
@@ -47,7 +50,16 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             container.themePreferences,
             container.savedPlaceRepository,
             container.stopSearchRepository,
+            container.backupRepository,
+            container.widgetUpdater,
         )
+    }
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.exportTo(context.contentResolver, uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importFrom(context.contentResolver, uri)
     }
     val themeMode by viewModel.themeMode.collectAsState()
 
@@ -106,6 +118,32 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
                 style = MaterialTheme.typography.bodySmall,
                 modifier = Modifier.padding(top = 16.dp),
             )
+
+            Text(
+                stringResource(R.string.settings_backup_header),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 24.dp),
+            )
+            Text(
+                stringResource(R.string.settings_backup_description),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { exportLauncher.launch(viewModel.backupFileName) },
+                    enabled = !viewModel.isBackupBusy,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.settings_backup_export)) }
+                OutlinedButton(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    enabled = !viewModel.isBackupBusy,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.settings_backup_import)) }
+            }
+            viewModel.backupMessage?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            }
 
             Text(
                 stringResource(R.string.settings_attribution_header),

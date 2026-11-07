@@ -13,6 +13,12 @@ import de.mvvroute.app.data.repository.GtfsSyncRepository
 import java.time.LocalDate
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import android.content.ContentResolver
+import android.net.Uri
+import de.mvvroute.app.data.backup.BackupFormatException
+import de.mvvroute.app.data.backup.BackupRepository
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.withContext
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import de.mvvroute.app.data.repository.SavedPlaceRepository
@@ -28,7 +34,64 @@ class SettingsViewModel(
     private val themePreferences: ThemePreferences,
     private val savedPlaceRepository: SavedPlaceRepository? = null,
     private val stopSearchRepository: StopSearchRepository? = null,
+    private val backupRepository: BackupRepository? = null,
+    private val widgetUpdater: () -> Unit = {},
 ) : ViewModel() {
+
+    /** The outcome of the last export or import, shown under the buttons. */
+    var backupMessage by mutableStateOf<String?>(null)
+        private set
+    var isBackupBusy by mutableStateOf(false)
+        private set
+
+    /** The name offered when saving a backup, e.g. "mvv-routes-2026-11-07.json". */
+    val backupFileName: String get() = "mvv-routes-${LocalDate.now()}.json"
+
+    fun exportTo(resolver: ContentResolver, uri: Uri) {
+        val repository = backupRepository ?: return
+        runBackup {
+            val text = repository.exportJson()
+            withContext(Dispatchers.IO) {
+                resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("Couldn't open the file")
+            }
+            "Saved your routes and places to the backup file."
+        }
+    }
+
+    fun importFrom(resolver: ContentResolver, uri: Uri) {
+        val repository = backupRepository ?: return
+        runBackup {
+            val text = withContext(Dispatchers.IO) {
+                resolver.openInputStream(uri)?.use { it.readBytes().decodeToString() } ?: error("Couldn't open the file")
+            }
+            val summary = repository.importJson(text)
+            widgetUpdater()
+            buildString {
+                append("Imported ${summary.routesAdded} route(s)")
+                if (summary.routesSkipped > 0) append(", skipped ${summary.routesSkipped} you already have")
+                append(" and ${summary.placesAdded} place(s).")
+                if (summary.unmatchedLines.isNotEmpty()) {
+                    append(" Not in the current timetable: ${summary.unmatchedLines.joinToString(", ")}.")
+                }
+            }
+        }
+    }
+
+    private fun runBackup(work: suspend () -> String) {
+        isBackupBusy = true
+        backupMessage = null
+        viewModelScope.launch {
+            backupMessage = try {
+                work()
+            } catch (e: BackupFormatException) {
+                "That file isn't a backup from this app (${e.message})."
+            } catch (e: Exception) {
+                "Backup failed: ${e.message ?: e::class.simpleName}"
+            } finally {
+                isBackupBusy = false
+            }
+        }
+    }
 
     // Saved places: the list, and the "add a place" form.
     var savedPlaces by mutableStateOf<List<SavedPlace>>(emptyList())

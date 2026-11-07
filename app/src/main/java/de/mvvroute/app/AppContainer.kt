@@ -45,6 +45,9 @@ class AppContainer(private val application: Application) {
         cacheDao = db.gtfsCacheDao(),
         downloader = GtfsDownloader(httpClient),
     )
+    val backupRepository by lazy {
+        de.mvvroute.app.data.backup.BackupRepository(routeRepository, savedPlaceRepository, gtfsSyncRepository)
+    }
     val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao(), mvgApiClient = mvgApiClient)
     val themePreferences = ThemePreferences(application)
     val recentRoutePreferences = RecentRoutePreferences(application)

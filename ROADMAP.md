@@ -87,21 +87,24 @@ plus a debug build on every push.
 - [ ] Route health: "Home to Work" (with the "U" shuttle) shows "Line U (Goetheplatz –
       Implerstraße) runs only until 26 Nov · hardly runs on ..."; "Plan again" opens the editor
       with Home and Work filled in and the search running; saving keeps the favourite
+- [ ] Walking pace: Slow makes "Leave by" earlier and walks longer; widgets follow
+- [ ] "From here": after it, the estimate only offers trains reachable from your position
+- [ ] Alternative "Save as route": the new route appears in the list with the alternative's
+      legs and the same addresses; the old route is unchanged
+- [ ] Weekday-only buses no longer show "hardly runs on Sat, Sun"
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
 
-Done since the last list: widget countdown, repeating alerts, using a picked alternative,
-saved places, backup export/import, and a small release build (CHANGELOG 19-23). Ideas next:
+Everything from the previous list is done (CHANGELOG 26-30). Publishing to the Play Store
+was looked at and decided against: it would need a rebrand away from MVV, permission for or a
+replacement of MVG's unofficial API, a map tile provider, a German translation and dropping
+`USE_EXACT_ALARM`. Smaller ideas if wanted:
 
-1. **Repository tests with an in-memory Room database** (Robolectric) for `EstimationRepository`
-   end to end, plus the address walks and the backup import.
-2. **Save a used alternative as a new route**, for a detour that turns out to be better.
-3. **Walking speed setting**: walks use MVG's average pace and 1.1 m/s for straight lines.
-4. **Walk from your GPS position into "now"**: done for saved start addresses; the ad-hoc walk
-   from your position still only shows "leave by".
-5. **A real release key** only matters for publishing to a store: the release build is signed
-   with the pinned key (see "Signing"), so switching needs no uninstall.
+1. **Merge legs that stay on the same train**: a planned "U6 › U6" through a station could be
+   one leg.
+2. **A German translation**, if anyone else is to use the app.
+3. **Instrumented UI tests** once a device or emulator is available.
 
 ### Not buildable with the data available
 
@@ -296,6 +299,25 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **Plan again** opens the editor (`routeEdit/{id}?replan=true`) with the planner set to the
   route's start address or first stop and finish address or last stop, and searches at once.
   Saving keeps the route's id, so its favourite and alerts stay.
+
+### Walking pace, walks from here, saving alternatives, tests
+- **Walking pace** (`WalkingPace`, Settings): walk times are *stored* at MVG's average pace and
+  *scaled when read* - in `RouteEndpoint.walkMinutesFor`, `legTransfer` and
+  `EstimationRepository.walkFromHere` - so every user of them (estimate, "leave by", widgets,
+  alerts, repeating alerts) follows the setting without re-measuring. `WalkingPace.current` is a
+  process-wide value set by `WalkingPreferences` when the container is created, which also
+  covers widget workers and alarm receivers.
+- **"From here" feeds "now"**: once the walk from the user's position is known, the estimate
+  searches again from now + that walk (`estimateNow(..., walkFromHereMinutes)`), taking
+  priority over a saved start address.
+- **Save as route** (from the alternative banner) saves the legs on screen - kept saved legs
+  plus the alternative's MVG rides - as a new route, re-measuring address walks and matching it
+  against the timetable like a normal save.
+- **Weekend-only thin service isn't reported** for lines that keep running: that's just a
+  weekday line. Thin weekdays, and thin days of an ending line, still are.
+- **Robolectric tests** (`RepositoryDatabaseTest`) run the repositories against an in-memory
+  Room database on the JVM, with MVG pointed at a closed port. Robolectric downloads an Android
+  runtime jar on first run, so the first test run needs network access.
 
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform

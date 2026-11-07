@@ -70,10 +70,20 @@ class RouteHealthTest {
     }
 
     @Test
-    fun `a bus without weekend service is thin at the weekend but doesn't end`() {
-        val notice = RouteHealth.check(listOf(bus), candidates, calendar, today).single()
+    fun `a bus that only runs on weekdays isn't worth a warning`() {
+        assertTrue(RouteHealth.check(listOf(bus), candidates, calendar, today).isEmpty())
+    }
+
+    @Test
+    fun `a line that keeps running but is thin on a weekday is still mentioned`() {
+        val tuesdayGap = ServiceCalendar(
+            listOf(CalendarRule("u6-no-tue", everyDay - TUESDAY, date(1), date(14, 12))),
+            emptyList(),
+        )
+        val leg = u6.copy(id = 9)
+        val notice = RouteHealth.check(listOf(leg), mapOf(leg to trips("u6-no-tue", 50)), tuesdayGap, today).single()
         assertNull(notice.endsOn)
-        assertEquals(listOf(date(7), date(8)), notice.thinDays)
+        assertEquals(listOf(date(10)), notice.thinDays)
     }
 
     @Test

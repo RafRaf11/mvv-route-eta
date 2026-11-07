@@ -1222,21 +1222,72 @@ private fun ServiceNoticesCard(
 private fun AlternativeInUseBanner() {
     val viewModel = LocalEstimateViewModel.current ?: return
     val from = viewModel.alternativeInUseFrom ?: return
+    var naming by remember { mutableStateOf(false) }
     Card(
         modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
         colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
     ) {
-        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp)) {
             Text(
                 stringResource(R.string.alternatives_in_use, from),
                 style = MaterialTheme.typography.bodyMedium,
                 color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.weight(1f),
+                modifier = Modifier.padding(end = 8.dp),
             )
-            androidx.compose.material3.TextButton(onClick = viewModel::backToSavedRoute) {
-                Text(stringResource(R.string.alternatives_back))
+            viewModel.savedAlternativeMessage?.let {
+                Text(
+                    it,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(top = 4.dp, end = 8.dp),
+                )
+            }
+            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
+                if (viewModel.savedAlternativeMessage == null) {
+                    androidx.compose.material3.TextButton(
+                        onClick = { naming = true },
+                        enabled = !viewModel.isSavingAlternative,
+                    ) { Text(stringResource(R.string.alternatives_save_as_route)) }
+                }
+                androidx.compose.material3.TextButton(onClick = viewModel::backToSavedRoute) {
+                    Text(stringResource(R.string.alternatives_back))
+                }
             }
         }
+    }
+    if (naming) {
+        var name by remember { mutableStateOf(viewModel.suggestedAlternativeName) }
+        androidx.compose.material3.AlertDialog(
+            onDismissRequest = { naming = false },
+            title = { Text(stringResource(R.string.alternatives_save_title)) },
+            text = {
+                Column {
+                    Text(
+                        stringResource(R.string.alternatives_save_text),
+                        style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(bottom = 8.dp),
+                    )
+                    androidx.compose.material3.OutlinedTextField(
+                        value = name,
+                        onValueChange = { name = it },
+                        label = { Text(stringResource(R.string.route_edit_name_label)) },
+                        singleLine = true,
+                    )
+                }
+            },
+            confirmButton = {
+                androidx.compose.material3.TextButton(
+                    onClick = {
+                        viewModel.saveAlternativeAsRoute(name)
+                        naming = false
+                    },
+                    enabled = name.isNotBlank(),
+                ) { Text(stringResource(R.string.saved_place_save)) }
+            },
+            dismissButton = {
+                androidx.compose.material3.TextButton(onClick = { naming = false }) { Text(stringResource(R.string.alert_close)) }
+            },
+        )
     }
 }
 
@@ -1379,7 +1430,9 @@ private fun WalkFromHereCard(estimate: RouteEstimate) {
         Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
             when {
                 walk != null -> {
-                    val leaveBy = estimate.effectiveDeparture.minusMinutes(walk.minutes.toLong())
+                    // The same rule as "leave by" for a start address: the walk plus the boarding buffer.
+                    val buffer = estimate.legEstimates.first().leg.minTransferMinutes
+                    val leaveBy = estimate.effectiveDeparture.minusMinutes((walk.minutes + buffer).toLong())
                     val minutesLeft = Duration.between(LocalDateTime.now(MUNICH_ZONE), leaveBy).toMinutes()
                     Text(
                         if (walk.fromLabel != null) {
@@ -1398,6 +1451,11 @@ private fun WalkFromHereCard(estimate: RouteEstimate) {
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = if (minutesLeft >= 0) MvvOnTime else MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        stringResource(R.string.walk_from_here_applied),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (!walk.routed) {
                         Text(

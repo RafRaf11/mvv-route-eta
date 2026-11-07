@@ -123,6 +123,50 @@ class EstimateViewModel(
         }
     }
 
+    /** The outcome of "Save as route", shown in the banner. */
+    var savedAlternativeMessage by mutableStateOf<String?>(null)
+        private set
+    var isSavingAlternative by mutableStateOf(false)
+        private set
+
+    /** A name to offer for the alternative as a route, e.g. "Home to Work via Marienplatz". */
+    val suggestedAlternativeName: String
+        get() = listOfNotNull(route?.name, alternativeInUseFrom?.let { "via $it" }).joinToString(" ")
+
+    /**
+     * Saves the trip on screen - the saved legs up to the change, then the alternative's rides -
+     * as a new route called [name], with the same start and finish addresses. The route on
+     * screen stays as it is.
+     */
+    fun saveAlternativeAsRoute(name: String) {
+        val current = route ?: return
+        val estimate = (result as? RouteEstimateResult.Success)?.estimate ?: return
+        if (alternativeInUseFrom == null || name.isBlank()) return
+        isSavingAlternative = true
+        viewModelScope.launch {
+            try {
+                val draft = PreferredRoute(
+                    name = name.trim(),
+                    legs = estimate.legEstimates.map { it.leg.copy(id = 0) },
+                    start = current.start,
+                    finish = current.finish,
+                )
+                // The ends may have moved (another last stop), so the walks are measured again.
+                val saved = routeRepository.saveRoute(estimationRepository.withEndpointWalks(draft))
+                val unmatched = gtfsSyncRepository.importCandidatesFor(saved.legs)
+                savedAlternativeMessage = if (unmatched.isEmpty()) {
+                    "Saved as \"${saved.name}\" in your routes."
+                } else {
+                    "Saved as \"${saved.name}\", but these lines aren't in the timetable: ${unmatched.joinToString(", ")}."
+                }
+            } catch (e: Exception) {
+                savedAlternativeMessage = "Couldn't save: ${e.message ?: e::class.simpleName}"
+            } finally {
+                isSavingAlternative = false
+            }
+        }
+    }
+
     /** Back from a picked alternative to the saved route's next connection. */
     fun backToSavedRoute() = estimateNow()
 
@@ -150,6 +194,8 @@ class EstimateViewModel(
             } finally {
                 isLoadingWalk = false
             }
+            // Only offer trains that can still be reached on foot from here.
+            if (walkFromHere != null) estimateNow()
         }
     }
 
@@ -353,7 +399,7 @@ class EstimateViewModel(
         }
     }
 
-    fun estimateNow() = runEstimate { route, live -> estimationRepository.estimateNow(route, live) }
+    fun estimateNow() = runEstimate { route, live -> estimationRepository.estimateNow(route, live, walkFromHere?.minutes) }
 
     /** The next connection after the one on screen. */
     fun showLater() {
@@ -386,6 +432,7 @@ class EstimateViewModel(
         estimateJob?.cancel()
         alternativeInUseFrom = null
         alternativeStopDetails = null
+        savedAlternativeMessage = null
         estimateJob = viewModelScope.launch {
             isLoading = true
             noEarlierConnection = false

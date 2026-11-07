@@ -37,6 +37,7 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.mvvroute.app.R
 import de.mvvroute.app.data.preferences.ThemeMode
+import de.mvvroute.app.domain.model.WalkingPace
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.BottomTab
 import de.mvvroute.app.ui.components.MvvBottomNavBar
@@ -52,6 +53,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             container.stopSearchRepository,
             container.backupRepository,
             container.widgetUpdater,
+            container.walkingPreferences,
         )
     }
     val context = LocalContext.current
@@ -98,6 +100,11 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
                 ThemeModeChip(ThemeMode.SYSTEM, stringResource(R.string.theme_mode_system), themeMode, viewModel::setThemeMode)
                 ThemeModeChip(ThemeMode.LIGHT, stringResource(R.string.theme_mode_light), themeMode, viewModel::setThemeMode)
                 ThemeModeChip(ThemeMode.DARK, stringResource(R.string.theme_mode_dark), themeMode, viewModel::setThemeMode)
+            }
+
+            viewModel.walkingPace?.let { paceFlow ->
+                val pace by paceFlow.collectAsState()
+                WalkingPaceSection(pace, viewModel::setWalkingPace)
             }
 
             SavedPlacesSection(viewModel)
@@ -157,6 +164,31 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             )
         }
     }
+}
+
+/** Four pace chips; walks to stops and at changes are scaled by it. */
+@OptIn(ExperimentalMaterial3Api::class, androidx.compose.foundation.layout.ExperimentalLayoutApi::class)
+@Composable
+private fun WalkingPaceSection(pace: WalkingPace, onSelect: (WalkingPace) -> Unit) {
+    Text(stringResource(R.string.settings_walking_header), style = MaterialTheme.typography.titleMedium)
+    androidx.compose.foundation.layout.FlowRow(
+        horizontalArrangement = Arrangement.spacedBy(8.dp),
+        modifier = Modifier.padding(top = 4.dp),
+    ) {
+        for ((option, label) in listOf(
+            WalkingPace.SLOW to R.string.walking_pace_slow,
+            WalkingPace.RELAXED to R.string.walking_pace_relaxed,
+            WalkingPace.NORMAL to R.string.walking_pace_normal,
+            WalkingPace.BRISK to R.string.walking_pace_brisk,
+        )) {
+            FilterChip(selected = pace == option, onClick = { onSelect(option) }, label = { Text(stringResource(label)) })
+        }
+    }
+    Text(
+        stringResource(R.string.settings_walking_description),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
+    )
 }
 
 /** The user's saved places, each deletable, and a small form to add one. */

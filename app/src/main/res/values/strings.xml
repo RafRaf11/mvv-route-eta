@@ -92,6 +92,12 @@
     <string name="saved_place_name_label">Name, e.g. Home</string>
     <string name="saved_place_save">Save</string>
     <string name="settings_places_header">Saved places</string>
+    <string name="settings_walking_header">Walking pace</string>
+    <string name="settings_walking_description">Walks to the first stop, from the last one and at changes are timed at this pace. Normal is MVG\'s average walking speed.</string>
+    <string name="walking_pace_slow">Slow</string>
+    <string name="walking_pace_relaxed">Relaxed</string>
+    <string name="walking_pace_normal">Normal</string>
+    <string name="walking_pace_brisk">Brisk</string>
     <string name="settings_backup_header">Backup</string>
     <string name="settings_backup_description">Save your routes and places to a file, e.g. before reinstalling, and load them back. Importing adds to what\'s here and skips routes you already have.</string>
     <string name="settings_backup_export">Export</string>
@@ -184,6 +190,7 @@
     <string name="walk_leave_by">Leave by %1$s – in %2$d min</string>
     <string name="walk_leave_now">Leave now</string>
     <string name="walk_too_late">You\'d have needed to leave by %1$s – try Later</string>
+    <string name="walk_from_here_applied">Times above are for trains you can still reach from here.</string>
     <string name="walk_straight_line_note">Straight-line estimate – no walking route available</string>
     <string name="walk_no_location">Couldn\'t get your location. Is location turned on?</string>
     <string name="alternatives_button">Find alternative onward connection</string>
@@ -201,4 +208,7 @@
     <string name="alternatives_use">Use for this trip</string>
     <string name="alternatives_in_use">Following an alternative from %1$s, for this trip only.</string>
     <string name="alternatives_back">Back to saved route</string>
+    <string name="alternatives_save_as_route">Save as route</string>
+    <string name="alternatives_save_title">Save as a new route</string>
+    <string name="alternatives_save_text">Saves this trip, with the alternative from the change on, as a route of its own. The current route stays as it is.</string>
 </resources>

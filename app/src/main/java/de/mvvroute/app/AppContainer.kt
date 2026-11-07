@@ -50,6 +50,8 @@ class AppContainer(private val application: Application) {
     }
     val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao(), mvgApiClient = mvgApiClient)
     val themePreferences = ThemePreferences(application)
+    /** Created eagerly: it sets the walking pace the estimate code reads. */
+    val walkingPreferences = de.mvvroute.app.data.preferences.WalkingPreferences(application)
     val recentRoutePreferences = RecentRoutePreferences(application)
     val departureAlertStore = de.mvvroute.app.alerts.DepartureAlertStore(application)
 

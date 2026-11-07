@@ -26,8 +26,9 @@ data class RouteEndpoint(
 ) {
     val point: MapPoint get() = MapPoint(lat, lon)
 
-    /** A stored walk that still matches [stopId]. */
-    fun walkMinutesFor(stopId: String): Int? = walkMinutes?.takeIf { walkStopId == stopId }
+    /** A stored walk that still matches [stopId], at the user's walking pace. */
+    fun walkMinutesFor(stopId: String): Int? =
+        walkMinutes?.takeIf { walkStopId == stopId }?.let { WalkingPace.current.scale(it) }
 }
 
 /** Minutes on foot for [metres] in a straight line, rounded up and never zero. */

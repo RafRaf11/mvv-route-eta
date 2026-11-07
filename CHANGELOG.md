@@ -196,6 +196,18 @@ optionally adjusted with live delay data.
     shortcut to each favourite; a dark map in dark mode, switchable in Settings.
 39. **No calendar button**: the estimate screen's "Add to calendar" action is removed; Share
     remains for sending the journey elsewhere.
+40. **CI and project setup**: README; dependency versions in `gradle/libs.versions.toml`;
+    Dependabot; CI validates the Gradle wrapper and runs lint, the release build and the Room
+    migration test on an emulator; version code from the git commit count; one shared HTTP
+    User-Agent; ViewModels let coroutine cancellation through; `EstimateScreen.kt` split into
+    hand-offs, maps, alert dialog and alternatives dialog files.
+41. **Toolchain upgrade**: Gradle 9.8, Android Gradle Plugin 9.5 (with its built-in Kotlin),
+    compileSdk 37, Kotlin 2.4, KSP 2.3, OkHttp 5, current androidx and Compose.
+42. **Lint clean-up**: "1 stop" / "1 Halt" and "2 routes, 1 place" use real plurals; the fused
+    location provider is only asked for on Android 12+; KTX helpers; both languages kept in app
+    bundles. Lint went from 35 warnings to 2 deliberate ones.
+43. **Device checks**: release build, Earlier/Later, S-Bahn routes, locate, "From here", saving
+    an alternative, language, reorder, shortcuts, dark map and Share confirmed on build 1.1.94/1.1.120.
 
 ## Known limitations (be aware of these)
 
@@ -238,7 +250,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-188 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+219 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),
@@ -249,7 +261,6 @@ relation clients (against a mock server), the route-geometry stitching/slicing m
 distance/walk-time/slack math, and line-color resolution.
 UI correctness is also verified on a real device after each build; CI runs the instrumented
 migration test on an emulator. Repository-level classes that wrap Room
-DAOs (`GtfsSyncRepository`, `RoutePlanningRepository`, `EstimationRepository`) aren't unit-tested
-either - that would need Robolectric or an in-memory Room database, which this project doesn't
-currently set up; their logic is exercised indirectly through the fully-tested pieces underneath
-(`GtfsDownloader`, `GtfsImporter`, `ConnectionScanRouter`) and should be checked on-device.
+DAOs are covered by `RepositoryDatabaseTest` on an in-memory Room database through Robolectric;
+`EstimationRepository`'s live-data flow is the least tested part and is best checked on-device.
+Compose UI tests (`AppUiTest`, `AppUiGermanTest`, `RouteListSwipeTest`) also run on Robolectric.

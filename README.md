@@ -71,3 +71,4 @@ actions up to date.
 - [`ROADMAP.md`](ROADMAP.md): current state, what still needs checking on a device, and the
   reasoning behind non-obvious decisions. Read it before changing the database, map geometry or
   the estimate loading flow.
+- [`CLAUDE.md`](CLAUDE.md): how changes get made, tested and merged when working with Claude Code.

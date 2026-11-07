@@ -187,6 +187,13 @@ optionally adjusted with live delay data.
     stays in the same vehicle on the same line.
 34. **UI tests on the JVM**: the app's screens are driven with Compose's test rule on
     Robolectric, in English and German, in every CI run.
+35. **Estimate screen layout**: everything scrolls as one list, Earlier / Now / Later in one row,
+    title at most two lines; no warning for lines that only end with the December timetable
+    change.
+36. **Swipe routes**: swipe right to edit, left to delete with Undo; badges wrap.
+37. **Fix**: a crash opening the route editor (state written before it existed).
+38. **Reorder, shortcuts, dark map**: drag routes by their handle; long-press the app icon for a
+    shortcut to each favourite; a dark map in dark mode, switchable in Settings.
 
 ## Known limitations (be aware of these)
 

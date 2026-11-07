@@ -32,6 +32,7 @@ object RouteHealth {
     private const val WEEK = 7L
     /** A day with less than this share of the busiest day's trips counts as thin. */
     private const val THIN_SHARE = 0.25
+    private val WEEKEND = setOf(java.time.DayOfWeek.SATURDAY, java.time.DayOfWeek.SUNDAY)
 
     fun check(
         legs: List<Leg>,
@@ -60,8 +61,11 @@ object RouteHealth {
             val counts = week.associateWith(::tripsOn)
             val busiest = counts.values.maxOrNull() ?: 0
             val thin = counts.filter { (_, count) -> count < busiest * THIN_SHARE }.keys.sorted()
+            // A line that keeps running and is only thin at the weekend is just a weekday line -
+            // plenty of buses - and not worth a warning every week.
+            val worthMentioning = thin.filter { endsOn != null || it.dayOfWeek !in WEEKEND }
 
-            if (endsOn == null && thin.isEmpty()) null else notice.copy(endsOn = endsOn, thinDays = thin)
+            if (endsOn == null && worthMentioning.isEmpty()) null else notice.copy(endsOn = endsOn, thinDays = worthMentioning)
         }
     }
 }

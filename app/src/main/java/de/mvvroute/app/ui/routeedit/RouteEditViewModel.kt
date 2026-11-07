@@ -19,7 +19,10 @@ import de.mvvroute.app.data.repository.RoutePlanningRepository
 import de.mvvroute.app.data.repository.StopSearchRepository
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.PreferredRoute
+import de.mvvroute.app.domain.model.AddressSuggestion
 import de.mvvroute.app.domain.model.RouteEndpoint
+import de.mvvroute.app.domain.model.SavedPlace
+import de.mvvroute.app.data.repository.SavedPlaceRepository
 import java.time.LocalDateTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
@@ -41,6 +44,7 @@ class RouteEditViewModel(
     private val routePlanningRepository: RoutePlanningRepository,
     /** Works out the walks to and from the route's addresses before it's saved. */
     private val endpointWalks: suspend (PreferredRoute) -> PreferredRoute = { it },
+    private val savedPlaceRepository: SavedPlaceRepository? = null,
 ) : ViewModel() {
 
     var routeName by mutableStateOf("")
@@ -66,10 +70,10 @@ class RouteEditViewModel(
     // Optional street addresses the route starts and finishes at, walked to/from the end stops.
     var startQuery by mutableStateOf("")
     var startEndpoint by mutableStateOf<RouteEndpoint?>(null)
-    var startResults by mutableStateOf<List<RouteEndpoint>>(emptyList())
+    var startResults by mutableStateOf<List<AddressSuggestion>>(emptyList())
     var finishQuery by mutableStateOf("")
     var finishEndpoint by mutableStateOf<RouteEndpoint?>(null)
-    var finishResults by mutableStateOf<List<RouteEndpoint>>(emptyList())
+    var finishResults by mutableStateOf<List<AddressSuggestion>>(emptyList())
     private var startSearch: Job? = null
     private var finishSearch: Job? = null
     var isPlanning by mutableStateOf(false)
@@ -81,6 +85,9 @@ class RouteEditViewModel(
     var lineColors by mutableStateOf<Map<String, String>>(emptyMap())
 
     init {
+        savedPlaceRepository?.let { repository ->
+            viewModelScope.launch { repository.observe().collect { savedPlaces = it } }
+        }
         recheckTimetable()
         viewModelScope.launch { lineColors = gtfsSyncRepository.lineColors() }
         if (routeId != null) {
@@ -270,19 +277,53 @@ class RouteEditViewModel(
         }
     }
 
+    /** The chosen addresses in full ("..., 80687 München"), for saving them as places. */
+    private var startFullAddress: String? = null
+    private var finishFullAddress: String? = null
+
+    /** What a chosen [endpoint] would be saved as: its full address with postcode where known. */
+    fun fullAddressOf(endpoint: RouteEndpoint): String = when (endpoint) {
+        startEndpoint -> startFullAddress
+        finishEndpoint -> finishFullAddress
+        else -> null
+    } ?: endpoint.label
+
     fun onStartQueryChanged(query: String) {
         startQuery = query
         startEndpoint = null
+        startFullAddress = null
         startSearch?.cancel()
-        startSearch = viewModelScope.launch {
-            delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
-            startResults = stopSearchRepository.searchAddresses(query)
-        }
+        startSearch = searchAddresses(query) { startResults = it }
     }
 
-    fun selectStart(endpoint: RouteEndpoint) {
+    /** Saved places at once, then MVG's addresses after a pause in typing. */
+    private fun searchAddresses(query: String, publish: (List<AddressSuggestion>) -> Unit): Job =
+        viewModelScope.launch {
+            publish(stopSearchRepository.searchSavedPlaces(query))
+            delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
+            publish(stopSearchRepository.searchAddressSuggestions(query))
+        }
+
+    /** The saved places, to tell whether a chosen address is one already. */
+    var savedPlaces by mutableStateOf<List<SavedPlace>>(emptyList())
+        private set
+
+    /** Saves [endpoint] (an address picked from MVG) as a place called [name]. */
+    fun saveAsPlace(endpoint: RouteEndpoint, name: String) {
+        val repository = savedPlaceRepository ?: return
+        if (name.isBlank()) return
+        val address = fullAddressOf(endpoint)
+        viewModelScope.launch { repository.add(name, address, endpoint.lat, endpoint.lon) }
+    }
+
+    /** True when [endpoint] is already a saved place (same spot). */
+    fun isSavedPlace(endpoint: RouteEndpoint?): Boolean =
+        endpoint != null && savedPlaces.any { it.lat == endpoint.lat && it.lon == endpoint.lon }
+
+    fun selectStart(endpoint: RouteEndpoint, fullAddress: String? = null) {
         startSearch?.cancel()
         startEndpoint = endpoint
+        startFullAddress = fullAddress
         startQuery = endpoint.label
         startResults = emptyList()
     }
@@ -297,16 +338,15 @@ class RouteEditViewModel(
     fun onFinishQueryChanged(query: String) {
         finishQuery = query
         finishEndpoint = null
+        finishFullAddress = null
         finishSearch?.cancel()
-        finishSearch = viewModelScope.launch {
-            delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
-            finishResults = stopSearchRepository.searchAddresses(query)
-        }
+        finishSearch = searchAddresses(query) { finishResults = it }
     }
 
-    fun selectFinish(endpoint: RouteEndpoint) {
+    fun selectFinish(endpoint: RouteEndpoint, fullAddress: String? = null) {
         finishSearch?.cancel()
         finishEndpoint = endpoint
+        finishFullAddress = fullAddress
         finishQuery = endpoint.label
         finishResults = emptyList()
     }
@@ -325,11 +365,15 @@ class RouteEditViewModel(
     private fun searchPlaces(query: String, previous: Job?, publish: (List<PlanPlace>) -> Unit): Job {
         previous?.cancel()
         return viewModelScope.launch {
+            val saved = stopSearchRepository.searchSavedPlaces(query).map { PlanPlace.Address(it.endpoint, isSavedPlace = true, detail = it.detail) }
             val stations = stopSearchRepository.search(query).map { PlanPlace.Station(it.stationId, it.name) }
-            publish(stations)
+            // Saved places first: typing "Home" should offer home before any station.
+            publish(saved + stations)
             delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
-            val addresses = stopSearchRepository.searchAddresses(query).map { PlanPlace.Address(it) }
-            if (addresses.isNotEmpty()) publish(stations.take(MAX_STATIONS_WITH_ADDRESSES) + addresses)
+            val addresses = stopSearchRepository.searchAddressSuggestions(query)
+                .filter { it.savedPlace == null }
+                .map { PlanPlace.Address(it.endpoint, detail = it.area, fullAddress = it.fullAddress) }
+            if (addresses.isNotEmpty()) publish(saved + stations.take(MAX_STATIONS_WITH_ADDRESSES) + addresses)
         }
     }
 
@@ -475,8 +519,8 @@ class RouteEditViewModel(
         generaliseSharedSBahnLegs()
         // A planned address becomes the route's start or finish. Planning between stations
         // leaves any address already set alone: its walk is re-measured for the new end stop.
-        (planOrigin as? PlanPlace.Address)?.let { selectStart(it.endpoint) }
-        (planDestination as? PlanPlace.Address)?.let { selectFinish(it.endpoint) }
+        (planOrigin as? PlanPlace.Address)?.let { selectStart(it.endpoint, it.fullAddress) }
+        (planDestination as? PlanPlace.Address)?.let { selectFinish(it.endpoint, it.fullAddress) }
         if (routeName.isBlank()) {
             routeName = "${planOrigin?.name.orEmpty()} to ${planDestination?.name.orEmpty()}"
         }

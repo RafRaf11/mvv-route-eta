@@ -56,6 +56,13 @@ class DepartureAlertReceiver : BroadcastReceiver() {
             return
         }
 
+        // A repeating alert that was missed (phone off) only moves on to its next day.
+        val firedAt = LocalDateTime.now(MUNICH_ZONE)
+        if (alert.isRepeating && Duration.between(alert.departure, firedAt).toMinutes() > MISSED_AFTER_MINUTES) {
+            moveOn(store, route, alert)
+            return
+        }
+
         // A broadcast gets about 10 seconds; leave room to post the notification.
         val result = withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
             container.estimationRepository.estimateFor(route, useLiveData = true, departure = alert.departure)
@@ -63,37 +70,57 @@ class DepartureAlertReceiver : BroadcastReceiver() {
 
         if (result == null) {
             // No fresh data: still remind, from what was known when the alert was set.
-            store.cancel(alert.routeId)
             DepartureNotifications.show(
                 context,
                 alert.routeId,
                 context.getString(R.string.alert_leave_now_title, alert.routeName),
                 context.getString(R.string.alert_scheduled_only, alert.departure.format(timeFormat)),
             )
+            moveOn(store, route, alert)
             return
         }
 
         val legs = result.estimate.legEstimates
         val first = legs.first()
-        val sameFirstTrip = first.tripId == alert.tripIds.firstOrNull()
+        // A repeating alert's occurrence has no trips yet: whatever runs now is its connection.
+        val sameFirstTrip = alert.tripIds.isEmpty() || first.tripId == alert.tripIds.firstOrNull()
 
         // Delayed: if leaving now would mean waiting a while, try again closer to the real time.
         // Timed off when to leave the start address, for a route that has one.
         val idealNotifyAt = DoorToDoor.setOffTime(result.estimate).minusMinutes(alert.leadMinutes.toLong())
         val now = LocalDateTime.now(MUNICH_ZONE)
         if (sameFirstTrip && Duration.between(now, idealNotifyAt).toMinutes() >= RESCHEDULE_THRESHOLD_MINUTES) {
-            store.set(alert.copy(notifyAtEpochMillis = idealNotifyAt.atZone(MUNICH_ZONE).toInstant().toEpochMilli()))
+            store.set(
+                alert.copy(
+                    notifyAtEpochMillis = idealNotifyAt.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
+                    // Pin the connection now, so a later change of trip is noticed.
+                    tripIds = alert.tripIds.ifEmpty { legs.map { it.tripId } },
+                ),
+            )
             return
         }
 
-        store.cancel(alert.routeId)
-        val broken = legs.map { it.tripId } != alert.tripIds
+        val broken = alert.tripIds.isNotEmpty() && legs.map { it.tripId } != alert.tripIds
         val title = context.getString(
             if (broken) R.string.alert_connection_changed_title else R.string.alert_leave_now_title,
             alert.routeName,
         )
         DepartureNotifications.show(context, alert.routeId, title, describe(context, result.estimate, broken))
+        moveOn(store, route, alert)
         container.widgetUpdater()
+    }
+
+    /**
+     * Done with this occurrence: a one-off alert is removed, a repeating one is armed for its
+     * next chosen day.
+     */
+    private fun moveOn(
+        store: DepartureAlertStore,
+        route: de.mvvroute.app.domain.model.PreferredRoute,
+        alert: DepartureAlert,
+    ) {
+        val next = if (alert.isRepeating) RecurringAlerts.nextOf(alert, route, notBefore = alert.departure.plusMinutes(1)) else null
+        if (next != null) store.set(next) else store.cancel(alert.routeId)
     }
 
     /** "U6 23:09 +2 from Goetheplatz · arrive Laim 23:30 +1", plus a note when the connection changed. */
@@ -132,6 +159,8 @@ class DepartureAlertReceiver : BroadcastReceiver() {
         const val EXTRA_ROUTE_ID = "routeId"
         private const val CHECK_TIMEOUT_MILLIS = 8_000L
         private const val RESCHEDULE_THRESHOLD_MINUTES = 2L
+        /** A repeating alert this late is skipped, not shown. */
+        private const val MISSED_AFTER_MINUTES = 5L
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
         private val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
     }

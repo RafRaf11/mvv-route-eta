@@ -52,7 +52,12 @@ import de.mvvroute.app.R
 import de.mvvroute.app.data.gtfs.StationStop
 import de.mvvroute.app.data.repository.JourneyOption
 import de.mvvroute.app.data.repository.PlanPlace
+import de.mvvroute.app.domain.model.AddressSuggestion
 import de.mvvroute.app.domain.model.RouteEndpoint
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.LineBadge
 import java.time.format.DateTimeFormatter
@@ -75,6 +80,7 @@ fun RouteEditScreen(
             container.gtfsSyncRepository,
             container.routePlanningRepository,
             endpointWalks = { route -> container.estimationRepository.withEndpointWalks(route) },
+            savedPlaceRepository = container.savedPlaceRepository,
         )
     }
 
@@ -140,8 +146,13 @@ fun RouteEditScreen(
                     query = viewModel.startQuery,
                     results = viewModel.startResults,
                     onQueryChanged = viewModel::onStartQueryChanged,
-                    onSelected = viewModel::selectStart,
+                    onSelected = { viewModel.selectStart(it.endpoint, it.fullAddress) },
                     onClear = viewModel::clearStart,
+                    selected = viewModel.startEndpoint,
+                    isSaved = viewModel.isSavedPlace(viewModel.startEndpoint),
+                    suggestedName = stringResource(R.string.saved_place_default_home),
+                    onSaveAsPlace = viewModel::saveAsPlace,
+                    addressOf = viewModel::fullAddressOf,
                 )
             }
             items(viewModel.legs, key = { System.identityHashCode(it) }) { leg ->
@@ -170,8 +181,13 @@ fun RouteEditScreen(
                     query = viewModel.finishQuery,
                     results = viewModel.finishResults,
                     onQueryChanged = viewModel::onFinishQueryChanged,
-                    onSelected = viewModel::selectFinish,
+                    onSelected = { viewModel.selectFinish(it.endpoint, it.fullAddress) },
                     onClear = viewModel::clearFinish,
+                    selected = viewModel.finishEndpoint,
+                    isSaved = viewModel.isSavedPlace(viewModel.finishEndpoint),
+                    suggestedName = stringResource(R.string.saved_place_default_work),
+                    onSaveAsPlace = viewModel::saveAsPlace,
+                    addressOf = viewModel::fullAddressOf,
                 )
             }
             viewModel.errorMessage?.let { message ->
@@ -437,8 +453,12 @@ private fun StopSearchRow(
                         Column {
                             Text(place.name)
                             if (place is PlanPlace.Address) {
+                                val kind = stringResource(
+                                    if (place.isSavedPlace) R.string.route_edit_saved_place_suggestion else R.string.route_edit_address_suggestion,
+                                )
                                 Text(
-                                    stringResource(R.string.route_edit_address_suggestion),
+                                    // "Address · 80687 München", "Saved place · Musterstraße 12, ...".
+                                    place.detail?.let { "$kind · $it" } ?: kind,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -461,11 +481,17 @@ private fun AddressField(
     label: String,
     hint: String,
     query: String,
-    results: List<RouteEndpoint>,
+    results: List<AddressSuggestion>,
     onQueryChanged: (String) -> Unit,
-    onSelected: (RouteEndpoint) -> Unit,
+    onSelected: (AddressSuggestion) -> Unit,
     onClear: () -> Unit,
+    selected: RouteEndpoint?,
+    isSaved: Boolean,
+    suggestedName: String,
+    onSaveAsPlace: (RouteEndpoint, String) -> Unit,
+    addressOf: (RouteEndpoint) -> String,
 ) {
+    var naming by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
         OutlinedTextField(
             value = query,
@@ -489,14 +515,69 @@ private fun AddressField(
             onDismissRequest = { /* collapses once a selection narrows results to empty */ },
             properties = androidx.compose.ui.window.PopupProperties(focusable = false),
         ) {
-            results.forEach { endpoint ->
+            results.forEach { suggestion ->
                 DropdownMenuItem(
-                    text = { Text(endpoint.label) },
-                    onClick = { onSelected(endpoint) },
+                    text = {
+                        Column {
+                            Text(suggestion.endpoint.label)
+                            suggestion.detail?.let {
+                                Text(
+                                    it,
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    leadingIcon = if (suggestion.savedPlace != null) {
+                        { Icon(painterResource(R.drawable.ic_star), contentDescription = null, modifier = Modifier.size(18.dp)) }
+                    } else {
+                        null
+                    },
+                    onClick = { onSelected(suggestion) },
                 )
             }
         }
+        // An address picked from MVG can be kept as a named place for next time.
+        if (selected != null && !isSaved) {
+            TextButton(onClick = { naming = true }) { Text(stringResource(R.string.saved_place_save_button)) }
+        }
     }
+    if (naming && selected != null) {
+        SavePlaceDialog(
+            address = addressOf(selected),
+            suggestedName = suggestedName,
+            onSave = { name ->
+                onSaveAsPlace(selected, name)
+                naming = false
+            },
+            onDismiss = { naming = false },
+        )
+    }
+}
+
+@Composable
+private fun SavePlaceDialog(address: String, suggestedName: String, onSave: (String) -> Unit, onDismiss: () -> Unit) {
+    var name by remember { mutableStateOf(suggestedName) }
+    androidx.compose.material3.AlertDialog(
+        onDismissRequest = onDismiss,
+        title = { Text(stringResource(R.string.saved_place_dialog_title)) },
+        text = {
+            Column {
+                Text(address, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(bottom = 8.dp))
+                OutlinedTextField(
+                    value = name,
+                    onValueChange = { name = it },
+                    label = { Text(stringResource(R.string.saved_place_name_label)) },
+                    singleLine = true,
+                )
+            }
+        },
+        confirmButton = {
+            TextButton(onClick = { onSave(name) }, enabled = name.isNotBlank()) { Text(stringResource(R.string.saved_place_save)) }
+        },
+        dismissButton = { TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) } },
+    )
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

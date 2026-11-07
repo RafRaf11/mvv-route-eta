@@ -8,6 +8,18 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material3.Button
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
+import androidx.compose.material3.OutlinedButton
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material.icons.filled.Delete
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.window.PopupProperties
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FilterChip
 import androidx.compose.material3.Icon
@@ -32,7 +44,23 @@ import de.mvvroute.app.ui.components.MvvBottomNavBar
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
-    val viewModel = appViewModel { container -> SettingsViewModel(container.gtfsSyncRepository, container.themePreferences) }
+    val viewModel = appViewModel { container ->
+        SettingsViewModel(
+            container.gtfsSyncRepository,
+            container.themePreferences,
+            container.savedPlaceRepository,
+            container.stopSearchRepository,
+            container.backupRepository,
+            container.widgetUpdater,
+        )
+    }
+    val context = LocalContext.current
+    val exportLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("application/json")) { uri ->
+        if (uri != null) viewModel.exportTo(context.contentResolver, uri)
+    }
+    val importLauncher = rememberLauncherForActivityResult(ActivityResultContracts.OpenDocument()) { uri ->
+        if (uri != null) viewModel.importFrom(context.contentResolver, uri)
+    }
     val themeMode by viewModel.themeMode.collectAsState()
 
     Scaffold(
@@ -55,7 +83,13 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             MvvBottomNavBar(selected = BottomTab.SETTINGS, onSelect = { if (it == BottomTab.ROUTES) onNavigateToRoutes() })
         },
     ) { padding ->
-        Column(modifier = Modifier.fillMaxWidth().padding(padding).padding(16.dp)) {
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(16.dp),
+        ) {
             Text(stringResource(R.string.settings_appearance_header), style = MaterialTheme.typography.titleMedium)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -65,6 +99,8 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
                 ThemeModeChip(ThemeMode.LIGHT, stringResource(R.string.theme_mode_light), themeMode, viewModel::setThemeMode)
                 ThemeModeChip(ThemeMode.DARK, stringResource(R.string.theme_mode_dark), themeMode, viewModel::setThemeMode)
             }
+
+            SavedPlacesSection(viewModel)
 
             Text(stringResource(R.string.settings_timetable_data_header), style = MaterialTheme.typography.titleMedium)
             Text(viewModel.statusText, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
@@ -84,6 +120,32 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             )
 
             Text(
+                stringResource(R.string.settings_backup_header),
+                style = MaterialTheme.typography.titleMedium,
+                modifier = Modifier.padding(top = 24.dp),
+            )
+            Text(
+                stringResource(R.string.settings_backup_description),
+                style = MaterialTheme.typography.bodySmall,
+                modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+            )
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.fillMaxWidth()) {
+                OutlinedButton(
+                    onClick = { exportLauncher.launch(viewModel.backupFileName) },
+                    enabled = !viewModel.isBackupBusy,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.settings_backup_export)) }
+                OutlinedButton(
+                    onClick = { importLauncher.launch(arrayOf("application/json", "text/plain", "application/octet-stream")) },
+                    enabled = !viewModel.isBackupBusy,
+                    modifier = Modifier.weight(1f),
+                ) { Text(stringResource(R.string.settings_backup_import)) }
+            }
+            viewModel.backupMessage?.let {
+                Text(it, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp))
+            }
+
+            Text(
                 stringResource(R.string.settings_attribution_header),
                 style = MaterialTheme.typography.titleMedium,
                 modifier = Modifier.padding(top = 24.dp),
@@ -95,6 +157,77 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             )
         }
     }
+}
+
+/** The user's saved places, each deletable, and a small form to add one. */
+@Composable
+private fun SavedPlacesSection(viewModel: SettingsViewModel) {
+    Text(stringResource(R.string.settings_places_header), style = MaterialTheme.typography.titleMedium)
+    if (viewModel.savedPlaces.isEmpty()) {
+        Text(
+            stringResource(R.string.settings_places_empty),
+            style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.padding(top = 4.dp),
+        )
+    }
+    for (place in viewModel.savedPlaces) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth().padding(top = 4.dp)) {
+            Column(modifier = Modifier.weight(1f)) {
+                Text(place.name, style = MaterialTheme.typography.bodyLarge)
+                Text(
+                    place.address,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+            IconButton(onClick = { viewModel.deletePlace(place) }) {
+                Icon(Icons.Filled.Delete, contentDescription = stringResource(R.string.settings_places_delete_cd, place.name))
+            }
+        }
+    }
+
+    OutlinedTextField(
+        value = viewModel.newPlaceName,
+        onValueChange = { viewModel.newPlaceName = it },
+        label = { Text(stringResource(R.string.saved_place_name_label)) },
+        singleLine = true,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+    )
+    Column {
+        OutlinedTextField(
+            value = viewModel.newPlaceQuery,
+            onValueChange = viewModel::onNewPlaceQueryChanged,
+            label = { Text(stringResource(R.string.settings_places_address_label)) },
+            supportingText = { Text(stringResource(R.string.settings_places_address_hint)) },
+            singleLine = true,
+            modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+        )
+        DropdownMenu(
+            expanded = viewModel.newPlaceResults.isNotEmpty(),
+            onDismissRequest = { /* collapses once a selection narrows results to empty */ },
+            properties = PopupProperties(focusable = false),
+        ) {
+            viewModel.newPlaceResults.forEach { suggestion ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(suggestion.endpoint.label)
+                            suggestion.area?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    },
+                    onClick = { viewModel.selectNewPlaceAddress(suggestion) },
+                )
+            }
+        }
+    }
+    OutlinedButton(
+        onClick = viewModel::addPlace,
+        enabled = viewModel.canAddPlace,
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp, bottom = 16.dp),
+    ) { Text(stringResource(R.string.settings_places_add)) }
 }
 
 @OptIn(ExperimentalMaterial3Api::class)

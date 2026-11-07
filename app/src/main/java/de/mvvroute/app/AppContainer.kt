@@ -28,7 +28,8 @@ class AppContainer(private val application: Application) {
     private val mvgApiClient = MvgApiClient(httpClient)
 
     val routeRepository = PreferredRouteRepository(db.preferredRouteDao())
-    val stopSearchRepository = StopSearchRepository(db.gtfsCacheDao(), mvgApiClient)
+    val savedPlaceRepository = de.mvvroute.app.data.repository.SavedPlaceRepository(db.savedPlaceDao())
+    val stopSearchRepository = StopSearchRepository(db.gtfsCacheDao(), mvgApiClient, savedPlaceRepository)
     val estimationRepository = EstimationRepository(
         candidateDao = db.legTripCandidateDao(),
         cacheDao = db.gtfsCacheDao(),
@@ -44,6 +45,9 @@ class AppContainer(private val application: Application) {
         cacheDao = db.gtfsCacheDao(),
         downloader = GtfsDownloader(httpClient),
     )
+    val backupRepository by lazy {
+        de.mvvroute.app.data.backup.BackupRepository(routeRepository, savedPlaceRepository, gtfsSyncRepository)
+    }
     val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao(), mvgApiClient = mvgApiClient)
     val themePreferences = ThemePreferences(application)
     val recentRoutePreferences = RecentRoutePreferences(application)

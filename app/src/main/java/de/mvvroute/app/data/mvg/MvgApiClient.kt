@@ -47,11 +47,13 @@ class MvgApiClient(
      * Street addresses and points of interest matching [query] (no stations - those come from
      * the timetable), e.g. "Musterstraße 12". Each has coordinates but no globalId.
      */
-    suspend fun searchAddresses(query: String): List<MvgLocation> = withContext(Dispatchers.IO) {
+    suspend fun searchAddresses(query: String, addressesOnly: Boolean = false): List<MvgLocation> = withContext(Dispatchers.IO) {
+        // Addresses only gets far more of them (40+ for "Hauptstraße 1" against a handful mixed
+        // with points of interest) - needed when a postcode or town will narrow them down.
         val url = baseUrl.toHttpUrl().newBuilder()
             .addPathSegment("locations")
             .addQueryParameter("query", query)
-            .addQueryParameter("locationTypes", "ADDRESS,POI")
+            .addQueryParameter("locationTypes", if (addressesOnly) "ADDRESS" else "ADDRESS,POI")
             .build()
         execute<MvgLocation>(url).filter { it.latitude != null && it.longitude != null }
     }

@@ -38,7 +38,13 @@ sealed interface PlanPlace {
     val name: String
 
     data class Station(val stationId: String, override val name: String) : PlanPlace
-    data class Address(val endpoint: RouteEndpoint) : PlanPlace {
+    data class Address(
+        val endpoint: RouteEndpoint,
+        val isSavedPlace: Boolean = false,
+        /** Shown under the suggestion: "80687 München", or a saved place's address. */
+        val detail: String? = null,
+        val fullAddress: String? = null,
+    ) : PlanPlace {
         override val name: String get() = endpoint.label
     }
 }

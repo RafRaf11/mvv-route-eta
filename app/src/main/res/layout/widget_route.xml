@@ -61,11 +61,34 @@
         android:textColor="#E0E2EC"
         android:textSize="14sp" />
 
-    <TextView
-        android:id="@+id/widget_updated"
+    <!-- Countdown and "Updated" share the last row, so the big countdown fits the widget. -->
+    <LinearLayout
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
         android:layout_marginTop="4dp"
-        android:textColor="#8E9099"
-        android:textSize="11sp" />
+        android:gravity="bottom"
+        android:orientation="horizontal">
+
+        <Chronometer
+            android:id="@+id/widget_countdown"
+            android:layout_width="0dp"
+            android:layout_height="wrap_content"
+            android:layout_weight="1"
+            android:countDown="true"
+            android:includeFontPadding="false"
+            android:maxLines="1"
+            android:textColor="#2FD6A0"
+            android:textSize="24sp"
+            android:textStyle="bold"
+            android:visibility="gone" />
+
+        <TextView
+            android:id="@+id/widget_updated"
+            android:layout_width="wrap_content"
+            android:layout_height="wrap_content"
+            android:layout_marginStart="8dp"
+            android:maxLines="1"
+            android:textColor="#8E9099"
+            android:textSize="11sp" />
+    </LinearLayout>
 </LinearLayout>

@@ -66,6 +66,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.mvvroute.app.R
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import java.util.Locale
+import java.time.format.TextStyle
+import java.time.LocalDate
+import java.time.DayOfWeek
 import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.data.repository.LegLiveDetail
 import de.mvvroute.app.data.location.DeviceLocationProvider
@@ -256,7 +262,12 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
             DepartureAlertDialog(viewModel, successResult, onDismiss = { showAlertDialog = false })
         }
         viewModel.alternatives?.let { state ->
-            AlternativesDialog(state, lineColors = viewModel.lineColors, onDismiss = viewModel::dismissAlternatives)
+            AlternativesDialog(
+                state,
+                lineColors = viewModel.lineColors,
+                onUse = viewModel::useAlternative,
+                onDismiss = viewModel::dismissAlternatives,
+            )
         }
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             Row(
@@ -362,6 +373,7 @@ private fun EstimateSuccess(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
+        item { AlternativeInUseBanner() }
         item { RouteSummaryCard(estimate, lineColors) }
         item { WalkFromHereCard(estimate) }
 
@@ -798,7 +810,8 @@ private fun FullScreenRouteMap(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             ) {
-                item { RouteSummaryCard(estimate, lineColors) }
+                item { AlternativeInUseBanner() }
+        item { RouteSummaryCard(estimate, lineColors) }
                 itemsIndexed(estimate.legEstimates) { index, legEstimate ->
                     if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it, legIndex = index) }
                     LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
@@ -1040,14 +1053,19 @@ private fun DepartureAlertDialog(
     val context = LocalContext.current
     val existing = viewModel.currentAlert
     var pendingLead by remember { mutableStateOf<Int?>(null) }
+    var repeatDays by remember { mutableStateOf(existing?.repeatDaysOfWeek ?: emptySet()) }
     // Resolved during composition, so the confirmation follows the app's own configuration.
     val confirmationFormat = stringResource(R.string.alert_set_confirmation)
+    val locale = currentLocale()
+    val confirmationDateFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE HH:mm", locale) }
     val confirm: (Int) -> Unit = { lead ->
-        val at = viewModel.setAlert(lead)
+        val at = viewModel.setAlert(lead, repeatDays)
         if (at != null) {
+            // A repeating alert's first time can be another day, so that names the day.
+            val text = if (at.toLocalDate() == LocalDate.now(MUNICH_ZONE)) at.format(timeFormatter) else at.format(confirmationDateFormat)
             android.widget.Toast.makeText(
                 context,
-                confirmationFormat.replace("%1\$s", at.format(timeFormatter)),
+                confirmationFormat.replace("%1\$s", text),
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
         }
@@ -1076,15 +1094,21 @@ private fun DepartureAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.alert_dialog_title)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 if (existing != null) {
+                    val lead = if (existing.leadMinutes == 0) stringResource(R.string.alert_at_departure)
+                    else stringResource(R.string.alert_minutes_before, existing.leadMinutes)
                     Text(
-                        stringResource(
-                            R.string.alert_existing,
-                            existing.departure.format(timeFormatter),
-                            if (existing.leadMinutes == 0) stringResource(R.string.alert_at_departure)
-                            else stringResource(R.string.alert_minutes_before, existing.leadMinutes),
-                        ),
+                        if (existing.isRepeating) {
+                            stringResource(
+                                R.string.alert_existing_repeating,
+                                describeDays(existing.repeatDaysOfWeek),
+                                existing.repeatAt.orEmpty(),
+                                lead,
+                            )
+                        } else {
+                            stringResource(R.string.alert_existing, existing.departure.format(timeFormatter), lead)
+                        },
                         modifier = Modifier.padding(bottom = 12.dp),
                     )
                 }
@@ -1104,6 +1128,17 @@ private fun DepartureAlertDialog(
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
+                    RepeatDaysPicker(repeatDays, onChange = { repeatDays = it })
+                    Text(
+                        if (repeatDays.isEmpty()) {
+                            stringResource(R.string.alert_repeat_once)
+                        } else {
+                            stringResource(R.string.alert_repeat_summary, describeDays(repeatDays), first.scheduledDeparture.format(timeFormatter))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    )
                     val last = viewModel.lastLeadMinutes
                     val options = (listOf(last) + listOf(0, 5, 10, 15, 20, 30)).distinct()
                     for (lead in options) {
@@ -1128,6 +1163,64 @@ private fun DepartureAlertDialog(
             androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) }
         },
     )
+}
+
+/** "Following an alternative from Marienplatz" with a way back, while one is in use. */
+@Composable
+private fun AlternativeInUseBanner() {
+    val viewModel = LocalEstimateViewModel.current ?: return
+    val from = viewModel.alternativeInUseFrom ?: return
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
+            Text(
+                stringResource(R.string.alternatives_in_use, from),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(onClick = viewModel::backToSavedRoute) {
+                Text(stringResource(R.string.alternatives_back))
+            }
+        }
+    }
+}
+
+/** The app's current language, read so Compose notices when it changes. */
+@Composable
+private fun currentLocale(): Locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+
+/** "Mon–Fri" in the device's language. */
+@Composable
+private fun describeDays(days: Set<DayOfWeek>): String {
+    val everyDay = stringResource(R.string.alert_repeat_every_day)
+    val locale = currentLocale()
+    return de.mvvroute.app.alerts.CommuteSchedule.describeDays(days, { it.getDisplayName(TextStyle.SHORT, locale) }, everyDay)
+}
+
+/** Seven day chips, Monday first, plus a "Weekdays" shortcut; none chosen means a one-off alert. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RepeatDaysPicker(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
+    val weekdays = remember { (1..5).map { DayOfWeek.of(it) }.toSet() }
+    val locale = currentLocale()
+    Text(stringResource(R.string.alert_repeat_label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.material3.FilterChip(
+            selected = days == weekdays,
+            onClick = { onChange(if (days == weekdays) emptySet() else weekdays) },
+            label = { Text(stringResource(R.string.alert_repeat_weekdays)) },
+        )
+        for (day in DayOfWeek.entries) {
+            androidx.compose.material3.FilterChip(
+                selected = day in days,
+                onClick = { onChange(if (day in days) days - day else days + day) },
+                label = { Text(day.getDisplayName(TextStyle.SHORT, locale)) },
+            )
+        }
+    }
 }
 
 /** An amber disruption note, like the official app's: two lines, tap to read it all. */
@@ -1292,6 +1385,7 @@ private fun WalkFromHereCard(estimate: RouteEstimate) {
 private fun AlternativesDialog(
     state: EstimateViewModel.AlternativesState,
     lineColors: Map<String, String>,
+    onUse: (de.mvvroute.app.data.repository.AlternativeConnection) -> Unit,
     onDismiss: () -> Unit,
 ) {
     androidx.compose.material3.AlertDialog(
@@ -1332,6 +1426,12 @@ private fun AlternativesDialog(
                                         color = MaterialTheme.colorScheme.error,
                                     )
                                 }
+                            }
+                            if (option.rides.isNotEmpty() && !option.cancelled) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { onUse(option) },
+                                    contentPadding = PaddingValues(0.dp),
+                                ) { Text(stringResource(R.string.alternatives_use)) }
                             }
                         }
                     }

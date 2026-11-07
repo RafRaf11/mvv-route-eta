@@ -7,6 +7,7 @@ import androidx.room.RoomDatabase
 import de.mvvroute.app.data.db.dao.GtfsCacheDao
 import de.mvvroute.app.data.db.dao.LegTripCandidateDao
 import de.mvvroute.app.data.db.dao.PreferredRouteDao
+import de.mvvroute.app.data.db.dao.SavedPlaceDao
 import de.mvvroute.app.data.db.entities.CalendarExceptionEntity
 import de.mvvroute.app.data.db.entities.CalendarRuleEntity
 import de.mvvroute.app.data.db.entities.FeedMetaEntity
@@ -14,6 +15,7 @@ import de.mvvroute.app.data.db.entities.LegEntity
 import de.mvvroute.app.data.db.entities.LegTripCandidateEntity
 import de.mvvroute.app.data.db.entities.LineColorEntity
 import de.mvvroute.app.data.db.entities.PreferredRouteEntity
+import de.mvvroute.app.data.db.entities.SavedPlaceEntity
 import de.mvvroute.app.data.db.entities.StationLineEntity
 import de.mvvroute.app.data.db.entities.StationStopEntity
 
@@ -28,6 +30,7 @@ import de.mvvroute.app.data.db.entities.StationStopEntity
         StationLineEntity::class,
         LineColorEntity::class,
         FeedMetaEntity::class,
+        SavedPlaceEntity::class,
     ],
     version = AppDatabase.SCHEMA_VERSION,
     exportSchema = true,
@@ -36,10 +39,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun preferredRouteDao(): PreferredRouteDao
     abstract fun legTripCandidateDao(): LegTripCandidateDao
     abstract fun gtfsCacheDao(): GtfsCacheDao
+    abstract fun savedPlaceDao(): SavedPlaceDao
 
     companion object {
         /** Bump with every schema change, together with a migration in [ALL_MIGRATIONS]. */
-        const val SCHEMA_VERSION = 6
+        const val SCHEMA_VERSION = 7
 
         @Volatile private var instance: AppDatabase? = null
 

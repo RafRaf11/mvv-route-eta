@@ -38,9 +38,21 @@ data class DepartureAlert(
     /** The trips the connection was made of when the alert was set, to notice if it breaks. */
     val tripIds: List<String>,
     val notifyAtEpochMillis: Long,
+    /** ISO day numbers (1 = Monday) the alert repeats on; empty for a one-off alert. */
+    val repeatDays: List<Int> = emptyList(),
+    /** "07:42": a repeating alert is for the first connection at or after this time. */
+    val repeatAt: String? = null,
 ) {
     val departure: LocalDateTime
         get() = LocalDateTime.ofInstant(Instant.ofEpochMilli(departureEpochMillis), MUNICH_ZONE)
+
+    val isRepeating: Boolean get() = repeatDays.isNotEmpty() && repeatAt != null
+
+    val repeatDaysOfWeek: Set<java.time.DayOfWeek>
+        get() = repeatDays.filter { it in 1..7 }.map { java.time.DayOfWeek.of(it) }.toSet()
+
+    val repeatTime: java.time.LocalTime?
+        get() = repeatAt?.let { runCatching { java.time.LocalTime.parse(it) }.getOrNull() }
 }
 
 /**
@@ -75,8 +87,9 @@ class DepartureAlertStore(private val context: Context) {
     /** Re-arms every stored alert - alarms don't survive a reboot or an app update. */
     fun rescheduleAll() {
         val now = System.currentTimeMillis()
-        // Alerts whose train left long ago are dropped rather than fired late.
-        val (live, stale) = _alerts.value.partition { it.departureEpochMillis > now - STALE_AFTER_MILLIS }
+        // One-off alerts whose train left long ago are dropped rather than fired late. A missed
+        // repeating one fires at once: the receiver sees it's stale and arms the next day.
+        val (live, stale) = _alerts.value.partition { it.isRepeating || it.departureEpochMillis > now - STALE_AFTER_MILLIS }
         if (stale.isNotEmpty()) write(live)
         live.forEach(::schedule)
     }

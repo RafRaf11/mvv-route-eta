@@ -108,4 +108,9 @@ data class MvgConnectionStop(
 )
 
 @Serializable
-data class MvgConnectionLine(val label: String = "", val transportType: String? = null)
+data class MvgConnectionLine(
+    val label: String = "",
+    val transportType: String? = null,
+    /** Where the line is heading, e.g. "Ebersberg (Oberbay)". */
+    val destination: String? = null,
+)

@@ -84,6 +84,23 @@
     <string name="route_edit_finish_address_label">Finish address (optional)</string>
     <string name="route_edit_finish_address_hint">The walk from the last stop is added to the arrival time.</string>
     <string name="route_edit_clear_address_cd">Clear address</string>
+    <string name="route_edit_saved_place_suggestion">Saved place</string>
+    <string name="saved_place_default_home">Home</string>
+    <string name="saved_place_default_work">Work</string>
+    <string name="saved_place_save_button">Save as a place…</string>
+    <string name="saved_place_dialog_title">Save this place</string>
+    <string name="saved_place_name_label">Name, e.g. Home</string>
+    <string name="saved_place_save">Save</string>
+    <string name="settings_places_header">Saved places</string>
+    <string name="settings_backup_header">Backup</string>
+    <string name="settings_backup_description">Save your routes and places to a file, e.g. before reinstalling, and load them back. Importing adds to what\'s here and skips routes you already have.</string>
+    <string name="settings_backup_export">Export</string>
+    <string name="settings_backup_import">Import</string>
+    <string name="settings_places_empty">None yet. Save one from a route\'s start or finish address, or add one here.</string>
+    <string name="settings_places_delete_cd">Delete %1$s</string>
+    <string name="settings_places_add">Add place</string>
+    <string name="settings_places_address_label">Address</string>
+    <string name="settings_places_address_hint">Street and number, optionally with postcode, e.g. Hauptstraße 1, 85748</string>
     <string name="route_edit_from_label">From</string>
     <string name="route_edit_to_label">To</string>
     <string name="route_edit_swap_cd">Swap origin and destination</string>
@@ -118,6 +135,12 @@
     <string name="alert_at_departure">At departure</string>
     <string name="alert_minutes_before">%1$d min before</string>
     <string name="alert_existing">Alert set: %1$s, %2$s.</string>
+    <string name="alert_existing_repeating">Repeating alert: every %1$s, first connection after %2$s, %3$s.</string>
+    <string name="alert_repeat_label">Repeat</string>
+    <string name="alert_repeat_weekdays">Weekdays</string>
+    <string name="alert_repeat_every_day">day</string>
+    <string name="alert_repeat_once">Once, for this connection.</string>
+    <string name="alert_repeat_summary">Every %1$s, for the first connection at or after %2$s. It checks live data each time.</string>
     <string name="alert_cancel">Cancel alert</string>
     <string name="alert_close">Close</string>
     <string name="alert_set_confirmation">Alert set for %1$s</string>
@@ -136,6 +159,8 @@
     <string name="widget_no_favourite">Pin a route with ★ to show it here</string>
     <string name="widget_no_connection">No upcoming connection found</string>
     <string name="widget_leave_by">Leave %1$s</string>
+    <string name="widget_countdown_leave">Leave in %s</string>
+    <string name="widget_countdown_departs">Departs in %s</string>
     <string name="widget_updated">Updated %1$s</string>
     <string name="widget_refresh_cd">Refresh</string>
     <string name="estimate_leg_cancelled">%1$s at %2$s is cancelled – next train shown</string>
@@ -167,4 +192,7 @@
     <string name="alternatives_failed">Couldn\'t reach MVG\'s journey planner. Try again in a moment.</string>
     <string name="alternatives_none">No other connections found.</string>
     <string name="alternatives_cancelled">cancelled</string>
+    <string name="alternatives_use">Use for this trip</string>
+    <string name="alternatives_in_use">Following an alternative from %1$s, for this trip only.</string>
+    <string name="alternatives_back">Back to saved route</string>
 </resources>

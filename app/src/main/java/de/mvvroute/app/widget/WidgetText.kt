@@ -6,6 +6,9 @@ import android.text.SpannableStringBuilder
 import android.text.Spanned
 import android.text.style.ForegroundColorSpan
 import android.text.style.StyleSpan
+import android.os.SystemClock
+import android.view.View
+import android.widget.RemoteViews
 import de.mvvroute.app.R
 
 /** The text both widgets show for a [WidgetRouteRow]. */
@@ -29,6 +32,25 @@ object WidgetText {
         append(timeWithDelay(row.arrivalTime.orEmpty(), row.arrivalDelay))
         append("  ")
         append(row.arrivalPlace.orEmpty())
+    }
+
+    /**
+     * A live countdown in [viewId] - "Leave in 07:12" with a start address, else "Departs in" -
+     * ticking on the home screen by itself between refreshes. Hidden without a connection or
+     * once the time has passed (the widget rolls on a minute later).
+     */
+    fun bindCountdown(context: Context, views: RemoteViews, viewId: Int, row: WidgetRouteRow, nowMillis: Long = System.currentTimeMillis()) {
+        val target = row.setOffEpochMillis
+        if (target == null || target <= nowMillis) {
+            views.setViewVisibility(viewId, View.GONE)
+            return
+        }
+        // Chronometers run on the elapsed-realtime clock, not wall-clock time.
+        val base = SystemClock.elapsedRealtime() + (target - nowMillis)
+        val format = context.getString(if (row.leaveBy != null) R.string.widget_countdown_leave else R.string.widget_countdown_departs)
+        views.setChronometer(viewId, base, format, true)
+        views.setChronometerCountDown(viewId, true)
+        views.setViewVisibility(viewId, View.VISIBLE)
     }
 
     /** "23:09" in bold, then a red "+2" or green "−1" like the app. */

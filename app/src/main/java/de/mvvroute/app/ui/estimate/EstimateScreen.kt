@@ -25,6 +25,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyListScope
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -206,7 +207,16 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
     Scaffold(
         topBar = {
             TopAppBar(
-                title = { Text(viewModel.route?.name ?: stringResource(R.string.estimate_title_fallback)) },
+                title = {
+                    // Long names ("Martinsried, Kopernikusweg to Alte Heide") would otherwise wrap
+                    // over five lines next to the four action icons.
+                    Text(
+                        viewModel.route?.name ?: stringResource(R.string.estimate_title_fallback),
+                        maxLines = 2,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
+                        style = MaterialTheme.typography.titleLarge,
+                    )
+                },
                 navigationIcon = {
                     IconButton(onClick = onBack) {
                         Icon(Icons.AutoMirrored.Filled.ArrowBack, contentDescription = stringResource(R.string.cd_back))
@@ -272,79 +282,82 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
                 onDismiss = viewModel::dismissAlternatives,
             )
         }
-        Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
-            Row(
-                modifier = Modifier.fillMaxWidth().padding(top = 16.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-            ) {
-                Text(stringResource(R.string.estimate_live_delay_label))
-                Switch(checked = viewModel.useLiveData, onCheckedChange = viewModel::toggleLiveData)
+        // Everything below the title bar is one list, so controls, notices, the times, every leg
+        // and the map scroll together - nothing stays pinned and takes up half the screen.
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 24.dp),
+        ) {
+            item {
+                Row(
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Text(stringResource(R.string.estimate_live_delay_label))
+                    Switch(checked = viewModel.useLiveData, onCheckedChange = viewModel::toggleLiveData)
+                }
             }
-
-            Button(
-                onClick = viewModel::estimateNow,
-                modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
-                enabled = !viewModel.isLoading,
-            ) {
-                Text(stringResource(if (viewModel.isLoading) R.string.estimate_checking else R.string.estimate_refresh))
-            }
-
-            // Step to the connection before or after the one on screen, for planning a trip that
-            // isn't "right now". "Refresh estimate" above comes back to the present.
-            if (successResult != null) {
+            item {
+                // Earlier / Now / Later in one row: "Now" goes back to the next connection from
+                // the present, the other two step through the timetable.
                 Row(
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.fillMaxWidth(),
+                    modifier = Modifier.fillMaxWidth().padding(top = 4.dp, bottom = 4.dp),
                 ) {
                     OutlinedButton(
                         onClick = viewModel::showEarlier,
-                        enabled = !viewModel.isLoading,
+                        enabled = !viewModel.isLoading && successResult != null,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.estimate_earlier))
-                    }
+                    ) { Text(stringResource(R.string.estimate_earlier), maxLines = 1) }
+                    Button(
+                        onClick = viewModel::estimateNow,
+                        enabled = !viewModel.isLoading,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
+                        modifier = Modifier.weight(1f),
+                    ) { Text(stringResource(R.string.estimate_now), maxLines = 1) }
                     OutlinedButton(
                         onClick = viewModel::showLater,
-                        enabled = !viewModel.isLoading,
+                        enabled = !viewModel.isLoading && successResult != null,
+                        contentPadding = PaddingValues(horizontal = 8.dp),
                         modifier = Modifier.weight(1f),
-                    ) {
-                        Text(stringResource(R.string.estimate_later))
-                    }
+                    ) { Text(stringResource(R.string.estimate_later), maxLines = 1) }
                 }
                 if (viewModel.noEarlierConnection) {
                     Text(
                         stringResource(R.string.estimate_no_earlier),
                         style = MaterialTheme.typography.bodySmall,
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp),
+                        modifier = Modifier.padding(bottom = 4.dp),
                     )
                 }
+                if (viewModel.isLoading) {
+                    androidx.compose.material3.LinearProgressIndicator(modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp))
+                }
             }
-
-            if (viewModel.isLoading) {
-                CircularProgressIndicator(modifier = Modifier.padding(16.dp))
+            item {
+                ServiceNoticesCard(
+                    viewModel.serviceNotices,
+                    noConnection = viewModel.displayResult is RouteEstimateResult.Failure,
+                    onPlanAgain = onPlanAgain,
+                )
             }
-
-            // The result below (map + every leg) can be taller than the screen, so it needs its
-            // own scrollable region - without this, a route with several legs got the tail end of
-            // its leg list clipped by the bottom of the screen with no way to reach it (only the
-            // toggle/button above stayed fixed; nothing below them could scroll as a whole).
-            ServiceNoticesCard(viewModel.serviceNotices, noConnection = viewModel.displayResult is RouteEstimateResult.Failure, onPlanAgain = onPlanAgain)
-            Box(modifier = Modifier.weight(1f)) {
-                when (val result = viewModel.displayResult) {
-                    null -> Unit
-                    is RouteEstimateResult.Success ->
-                        EstimateSuccess(
-                            result.estimate,
-                            viewModel.lineColors,
-                            viewModel.mapDataWithWalk,
-                            viewModel.legStopDetails,
-                            viewModel.legTransfers,
-                            viewModel.isLoadingDetails,
-                        )
-                    is RouteEstimateResult.Failure -> Text(
-                        // Only one EstimateFailureReason exists today; the string already spells out
-                        // what it means, so there's nothing to branch on yet.
+            when (val result = viewModel.displayResult) {
+                null -> Unit
+                is RouteEstimateResult.Success ->
+                    estimateSuccessItems(
+                        result.estimate,
+                        viewModel.lineColors,
+                        viewModel.mapDataWithWalk,
+                        viewModel.legStopDetails,
+                        viewModel.legTransfers,
+                        viewModel.isLoadingDetails,
+                    )
+                is RouteEstimateResult.Failure -> item {
+                    Text(
+                        // Only one EstimateFailureReason exists today; the string already spells
+                        // out what it means, so there's nothing to branch on yet.
                         stringResource(
                             R.string.estimate_failure_message,
                             result.failure.legIndex + 1,
@@ -361,8 +374,8 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
     }
 }
 
-@Composable
-private fun EstimateSuccess(
+/** The result's items: summary, walks, every leg and the map - part of the screen's one list. */
+private fun LazyListScope.estimateSuccessItems(
     estimate: RouteEstimate,
     lineColors: Map<String, String>,
     mapData: RouteMapData?,
@@ -370,64 +383,56 @@ private fun EstimateSuccess(
     transfers: List<LegTransfer>,
     isLoadingDetails: Boolean,
 ) {
-    // One scrollable column for everything (summary card, map, every leg) so a route with enough
-    // legs to overflow the screen can still be scrolled all the way to the last one, instead of
-    // only the leg list being its own cramped, easy-to-miss scroll region below a fixed map.
-    LazyColumn(
-        modifier = Modifier.fillMaxSize(),
-        contentPadding = PaddingValues(bottom = 24.dp),
-    ) {
-        item { AlternativeInUseBanner() }
-        item { RouteSummaryCard(estimate, lineColors) }
-        item { WalkFromHereCard(estimate) }
+    item { AlternativeInUseBanner() }
+    item { RouteSummaryCard(estimate, lineColors) }
+    item { WalkFromHereCard(estimate) }
 
-        val door = DoorToDoor.times(estimate)
-        estimate.route.start?.let { start ->
-            door.startWalkMinutes?.let { minutes ->
-                item { EndpointWalkRow(start, minutes, estimate.legEstimates.first().leg.boardStopName, towardsStop = true) }
-            }
+    val door = DoorToDoor.times(estimate)
+    estimate.route.start?.let { start ->
+        door.startWalkMinutes?.let { minutes ->
+            item { EndpointWalkRow(start, minutes, estimate.legEstimates.first().leg.boardStopName, towardsStop = true) }
         }
+    }
 
-        itemsIndexed(estimate.legEstimates) { index, legEstimate ->
-            // The transfer belongs to the gap before this leg, so it renders above it.
-            if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it, legIndex = index) }
-            LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
+    itemsIndexed(estimate.legEstimates) { index, legEstimate ->
+        // The transfer belongs to the gap before this leg, so it renders above it.
+        if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it, legIndex = index) }
+        LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
+    }
+
+    estimate.route.finish?.let { finish ->
+        door.finishWalkMinutes?.let { minutes ->
+            item { EndpointWalkRow(finish, minutes, estimate.legEstimates.last().leg.alightStopName, towardsStop = false) }
         }
+    }
 
-        estimate.route.finish?.let { finish ->
-            door.finishWalkMinutes?.let { minutes ->
-                item { EndpointWalkRow(finish, minutes, estimate.legEstimates.last().leg.alightStopName, towardsStop = false) }
-            }
-        }
-
-        if (isLoadingDetails && mapData == null) {
-            item {
-                // The times are already usable; this is the map and stop lists still resolving.
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
-                ) {
-                    CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
-                    Text(
-                        stringResource(R.string.estimate_loading_details),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(start = 12.dp),
-                    )
-                }
-            }
-        }
-
-        if (mapData != null) {
-            item {
-                ExpandableMap(
-                    mapData = mapData,
-                    lineColors = lineColors,
-                    estimate = estimate,
-                    stopDetails = stopDetails,
-                    transfers = transfers,
+    if (isLoadingDetails && mapData == null) {
+        item {
+            // The times are already usable; this is the map and stop lists still resolving.
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(vertical = 12.dp),
+            ) {
+                CircularProgressIndicator(modifier = Modifier.size(16.dp), strokeWidth = 2.dp)
+                Text(
+                    stringResource(R.string.estimate_loading_details),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = Modifier.padding(start = 12.dp),
                 )
             }
+        }
+    }
+
+    if (mapData != null) {
+        item {
+            ExpandableMap(
+                mapData = mapData,
+                lineColors = lineColors,
+                estimate = estimate,
+                stopDetails = stopDetails,
+                transfers = transfers,
+            )
         }
     }
 }

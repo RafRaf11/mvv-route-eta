@@ -96,4 +96,21 @@ class RouteHealthTest {
     fun `no timetable, no notices`() {
         assertTrue(RouteHealth.check(listOf(u6), candidates, ServiceCalendar(emptyList(), emptyList()), today).isEmpty())
     }
+
+    @Test
+    fun `a line ending with the timetable period (the December change) isn't reported`() {
+        // Like the real feed: a third of all services end on 12 Dec, when the next year's
+        // timetable isn't published yet; bus 266 is one of them.
+        val periodEnd = date(12, 12)
+        val rules = (1..30).map { CalendarRule("period-$it", everyDay, date(1), periodEnd) } +
+            (1..60).map { CalendarRule("long-$it", everyDay, date(1), date(31, 1).plusYears(1)) } +
+            CalendarRule("u-weekdays", setOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY), date(2), date(26))
+        val feed = ServiceCalendar(rules, emptyList())
+        val bus266 = bus.copy(id = 20, lineShortName = "266")
+        val legs = mapOf(bus266 to trips("period-1", 40), shuttle to trips("u-weekdays", 200))
+        val notices = RouteHealth.check(listOf(bus266, shuttle), legs, feed, today)
+        // Only the shuttle, which really ends on its own date.
+        assertEquals(listOf("U"), notices.map { it.line })
+        assertEquals(date(26), notices.single().endsOn)
+    }
 }

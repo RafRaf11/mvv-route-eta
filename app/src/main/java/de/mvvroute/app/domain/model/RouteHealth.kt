@@ -56,7 +56,9 @@ object RouteHealth {
 
             // Only an end clearly before the timetable's own end means the line stops; the feed
             // simply ending is no news.
-            val endsOn = lastActive.takeIf { it.isBefore(horizonEnd.minusDays(1)) }
+            // Nor is an end shared by much of the timetable: that's the next timetable period not
+            // being published yet (the December change), which "Plan again" couldn't fix.
+            val endsOn = lastActive.takeIf { it.isBefore(horizonEnd.minusDays(1)) && !calendar.isCommonEnd(it) }
             val week = (0 until WEEK).map { today.plusDays(it) }.filter { !it.isAfter(lastActive) }
             val counts = week.associateWith(::tripsOn)
             val busiest = counts.values.maxOrNull() ?: 0

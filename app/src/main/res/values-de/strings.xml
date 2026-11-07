@@ -34,12 +34,10 @@
     <string name="cd_share_route">Fahrt teilen</string>
     <string name="estimate_share_title">Fahrt teilen</string>
     <string name="estimate_live_delay_label">Echtzeitdaten</string>
-    <string name="estimate_checking">Wird geprüft…</string>
     <string name="estimate_loading_details">Karte und Haltestellen werden geladen…</string>
     <string name="estimate_earlier">← Früher</string>
     <string name="estimate_later">Später →</string>
     <string name="estimate_no_earlier">Keine frühere Verbindung im Fahrplan.</string>
-    <string name="estimate_refresh">Aktualisieren</string>
     <string name="estimate_failure_message">Keine Abfahrt für Teilstrecke %1$d gefunden (%2$s ab %3$s). Vielleicht ist der Fahrplan veraltet, oder Linie bzw. Haltestelle passen nicht zum Fahrplan – siehe Einstellungen.</string>
     <string name="estimate_duration_minutes">%1$d Min.</string>
     <string name="estimate_scheduled_duration">Laut Fahrplan %1$d Min.</string>
@@ -253,4 +251,5 @@
     <string name="settings_language_description">„System“ folgt der Sprache deines Telefons. In den App-Spracheinstellungen des Telefons gibt es dieselbe Auswahl.</string>
     <string name="settings_language_description_restart">„System“ folgt der Sprache deines Telefons. Widgets und Benachrichtigungen wechseln nach einem Neustart der App.</string>
     <string name="language_system">System</string>
+    <string name="estimate_now">Jetzt</string>
 </resources>

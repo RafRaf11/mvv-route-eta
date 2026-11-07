@@ -19,7 +19,7 @@ has been worked through:
 - **Look**: blue/slate palette sampled from the official app; new launcher icon.
 - **Data safety**: Room migrations replace the destructive fallback (see below).
 - **Favourites, departure alerts and a home-screen widget** (not yet confirmed on a device).
-- **Two widgets** (not yet confirmed on a device): a route widget that asks which route to
+- **Two widgets** (confirmed on a device): a route widget that asks which route to
   show, and a favourites widget listing every pinned route.
 - **Overnight batch** (confirmed on a device): cancelled trains skipped with a note,
   MVG disruption notes as amber chips, platform numbers, live arrival delay at the final stop,
@@ -45,12 +45,12 @@ plus a debug build on every push.
 - [ ] Pinning: star in the list and on the estimate screen; pinned routes sort first
 - [ ] Departure alert: permission prompt, notification on time, moves later when delayed,
       "connection changed" when a later leg is a different trip, survives a reboot
-- [ ] Widget: shows the first pinned route, refresh button, rolls on after departure,
+- [x] Widget: shows the first pinned route, refresh button, rolls on after departure,
       tap opens the route
-- [ ] Route widget: placing one asks for the route; two widgets show two different routes and
+- [x] Route widget: placing one asks for the route; two widgets show two different routes and
       each opens its own; long-press > widget settings changes it; an old widget keeps showing
       the first favourite
-- [ ] Favourites widget: lists every pinned route, scrolls when there are more than fit, rows
+- [x] Favourites widget: lists every pinned route, scrolls when there are more than fit, rows
       open their route, pinning/unpinning updates it
 - [x] A cancelled train is skipped and named; amber notes appear on disrupted legs
 - [x] Platform numbers under board/alight stops; a changed platform shows in red

@@ -47,8 +47,11 @@ class MainActivity : ComponentActivity() {
                 insetsController.isAppearanceLightStatusBars = !useDarkColors
                 insetsController.isAppearanceLightNavigationBars = !useDarkColors
             }
+            val darkMap by container.themePreferences.darkMap.collectAsState()
             MvvRouteTheme(themeMode = themeMode) {
-                AppNavHost(routeToOpen = routeToOpen, onRouteOpened = { routeToOpen = null })
+                androidx.compose.runtime.CompositionLocalProvider(de.mvvroute.app.ui.components.LocalDarkMapEnabled provides darkMap) {
+                    AppNavHost(routeToOpen = routeToOpen, onRouteOpened = { routeToOpen = null })
+                }
             }
         }
     }

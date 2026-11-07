@@ -159,6 +159,10 @@ class SettingsViewModel(
 
     fun setThemeMode(mode: ThemeMode) = themePreferences.setThemeMode(mode)
 
+    val darkMap: StateFlow<Boolean> = themePreferences.darkMap
+
+    fun setDarkMap(enabled: Boolean) = themePreferences.setDarkMap(enabled)
+
     var isRefreshing by mutableStateOf(false)
     var statusText by mutableStateOf(strings.get(R.string.settings_timetable_checking))
     /** Live step description while [isRefreshing] is true; irrelevant once it's false. */

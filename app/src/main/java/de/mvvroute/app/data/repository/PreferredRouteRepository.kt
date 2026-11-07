@@ -26,6 +26,9 @@ class PreferredRouteRepository(private val dao: PreferredRouteDao) {
 
     suspend fun setPinned(routeId: Long, pinned: Boolean) = dao.setPinned(routeId, pinned)
 
+    /** Saves the list order the user dragged the routes into (favourites still sort first). */
+    suspend fun setOrder(routeIds: List<Long>) = dao.setOrder(routeIds)
+
     /** Creates or fully replaces a route's legs. Returns the persisted route with real ids. */
     suspend fun saveRoute(route: PreferredRoute): PreferredRoute {
         val routeId = if (route.id == 0L) {

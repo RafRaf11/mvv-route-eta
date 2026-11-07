@@ -96,6 +96,10 @@ plus a debug build on every push.
 - [ ] Language: Settings > Language > Deutsch switches every screen, the widgets and alerts;
       System follows the phone again; the phone's App languages settings show the same choice
 - [ ] German texts read naturally (spot-check estimate, editor, alerts, widgets)
+- [x] Route list: swipe right edits, swipe left deletes with Undo
+- [ ] Route list: drag ≡ to reorder within favourites / the others; the order stays
+- [ ] Long-press the app icon: a shortcut per favourite, opening that route
+- [ ] Dark map in dark mode looks right (water blue, labels readable); Settings switch turns it off
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
@@ -165,8 +169,11 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   fallback, so a transient outage doesn't pin a degraded map.
 - **Stop dots are snapped onto the drawn line** (`RouteGeometry.snapToPath`, 350m limit):
   GTFS station coordinates are the centre of the whole station.
-- **Map tiles are plain OSM**, unfiltered. CARTO's basemaps now require an API key, and colour
-  filters on OSM tiles looked wrong.
+- **Map tiles are plain OSM** in light mode. CARTO's basemaps now require an API key. In dark mode
+  a hue-keeping filter darkens them (`MapTileFilters`: invert, rotate hues back by 180°, take out
+  most colour, pull toward the app's slate - worked out on real Munich tiles; the earlier
+  greyscale filter that "looked wrong" flattened everything to grey). Settings > Appearance >
+  Dark map turns it off; lines get a dark edge on it instead of a white one.
 
 ### Estimates
 - **`RouteEstimationEngine.anchorFor()` exists for a reason**: `estimate()` adds the first
@@ -337,6 +344,19 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **UI tests** (`AppUiTest`, `AppUiGermanTest`): the real `MainActivity` on Robolectric with
   Compose's test rule, on a fresh install - route list, editor, settings, walking pace, and
   the German texts with `@Config(qualifiers = "de")`.
+
+### Route list gestures, order and shortcuts
+- **Swipe** right = edit, left = delete with "Undo": the route is hidden at once and deleted
+  after the undo window (`RouteListViewModel.requestDelete`), committed from an app-wide scope
+  so leaving the screen still deletes it.
+- **Order** is `preferred_routes.position`, set by dragging the ≡ handle (`RouteOrder.move`,
+  `PreferredRouteDao.setOrder`). Favourites still sort first, so a route only moves within its
+  group. The screen shows its own dragged copy until the database list matches it.
+- **Shortcuts** (`shortcuts/FavouriteShortcuts`): up to four dynamic shortcuts, one per
+  favourite in list order, rebuilt from the Application whenever the routes change.
+- **ViewModel state used in `init` must be declared above it**: a collector started in `init`
+  runs on Main.immediate and can write before later properties exist (a crash opening the
+  editor, caught in CI).
 
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform

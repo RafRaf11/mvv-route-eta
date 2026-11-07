@@ -109,6 +109,21 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
                 ThemeModeChip(ThemeMode.LIGHT, stringResource(R.string.theme_mode_light), themeMode, viewModel::setThemeMode)
                 ThemeModeChip(ThemeMode.DARK, stringResource(R.string.theme_mode_dark), themeMode, viewModel::setThemeMode)
             }
+            val darkMap by viewModel.darkMap.collectAsState()
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                modifier = Modifier.fillMaxWidth().padding(bottom = 16.dp),
+            ) {
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(stringResource(R.string.settings_dark_map))
+                    Text(
+                        stringResource(R.string.settings_dark_map_description),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                    )
+                }
+                androidx.compose.material3.Switch(checked = darkMap, onCheckedChange = viewModel::setDarkMap)
+            }
 
             viewModel.walkingPace?.let { paceFlow ->
                 val pace by paceFlow.collectAsState()

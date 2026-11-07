@@ -256,5 +256,9 @@
     <string name="estimate_now">Now</string>
     <string name="routes_deleted">Deleted \"%1$s\"</string>
     <string name="routes_undo">Undo</string>
-    <string name="routes_swipe_hint">Swipe a route right to edit it, left to delete it.</string>
+    <string name="routes_swipe_hint">Swipe a route right to edit it, left to delete it. Drag ≡ to reorder.</string>
+    <string name="settings_dark_map">Dark map</string>
+    <string name="settings_dark_map_description">Darkens the map while the app is dark, so it doesn\'t glare at night.</string>
+    <string name="routes_move_up">Move up</string>
+    <string name="routes_move_down">Move down</string>
 </resources>

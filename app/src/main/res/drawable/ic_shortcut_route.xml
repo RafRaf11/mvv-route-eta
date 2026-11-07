@@ -1,0 +1,14 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!-- A favourite route's home-screen shortcut: a white star on the app's blue circle. -->
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="48dp"
+    android:height="48dp"
+    android:viewportWidth="48"
+    android:viewportHeight="48">
+    <path
+        android:fillColor="#0057A8"
+        android:pathData="M24,2a22,22 0,1 1,0 44a22,22 0,1 1,0 -44z" />
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M24,13.5l3.1,7.3l7.9,0.7l-6,5.2l1.8,7.7L24,30.3l-6.8,4.1l1.8,-7.7l-6,-5.2l7.9,-0.7z" />
+</vector>

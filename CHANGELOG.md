@@ -224,7 +224,6 @@ downgrades are still rebuilt. The how-to is in `ROADMAP.md` -> "Database".
 ## Build & install
 
 ```bash
-cd /home/user/mvvroute
 ./gradlew :app:testDebugUnitTest :app:assembleDebug
 ```
 
@@ -246,8 +245,8 @@ conditional-update check and error handling (against a mock server), the interme
 and route_type resolution used for the map view, the OSRM road-routing and OpenStreetMap
 relation clients (against a mock server), the route-geometry stitching/slicing math, transfer
 distance/walk-time/slack math, and line-color resolution.
-No instrumented/UI tests — this environment has no Android emulator, so UI correctness has been
-verified by the user on a real device after each build. Repository-level classes that wrap Room
+UI correctness is also verified on a real device after each build; CI runs the instrumented
+migration test on an emulator. Repository-level classes that wrap Room
 DAOs (`GtfsSyncRepository`, `RoutePlanningRepository`, `EstimationRepository`) aren't unit-tested
 either - that would need Robolectric or an in-memory Room database, which this project doesn't
 currently set up; their logic is exercised indirectly through the fully-tested pieces underneath

@@ -95,7 +95,7 @@ class MvvRouteApplication : Application() {
         // OSM's tile usage policy requires a real User-Agent identifying the app (otherwise
         // requests can be rejected); osmdroid also needs a writable cache path for map tiles.
         org.osmdroid.config.Configuration.getInstance().apply {
-            userAgentValue = packageName
+            userAgentValue = de.mvvroute.app.data.HttpUserAgent.VALUE
             osmdroidBasePath = File(cacheDir, "osmdroid")
             osmdroidTileCache = File(osmdroidBasePath, "tiles")
         }

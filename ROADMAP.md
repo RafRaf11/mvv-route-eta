@@ -36,7 +36,7 @@ has been worked through:
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
 no freeze when expanding stops, and the overnight batch. 188 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
-plus a debug build on every push.
+plus lint, the debug and release builds, and (on an emulator) the migration test on every push.
 
 ## 1. Still to verify on a device
 

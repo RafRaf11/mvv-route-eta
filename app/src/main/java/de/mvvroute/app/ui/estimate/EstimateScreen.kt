@@ -101,85 +101,16 @@ import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
-private val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
+internal val timeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 
 /** How often the "departs in N min" countdown re-reads the clock. */
 private const val COUNTDOWN_TICK_MILLIS = 30_000L
 
-/**
- * Hands the itinerary to the system share sheet as plain text - readable in any messaging app,
- * with no link or app-specific format to go stale. Times are the effective (live where known) ones.
- */
-private fun Context.shareJourney(chooserTitle: String, routeName: String, estimate: RouteEstimate) {
-    val door = DoorToDoor.times(estimate)
-    val summary = buildString {
-        if (routeName.isNotBlank()) appendLine(routeName)
-        estimate.route.start?.let { start ->
-            door.leaveBy?.let {
-                appendLine(getString(R.string.share_leave, start.label, it.format(timeFormatter), door.startWalkMinutes ?: 0))
-            }
-        }
-        appendLine(
-            "${estimate.effectiveDeparture.format(timeFormatter)} - " +
-                "${estimate.effectiveArrival.format(timeFormatter)} " +
-                "(${estimate.effectiveTotalDuration.toMinutes()} min)",
-        )
-        for (leg in estimate.legEstimates) {
-            appendLine()
-            appendLine("${leg.leg.lineShortName} -> ${leg.headsign.ifBlank { leg.leg.alightStopName }}")
-            appendLine(
-                "  ${leg.leg.boardStopName} ${leg.effectiveDeparture.format(timeFormatter)}" +
-                    " -> ${leg.leg.alightStopName} ${leg.effectiveArrival.format(timeFormatter)}",
-            )
-        }
-        estimate.route.finish?.let { finish ->
-            door.atDoor?.let {
-                appendLine()
-                appendLine(getString(R.string.share_walk_to, door.finishWalkMinutes ?: 0, finish.label, it.format(timeFormatter)))
-            }
-        }
-    }
-
-    val intent = Intent(Intent.ACTION_SEND).apply {
-        type = "text/plain"
-        putExtra(Intent.EXTRA_TEXT, summary.trim())
-        if (routeName.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, routeName)
-    }
-    startActivity(Intent.createChooser(intent, chooserTitle))
-}
-
-/**
- * Opens the device calendar's own "new event" screen pre-filled with the journey. ACTION_INSERT
- * hands off to the calendar app rather than writing anything, so this needs no calendar
- * permission and the user confirms the event themselves.
- */
-private fun Context.addJourneyToCalendar(routeName: String, estimate: RouteEstimate) {
-    // Door to door when the route has addresses: from leaving the start to reaching the finish.
-    val door = DoorToDoor.times(estimate)
-    val startMillis = (door.leaveBy ?: estimate.effectiveDeparture).atZone(MUNICH_ZONE).toInstant().toEpochMilli()
-    val endMillis = (door.atDoor ?: estimate.effectiveArrival).atZone(MUNICH_ZONE).toInstant().toEpochMilli()
-    val lines = estimate.legEstimates.joinToString(" → ") { it.leg.lineShortName }
-
-    val intent = Intent(Intent.ACTION_INSERT).apply {
-        data = CalendarContract.Events.CONTENT_URI
-        putExtra(CalendarContract.Events.TITLE, routeName.ifBlank { lines })
-        putExtra(CalendarContract.Events.DESCRIPTION, lines)
-        putExtra(
-            CalendarContract.Events.EVENT_LOCATION,
-            estimate.route.start?.label ?: estimate.legEstimates.firstOrNull()?.leg?.boardStopName.orEmpty(),
-        )
-        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
-        putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
-    }
-    // A device with no calendar app at all would otherwise crash on startActivity.
-    if (intent.resolveActivity(packageManager) != null) startActivity(intent)
-}
-
 /** Live MVG detail per leg (notices, platforms, arrival delay), aligned with the shown legs. */
-private val LocalLegLiveDetails = androidx.compose.runtime.compositionLocalOf<List<LegLiveDetail?>> { emptyList() }
+internal val LocalLegLiveDetails = androidx.compose.runtime.compositionLocalOf<List<LegLiveDetail?>> { emptyList() }
 
 /** The estimate screen's ViewModel, for the walk-from-here card deep in the list. */
-private val LocalEstimateViewModel = androidx.compose.runtime.compositionLocalOf<EstimateViewModel?> { null }
+internal val LocalEstimateViewModel = androidx.compose.runtime.compositionLocalOf<EstimateViewModel?> { null }
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -375,7 +306,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
 }
 
 /** The result's items: summary, walks, every leg and the map - part of the screen's one list. */
-private fun LazyListScope.estimateSuccessItems(
+internal fun LazyListScope.estimateSuccessItems(
     estimate: RouteEstimate,
     lineColors: Map<String, String>,
     mapData: RouteMapData?,
@@ -438,70 +369,13 @@ private fun LazyListScope.estimateSuccessItems(
 }
 
 /**
- * The map thumbnail, tappable to open a full-screen version. [RouteMapView] itself owns no
- * MapView state keyed to size, so swapping between the small and large instance on open/close is
- * just two independent compositions of the same composable at different sizes, not a resize.
- */
-@Composable
-private fun ExpandableMap(
-    mapData: RouteMapData,
-    lineColors: Map<String, String>,
-    estimate: RouteEstimate,
-    stopDetails: List<LegStopDetail?>,
-    transfers: List<LegTransfer>,
-) {
-    var expanded by remember { mutableStateOf(false) }
-
-    // A bounded, rounded-corner thumbnail rather than a full-bleed interactive map strip,
-    // matching how the official app shows it: a small preview, not the focus - until tapped.
-    // The expand button is a distinct overlay rather than making the whole card clickable: the
-    // embedded MapView claims simple taps for its own gesture handling (pan/zoom), so a tap
-    // directly on the map itself doesn't reliably reach an onClick on the Card around it.
-    Card(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
-        Box {
-            RouteMapView(mapData, lineColors, modifier = Modifier.fillMaxWidth().height(120.dp))
-            IconButton(
-                onClick = { expanded = true },
-                modifier = Modifier
-                    .align(Alignment.BottomEnd)
-                    .padding(6.dp)
-                    .background(MaterialTheme.colorScheme.surface, CircleShape)
-                    .size(32.dp),
-            ) {
-                Icon(
-                    painter = painterResource(R.drawable.ic_expand),
-                    contentDescription = stringResource(R.string.cd_expand_map),
-                    modifier = Modifier.size(18.dp),
-                )
-            }
-        }
-    }
-
-    if (expanded) {
-        Dialog(
-            onDismissRequest = { expanded = false },
-            properties = DialogProperties(usePlatformDefaultWidth = false),
-        ) {
-            FullScreenRouteMap(
-                mapData = mapData,
-                lineColors = lineColors,
-                estimate = estimate,
-                stopDetails = stopDetails,
-                transfers = transfers,
-                onClose = { expanded = false },
-            )
-        }
-    }
-}
-
-/**
  * One leg as a timeline card: board stop and alight stop on their own rows with times aligned
  * right, joined by a vertical rail in the line's own color, with the line badge and direction in
  * a boxed row between them - the itinerary-detail layout the reference trip planners use, rather
  * than one run-on "A 10:00 → B 10:15" line.
  */
 @Composable
-private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail: LegStopDetail?, liveDetail: LegLiveDetail? = null) {
+internal fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail: LegStopDetail?, liveDetail: LegLiveDetail? = null) {
     val lineColor = resolveLineColor(leg.leg.lineShortName, lineColors)
     val durationMinutes = Duration.between(leg.effectiveDeparture, leg.effectiveArrival).toMinutes()
     val intermediateStops = stopDetail?.intermediateStops.orEmpty()
@@ -642,7 +516,7 @@ private fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail
  * total duration, then a badge per leg. Shared by the estimate list and the expanded map's sheet.
  */
 @Composable
-private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, String>) {
+internal fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, String>) {
     // Re-read the clock periodically so "departs in N min" counts down while the screen is open,
     // rather than freezing at whatever it said when the estimate was produced.
     var now by remember { mutableStateOf(LocalDateTime.now(MUNICH_ZONE)) }
@@ -773,123 +647,12 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
 }
 
 /**
- * The expanded map: the route filling the screen, with the itinerary in a sheet that drags up
- * over it. The sheet peeks by default so the map stays the focus until you pull the details up.
- *
- * Location is only ever read when the locate button is tapped, and only then is permission asked
- * for - the map is fully usable without it, just without the "you are here" dot.
- */
-@OptIn(ExperimentalMaterial3Api::class)
-@Composable
-private fun FullScreenRouteMap(
-    mapData: RouteMapData,
-    lineColors: Map<String, String>,
-    estimate: RouteEstimate,
-    stopDetails: List<LegStopDetail?>,
-    transfers: List<LegTransfer>,
-    onClose: () -> Unit,
-) {
-    val context = LocalContext.current
-    val locationProvider = remember(context) { DeviceLocationProvider(context) }
-    var userLocation by remember { mutableStateOf<MapPoint?>(null) }
-    var centerRequest by remember { mutableIntStateOf(0) }
-    var locationUnavailable by remember { mutableStateOf(false) }
-
-    fun locateUser() {
-        val location = locationProvider.lastKnownLocation()
-        userLocation = location
-        locationUnavailable = location == null
-        if (location != null) centerRequest++
-    }
-
-    val permissionLauncher = rememberLauncherForActivityResult(
-        ActivityResultContracts.RequestMultiplePermissions(),
-    ) { granted ->
-        // Either permission is enough - coarse is plenty to place a dot on a city map.
-        if (granted.values.any { it }) locateUser() else locationUnavailable = true
-    }
-
-    val scaffoldState = rememberBottomSheetScaffoldState()
-
-    BottomSheetScaffold(
-        scaffoldState = scaffoldState,
-        sheetPeekHeight = 140.dp,
-        sheetContent = {
-            LazyColumn(
-                modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
-                contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
-            ) {
-                item { AlternativeInUseBanner() }
-        item { RouteSummaryCard(estimate, lineColors) }
-                itemsIndexed(estimate.legEstimates) { index, legEstimate ->
-                    if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it, legIndex = index) }
-                    LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
-                }
-            }
-        },
-    ) { sheetPadding ->
-        Box(modifier = Modifier.fillMaxSize().padding(sheetPadding)) {
-            RouteMapView(
-                mapData = mapData,
-                lineColors = lineColors,
-                modifier = Modifier.fillMaxSize(),
-                userLocation = userLocation,
-                centerOnUserRequest = centerRequest,
-            )
-
-            IconButton(
-                onClick = onClose,
-                modifier = Modifier
-                    .align(Alignment.TopEnd)
-                    .padding(12.dp)
-                    .background(MaterialTheme.colorScheme.surface, CircleShape),
-            ) {
-                Icon(Icons.Filled.Close, contentDescription = stringResource(R.string.cd_close_map))
-            }
-
-            Column(
-                horizontalAlignment = Alignment.End,
-                modifier = Modifier.align(Alignment.BottomEnd).padding(12.dp),
-            ) {
-                if (locationUnavailable) {
-                    Text(
-                        stringResource(R.string.map_location_unavailable),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurface,
-                        modifier = Modifier
-                            .padding(bottom = 8.dp)
-                            .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(8.dp))
-                            .padding(horizontal = 8.dp, vertical = 4.dp),
-                    )
-                }
-                IconButton(
-                    onClick = {
-                        locationUnavailable = false
-                        if (locationProvider.hasPermission()) {
-                            locateUser()
-                        } else {
-                            permissionLauncher.launch(DeviceLocationProvider.PERMISSIONS)
-                        }
-                    },
-                    modifier = Modifier.background(MaterialTheme.colorScheme.surface, CircleShape),
-                ) {
-                    Icon(
-                        painter = painterResource(R.drawable.ic_my_location),
-                        contentDescription = stringResource(R.string.cd_show_my_location),
-                    )
-                }
-            }
-        }
-    }
-}
-
-/**
  * The gap between two legs: where you change, and whether there's time to do it. Sits between leg
  * cards rather than inside one, since it belongs to neither - the same place the reference apps
  * put their "N min walk · M min buffer" strip.
  */
 @Composable
-private fun TransferRow(transfer: LegTransfer, legIndex: Int = -1) {
+internal fun TransferRow(transfer: LegTransfer, legIndex: Int = -1) {
     val viewModel = LocalEstimateViewModel.current
     val detailColor = if (transfer.isTight) {
         MaterialTheme.colorScheme.error
@@ -953,7 +716,7 @@ private fun TransferRow(transfer: LegTransfer, legIndex: Int = -1) {
     }
 }
 
-private enum class RailDot { LARGE, SMALL, NONE }
+internal enum class RailDot { LARGE, SMALL, NONE }
 
 /**
  * One row of a leg card: its slice of the timeline rail on the left, the row's own content on the
@@ -962,7 +725,7 @@ private enum class RailDot { LARGE, SMALL, NONE }
  * row height without hard-coding positions.
  */
 @Composable
-private fun RailRow(
+internal fun RailRow(
     color: Color,
     lineAbove: Boolean,
     lineBelow: Boolean,
@@ -1007,7 +770,7 @@ private fun RailRow(
  * "+N" when late, a green "−N" when early, nothing when on time or without live data.
  */
 @Composable
-private fun StopTimeRow(
+internal fun StopTimeRow(
     stopName: String,
     effective: LocalDateTime,
     scheduled: LocalDateTime,
@@ -1036,7 +799,7 @@ private fun StopTimeRow(
 
 /** "23:09 +3" with the "+3" red, or "23:09 −1" with the "−1" green; just the time when on time. */
 @Composable
-private fun timeWithDelay(scheduled: LocalDateTime, delayMinutes: Int?): AnnotatedString {
+internal fun timeWithDelay(scheduled: LocalDateTime, delayMinutes: Int?): AnnotatedString {
     val late = MaterialTheme.colorScheme.error
     return buildAnnotatedString {
         append(scheduled.format(timeFormatter))
@@ -1050,136 +813,11 @@ private fun timeWithDelay(scheduled: LocalDateTime, delayMinutes: Int?): Annotat
 }
 
 /**
- * Pick how long before departure to be reminded, or cancel the existing reminder. Asks for the
- * notification permission (Android 13+) when setting one.
- */
-@Composable
-private fun DepartureAlertDialog(
-    viewModel: EstimateViewModel,
-    successResult: RouteEstimateResult.Success?,
-    onDismiss: () -> Unit,
-) {
-    val context = LocalContext.current
-    val existing = viewModel.currentAlert
-    var pendingLead by remember { mutableStateOf<Int?>(null) }
-    var repeatDays by remember { mutableStateOf(existing?.repeatDaysOfWeek ?: emptySet()) }
-    // Resolved during composition, so the confirmation follows the app's own configuration.
-    val confirmationFormat = stringResource(R.string.alert_set_confirmation)
-    val locale = currentLocale()
-    val confirmationDateFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE HH:mm", locale) }
-    val confirm: (Int) -> Unit = { lead ->
-        val at = viewModel.setAlert(lead, repeatDays)
-        if (at != null) {
-            // A repeating alert's first time can be another day, so that names the day.
-            val text = if (at.toLocalDate() == LocalDate.now(MUNICH_ZONE)) at.format(timeFormatter) else at.format(confirmationDateFormat)
-            android.widget.Toast.makeText(
-                context,
-                confirmationFormat.replace("%1\$s", text),
-                android.widget.Toast.LENGTH_SHORT,
-            ).show()
-        }
-        onDismiss()
-    }
-    val permissionLauncher = rememberLauncherForActivityResult(
-        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
-    ) { granted ->
-        if (!granted) {
-            android.widget.Toast.makeText(context, R.string.alert_notifications_blocked, android.widget.Toast.LENGTH_LONG).show()
-        }
-        pendingLead?.let(confirm)
-    }
-    val choose: (Int) -> Unit = { lead ->
-        if (de.mvvroute.app.alerts.DepartureNotifications.canPost(context)) {
-            confirm(lead)
-        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
-            pendingLead = lead
-            permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            confirm(lead)
-        }
-    }
-
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.alert_dialog_title)) },
-        text = {
-            Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                if (existing != null) {
-                    val lead = if (existing.leadMinutes == 0) stringResource(R.string.alert_at_departure)
-                    else stringResource(R.string.alert_minutes_before, existing.leadMinutes)
-                    Text(
-                        if (existing.isRepeating) {
-                            stringResource(
-                                R.string.alert_existing_repeating,
-                                describeDays(existing.repeatDaysOfWeek),
-                                existing.repeatAt.orEmpty(),
-                                lead,
-                            )
-                        } else {
-                            stringResource(R.string.alert_existing, existing.departure.format(timeFormatter), lead)
-                        },
-                        modifier = Modifier.padding(bottom = 12.dp),
-                    )
-                }
-                val first = successResult?.estimate?.legEstimates?.firstOrNull()
-                if (first != null) {
-                    Text(
-                        stringResource(R.string.alert_dialog_text, first.scheduledDeparture.format(timeFormatter), first.leg.boardStopName),
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    successResult.estimate.route.start?.let { start ->
-                        Text(
-                            stringResource(R.string.alert_dialog_address_note, start.label),
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.padding(bottom = 8.dp),
-                        )
-                    }
-                    RepeatDaysPicker(repeatDays, onChange = { repeatDays = it })
-                    Text(
-                        if (repeatDays.isEmpty()) {
-                            stringResource(R.string.alert_repeat_once)
-                        } else {
-                            stringResource(R.string.alert_repeat_summary, describeDays(repeatDays), first.scheduledDeparture.format(timeFormatter))
-                        },
-                        style = MaterialTheme.typography.bodySmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
-                    )
-                    val last = viewModel.lastLeadMinutes
-                    val options = (listOf(last) + listOf(0, 5, 10, 15, 20, 30)).distinct()
-                    for (lead in options) {
-                        androidx.compose.material3.TextButton(onClick = { choose(lead) }) {
-                            Text(
-                                if (lead == 0) stringResource(R.string.alert_at_departure)
-                                else stringResource(R.string.alert_minutes_before, lead),
-                            )
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            if (existing != null) {
-                androidx.compose.material3.TextButton(onClick = { viewModel.cancelAlert(); onDismiss() }) {
-                    Text(stringResource(R.string.alert_cancel))
-                }
-            }
-        },
-        dismissButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) }
-        },
-    )
-}
-
-/**
  * "Line U (Goetheplatz – Implerstraße) runs only until 26 Nov · hardly on Sat, Fri" with a
  * "Plan again" button - also shown, with just the button, when the route finds no connection.
  */
 @Composable
-private fun ServiceNoticesCard(
+internal fun ServiceNoticesCard(
     notices: List<de.mvvroute.app.domain.model.LegServiceNotice>,
     noConnection: Boolean,
     onPlanAgain: () -> Unit,
@@ -1225,118 +863,9 @@ private fun ServiceNoticesCard(
     }
 }
 
-/** "Following an alternative from Marienplatz" with a way back, while one is in use. */
-@Composable
-private fun AlternativeInUseBanner() {
-    val viewModel = LocalEstimateViewModel.current ?: return
-    val from = viewModel.alternativeInUseFrom ?: return
-    var naming by remember { mutableStateOf(false) }
-    Card(
-        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
-        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
-    ) {
-        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp)) {
-            Text(
-                stringResource(R.string.alternatives_in_use, from),
-                style = MaterialTheme.typography.bodyMedium,
-                color = MaterialTheme.colorScheme.onTertiaryContainer,
-                modifier = Modifier.padding(end = 8.dp),
-            )
-            viewModel.savedAlternativeMessage?.let {
-                Text(
-                    it,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onTertiaryContainer,
-                    modifier = Modifier.padding(top = 4.dp, end = 8.dp),
-                )
-            }
-            Row(horizontalArrangement = Arrangement.End, modifier = Modifier.fillMaxWidth()) {
-                if (viewModel.savedAlternativeMessage == null) {
-                    androidx.compose.material3.TextButton(
-                        onClick = { naming = true },
-                        enabled = !viewModel.isSavingAlternative,
-                    ) { Text(stringResource(R.string.alternatives_save_as_route)) }
-                }
-                androidx.compose.material3.TextButton(onClick = viewModel::backToSavedRoute) {
-                    Text(stringResource(R.string.alternatives_back))
-                }
-            }
-        }
-    }
-    if (naming) {
-        var name by remember { mutableStateOf(viewModel.suggestedAlternativeName) }
-        androidx.compose.material3.AlertDialog(
-            onDismissRequest = { naming = false },
-            title = { Text(stringResource(R.string.alternatives_save_title)) },
-            text = {
-                Column {
-                    Text(
-                        stringResource(R.string.alternatives_save_text),
-                        style = MaterialTheme.typography.bodySmall,
-                        modifier = Modifier.padding(bottom = 8.dp),
-                    )
-                    androidx.compose.material3.OutlinedTextField(
-                        value = name,
-                        onValueChange = { name = it },
-                        label = { Text(stringResource(R.string.route_edit_name_label)) },
-                        singleLine = true,
-                    )
-                }
-            },
-            confirmButton = {
-                androidx.compose.material3.TextButton(
-                    onClick = {
-                        viewModel.saveAlternativeAsRoute(name)
-                        naming = false
-                    },
-                    enabled = name.isNotBlank(),
-                ) { Text(stringResource(R.string.saved_place_save)) }
-            },
-            dismissButton = {
-                androidx.compose.material3.TextButton(onClick = { naming = false }) { Text(stringResource(R.string.alert_close)) }
-            },
-        )
-    }
-}
-
-/** The app's current language, read so Compose notices when it changes. */
-@Composable
-private fun currentLocale(): Locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
-
-/** "Mon–Fri" in the device's language. */
-@Composable
-private fun describeDays(days: Set<DayOfWeek>): String {
-    val everyDay = stringResource(R.string.alert_repeat_every_day)
-    val locale = currentLocale()
-    return de.mvvroute.app.alerts.CommuteSchedule.describeDays(days, { it.getDisplayName(TextStyle.SHORT, locale) }, everyDay)
-}
-
-/** Seven day chips, Monday first, plus a "Weekdays" shortcut; none chosen means a one-off alert. */
-@OptIn(ExperimentalLayoutApi::class)
-@Composable
-private fun RepeatDaysPicker(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
-    val weekdays = remember { (1..5).map { DayOfWeek.of(it) }.toSet() }
-    val locale = currentLocale()
-    Text(stringResource(R.string.alert_repeat_label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
-    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
-        androidx.compose.material3.FilterChip(
-            selected = days == weekdays,
-            onClick = { onChange(if (days == weekdays) emptySet() else weekdays) },
-            label = { Text(stringResource(R.string.alert_repeat_weekdays)) },
-        )
-        for (day in DayOfWeek.entries) {
-            androidx.compose.material3.FilterChip(
-                selected = day in days,
-                onClick = { onChange(if (day in days) days - day else days + day) },
-                label = { Text(day.getDisplayName(TextStyle.SHORT, locale)) },
-            )
-        }
-    }
-}
-
 /** An amber disruption note, like the official app's: two lines, tap to read it all. */
 @Composable
-private fun NoticeChip(text: String) {
+internal fun NoticeChip(text: String) {
     var expanded by remember { mutableStateOf(false) }
     Row(
         verticalAlignment = Alignment.Top,
@@ -1372,7 +901,7 @@ private fun NoticeChip(text: String) {
  * "4 min walk (259 m) from Musterstraße 12 to Laim".
  */
 @Composable
-private fun EndpointWalkRow(endpoint: RouteEndpoint, minutes: Int, stopName: String, towardsStop: Boolean) {
+internal fun EndpointWalkRow(endpoint: RouteEndpoint, minutes: Int, stopName: String, towardsStop: Boolean) {
     Row(
         verticalAlignment = Alignment.CenterVertically,
         modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
@@ -1410,7 +939,7 @@ private fun EndpointWalkRow(endpoint: RouteEndpoint, minutes: Int, stopName: Str
  * the first stop. Location is read only when the button is tapped.
  */
 @Composable
-private fun WalkFromHereCard(estimate: RouteEstimate) {
+internal fun WalkFromHereCard(estimate: RouteEstimate) {
     val viewModel = LocalEstimateViewModel.current ?: return
     val context = LocalContext.current
     val scope = androidx.compose.runtime.rememberCoroutineScope()
@@ -1496,68 +1025,4 @@ private fun WalkFromHereCard(estimate: RouteEstimate) {
             ) { Text(stringResource(if (walk == null) R.string.walk_from_here_button else R.string.walk_update_button)) }
         }
     }
-}
-
-/** Other ways on to the destination from a change point, earliest arrival first. */
-@Composable
-private fun AlternativesDialog(
-    state: EstimateViewModel.AlternativesState,
-    lineColors: Map<String, String>,
-    onUse: (de.mvvroute.app.data.repository.AlternativeConnection) -> Unit,
-    onDismiss: () -> Unit,
-) {
-    androidx.compose.material3.AlertDialog(
-        onDismissRequest = onDismiss,
-        title = { Text(stringResource(R.string.alternatives_title, state.fromStopName)) },
-        text = {
-            when {
-                state.isLoading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(stringResource(R.string.alternatives_loading), modifier = Modifier.padding(start = 12.dp))
-                }
-                state.failed -> Text(stringResource(R.string.alternatives_failed))
-                state.options.isEmpty() -> Text(stringResource(R.string.alternatives_none))
-                else -> Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                    for (option in state.options.take(6)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            Text(
-                                buildAnnotatedString {
-                                    append(timeWithDelay(option.departure, option.departureDelayMinutes))
-                                    append(" – ")
-                                    append(timeWithDelay(option.arrival, option.arrivalDelayMinutes))
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(top = 4.dp),
-                            ) {
-                                if (option.lines.isEmpty()) {
-                                    Icon(painterResource(R.drawable.ic_walk), contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                                for (line in option.lines) LineBadge(line, lineColors)
-                                if (option.cancelled) {
-                                    Text(
-                                        stringResource(R.string.alternatives_cancelled),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                            if (option.rides.isNotEmpty() && !option.cancelled) {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { onUse(option) },
-                                    contentPadding = PaddingValues(0.dp),
-                                ) { Text(stringResource(R.string.alternatives_use)) }
-                            }
-                        }
-                    }
-                }
-            }
-        },
-        confirmButton = {
-            androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) }
-        },
-    )
 }

@@ -67,6 +67,46 @@ class RouteListSwipeTest {
         compose.onNodeWithText(compose.activity.getString(R.string.route_edit_title_edit)).assertIsDisplayed()
     }
 
+    @Test
+    fun `dragging a route by its handle reorders the list and saves it`() {
+        val second = runBlocking {
+            app.container.routeRepository.saveRoute(
+                PreferredRoute(name = "Work to Home", legs = listOf(Leg(boardStopId = "b", boardStopName = "Marienplatz", lineShortName = "U6", alightStopId = "a", alightStopName = "Laim"))),
+            )
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Work to Home") > 0 }
+        // Drag the second route above the first.
+        compose.onNode(androidx.compose.ui.test.hasTestTag("drag-${second.id}"), useUnmergedTree = true).performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -40f))
+            moveBy(androidx.compose.ui.geometry.Offset(0f, -200f))
+            up()
+        }
+        compose.waitForIdle()
+        compose.waitUntil(5_000) {
+            runBlocking { app.container.routeRepository.observeRoutes().first().map { it.name } } == listOf("Work to Home", name)
+        }
+    }
+
+    @Test
+    fun `TalkBack's Move down action reorders too`() {
+        runBlocking {
+            app.container.routeRepository.saveRoute(PreferredRoute(name = "Work to Home", legs = emptyList()))
+        }
+        compose.waitUntil(5_000) { compose.onAllNodesWithTextCount("Work to Home") > 0 }
+        // The row (not its text) carries the accessibility actions, as TalkBack sees them.
+        val label = compose.activity.getString(R.string.routes_move_down)
+        val row = compose.onNode(
+            androidx.compose.ui.test.hasAnyDescendant(androidx.compose.ui.test.hasText(name)) and
+                androidx.compose.ui.test.SemanticsMatcher.keyIsDefined(androidx.compose.ui.semantics.SemanticsActions.CustomActions),
+        ).fetchSemanticsNode()
+        val action = row.config[androidx.compose.ui.semantics.SemanticsActions.CustomActions].first { it.label == label }
+        compose.runOnUiThread { action.action() }
+        compose.waitUntil(5_000) {
+            runBlocking { app.container.routeRepository.observeRoutes().first().map { it.name } } == listOf("Work to Home", name)
+        }
+    }
+
     private fun androidx.compose.ui.test.junit4.AndroidComposeTestRule<*, *>.onAllNodesWithTextCount(text: String): Int =
         onAllNodes(androidx.compose.ui.test.hasText(text)).fetchSemanticsNodes().size
 }

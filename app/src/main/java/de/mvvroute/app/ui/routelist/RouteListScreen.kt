@@ -1,6 +1,17 @@
 package de.mvvroute.app.ui.routelist
 
 import androidx.compose.foundation.clickable
+import de.mvvroute.app.domain.model.RouteOrder
+import androidx.compose.ui.zIndex
+import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.runtime.setValue
+import androidx.compose.runtime.mutableFloatStateOf
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
 import kotlinx.coroutines.launch
 import androidx.compose.ui.semantics.semantics
 import androidx.compose.ui.semantics.customActions
@@ -97,6 +108,74 @@ fun RouteListScreen(
         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
     }
 
+    // Dragging: the list shown is a local copy that the drag rearranges; it's saved when the
+    // finger lifts, and follows the database again otherwise.
+    val listState = rememberLazyListState()
+    val ordered = remember { mutableStateListOf<PreferredRoute>() }
+    var draggedId by remember { mutableStateOf<Long?>(null) }
+    var dragOffset by remember { mutableFloatStateOf(0f) }
+    /** A dragged order being saved: shown until the database list has caught up with it. */
+    var savingOrder by remember { mutableStateOf<List<Long>?>(null) }
+    LaunchedEffect(routes) {
+        val saving = savingOrder ?: return@LaunchedEffect
+        val ids = routes.map { it.id }
+        // Caught up - or routes were added/deleted meanwhile, so the dragged copy is stale.
+        if (ids == saving || ids.toSet() != saving.toSet()) savingOrder = null
+    }
+    val shown: List<PreferredRoute> = if (draggedId != null || savingOrder != null) ordered else routes
+    val moveBy: (Long, Float) -> Unit = { id, delta ->
+        dragOffset += delta
+        val items = listState.layoutInfo.visibleItemsInfo
+        val current = items.firstOrNull { it.key == id }
+        if (current != null) {
+            val middle = current.offset + dragOffset + current.size / 2f
+            val group = ordered.firstOrNull { it.id == id }?.pinned
+            // The furthest route of the same group whose middle the dragged row has passed - so
+            // a quick flick past several rows lands right, not just a slow drag over one.
+            val others = items.filter { info ->
+                val key = info.key
+                key is Long && key != id && ordered.firstOrNull { it.id == key }?.pinned == group
+            }
+            val up = others.filter { it.offset < current.offset && middle < it.offset + it.size / 2f }.minByOrNull { it.offset }
+            val down = others.filter { it.offset > current.offset && middle > it.offset + it.size / 2f }.maxByOrNull { it.offset }
+            val target = up ?: down
+            if (target != null) {
+                val moved = RouteOrder.move(ordered, ordered.indexOfFirst { it.id == id }, ordered.indexOfFirst { it.id == target.key })
+                if (moved != null) {
+                    ordered.clear()
+                    ordered.addAll(moved)
+                    // Keep the row under the finger: it now starts where the target started
+                    // (moving up) or ends where the target ended (moving down).
+                    val newOffset = if (target == up) target.offset else target.offset + target.size - current.size
+                    dragOffset += current.offset - newOffset
+                }
+            }
+        }
+    }
+    val startDrag: (Long) -> Unit = { id ->
+        ordered.clear()
+        ordered.addAll(shown)
+        draggedId = id
+        dragOffset = 0f
+    }
+    val endDrag: () -> Unit = {
+        if (ordered.map { it.id } != routes.map { it.id }) {
+            savingOrder = ordered.map { it.id }
+            viewModel.saveOrder(ordered.toList())
+        }
+        draggedId = null
+        dragOffset = 0f
+    }
+    val moveStep: (PreferredRoute, Int) -> Unit = { route, step ->
+        val from = shown.indexOfFirst { it.id == route.id }
+        RouteOrder.move(shown, from, from + step)?.let { moved ->
+            ordered.clear()
+            ordered.addAll(moved)
+            savingOrder = moved.map { it.id }
+            viewModel.saveOrder(moved)
+        }
+    }
+
     val openRoute: (PreferredRoute) -> Unit = { route ->
         viewModel.markRouteOpened(route)
         onOpenRoute(route.id)
@@ -141,7 +220,7 @@ fun RouteListScreen(
                 }
             } else {
                 // Bottom padding keeps the last route clear of the + button.
-                LazyColumn(contentPadding = PaddingValues(bottom = 96.dp)) {
+                LazyColumn(state = listState, contentPadding = PaddingValues(bottom = 96.dp)) {
                     // Only worth a separate section once there's more than one route to choose
                     // between - otherwise it would just list the same single route twice.
                     if (recentRoutes.isNotEmpty() && routes.size > 1) {
@@ -163,7 +242,8 @@ fun RouteListScreen(
                             modifier = Modifier.padding(horizontal = 16.dp, vertical = 4.dp),
                         )
                     }
-                    items(routes, key = { it.id }) { route ->
+                    items(shown, key = { it.id }) { route ->
+                        val dragging = draggedId == route.id
                         RouteRow(
                             route,
                             lineColors = lineColors,
@@ -171,6 +251,27 @@ fun RouteListScreen(
                             onEdit = { onEditRoute(route.id) },
                             onDelete = { viewModel.requestDelete(route) },
                             onTogglePinned = { viewModel.togglePinned(route) },
+                            onMoveUp = { moveStep(route, -1) },
+                            onMoveDown = { moveStep(route, 1) },
+                            dragHandle = Modifier.testTag("drag-${route.id}").pointerInput(route.id) {
+                                detectVerticalDragGestures(
+                                    onDragStart = { startDrag(route.id) },
+                                    onVerticalDrag = { change, amount ->
+                                        change.consume()
+                                        moveBy(route.id, amount)
+                                    },
+                                    onDragEnd = endDrag,
+                                    onDragCancel = endDrag,
+                                )
+                            },
+                            modifier = if (dragging) {
+                                Modifier.zIndex(1f).graphicsLayer {
+                                    translationY = dragOffset
+                                    shadowElevation = 8.dp.toPx()
+                                }
+                            } else {
+                                Modifier.animateItem()
+                            },
                         )
                     }
                 }
@@ -236,8 +337,14 @@ private fun RouteRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onTogglePinned: () -> Unit,
+    onMoveUp: () -> Unit,
+    onMoveDown: () -> Unit,
+    dragHandle: Modifier,
+    modifier: Modifier = Modifier,
 ) {
     val scope = rememberCoroutineScope()
+    val moveUpLabel = stringResource(R.string.routes_move_up)
+    val moveDownLabel = stringResource(R.string.routes_move_down)
     val state = rememberSwipeToDismissBoxState()
     val editLabel = stringResource(R.string.routes_edit_cd)
     val deleteLabel = stringResource(R.string.routes_delete_cd)
@@ -255,14 +362,25 @@ private fun RouteRow(
                 SwipeToDismissBoxValue.Settled -> Unit
             }
         },
-        modifier = Modifier.semantics {
+        modifier = modifier.semantics {
             customActions = listOf(
                 CustomAccessibilityAction(editLabel) { onEdit(); true },
                 CustomAccessibilityAction(deleteLabel) { onDelete(); true },
+                CustomAccessibilityAction(moveUpLabel) { onMoveUp(); true },
+                CustomAccessibilityAction(moveDownLabel) { onMoveDown(); true },
             )
         },
     ) {
         ListItem(
+            leadingContent = {
+                // Hold and drag to move the route up or down (within favourites / the others).
+                Icon(
+                    painterResource(R.drawable.ic_drag_handle),
+                    contentDescription = null,
+                    tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                    modifier = dragHandle.padding(vertical = 8.dp),
+                )
+            },
             headlineContent = { Text(route.name) },
             supportingContent = {
                 if (route.legs.isEmpty()) {

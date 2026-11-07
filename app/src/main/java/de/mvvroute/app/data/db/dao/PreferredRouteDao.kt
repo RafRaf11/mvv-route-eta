@@ -59,6 +59,15 @@ interface PreferredRouteDao {
     @Query("DELETE FROM legs WHERE routeId = :routeId")
     suspend fun deleteLegsForRoute(routeId: Long)
 
+    @Query("UPDATE preferred_routes SET position = :position WHERE id = :routeId")
+    suspend fun setPosition(routeId: Long, position: Int)
+
+    /** Stores [routeIds]' order as their positions, all at once. */
+    @Transaction
+    suspend fun setOrder(routeIds: List<Long>) {
+        routeIds.forEachIndexed { index, id -> setPosition(id, index) }
+    }
+
     @Query("SELECT COUNT(*) FROM preferred_routes")
     suspend fun countRoutes(): Int
 

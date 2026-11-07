@@ -189,4 +189,21 @@ class RepositoryDatabaseTest {
         assertNotNull(notice.endsOn)
         assertEquals(today.plusDays(10), notice.endsOn)
     }
+
+    @Test
+    fun `a dragged order is saved, with favourites still first`() = runBlocking {
+        val a = routes.saveRoute(PreferredRoute(name = "A", legs = legs))
+        val b = routes.saveRoute(PreferredRoute(name = "B", legs = legs))
+        val c = routes.saveRoute(PreferredRoute(name = "C", legs = legs))
+        routes.setPinned(c.id, true)
+        assertEquals(listOf("C", "A", "B"), routes.observeRoutes().first().map { it.name })
+
+        routes.setOrder(listOf(c.id, b.id, a.id))
+        assertEquals(listOf("C", "B", "A"), routes.observeRoutes().first().map { it.name })
+        // The widget's "first favourite" follows the list order too.
+        routes.setPinned(a.id, true)
+        assertEquals("C", routes.firstPinnedRoute()?.name)
+        routes.setOrder(listOf(a.id, c.id, b.id))
+        assertEquals("A", routes.firstPinnedRoute()?.name)
+    }
 }

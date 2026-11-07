@@ -61,6 +61,14 @@ class RouteListViewModel(
         }
     }
 
+    /** Saves a new order from dragging; the widget's first favourite and shortcuts follow it. */
+    fun saveOrder(routes: List<PreferredRoute>) {
+        viewModelScope.launch {
+            routeRepository.setOrder(routes.map { it.id })
+            onFavouritesChanged()
+        }
+    }
+
     fun togglePinned(route: PreferredRoute) {
         viewModelScope.launch {
             routeRepository.setPinned(route.id, !route.pinned)

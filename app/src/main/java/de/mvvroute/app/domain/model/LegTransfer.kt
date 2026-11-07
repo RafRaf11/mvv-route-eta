@@ -53,7 +53,7 @@ fun legTransfer(
         samePlace = false,
         walkMeters = metres.roundToInt(),
         // Rounded up: arriving with part of a minute still to walk doesn't make the connection.
-        walkMinutes = ceil(metres / TRANSFER_WALK_METRES_PER_SECOND / 60.0).toInt(),
+        walkMinutes = WalkingPace.current.scale(ceil(metres / TRANSFER_WALK_METRES_PER_SECOND / 60.0).toInt()),
         gapMinutes = gapMinutes,
     )
 }

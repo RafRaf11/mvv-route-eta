@@ -79,4 +79,28 @@ class DoorToDoorTest {
         assertEquals(2, straightLineWalkMinutes(67.0))
         assertEquals(4, straightLineWalkMinutes(259.0))
     }
+
+    @Test
+    fun `a slower walking pace means leaving earlier and arriving later`() {
+        val route = PreferredRoute(name = "Work", legs = legs, start = home, finish = office)
+        try {
+            de.mvvroute.app.domain.model.WalkingPace.current = de.mvvroute.app.domain.model.WalkingPace.SLOW
+            val times = DoorToDoor.times(estimate(route))
+            assertEquals(6, times.startWalkMinutes) // 4 min at 0.7x pace, rounded up
+            assertEquals(at(8, 1), times.leaveBy) // 08:09 - 6 - 2 min buffer
+            assertEquals(3, times.finishWalkMinutes)
+        } finally {
+            de.mvvroute.app.domain.model.WalkingPace.current = de.mvvroute.app.domain.model.WalkingPace.NORMAL
+        }
+    }
+
+    @Test
+    fun `pace scaling rounds up and never reaches zero`() {
+        val brisk = de.mvvroute.app.domain.model.WalkingPace.BRISK
+        assertEquals(4, brisk.scale(4)) // 3.33 -> 4
+        assertEquals(5, brisk.scale(6))
+        assertEquals(1, brisk.scale(1))
+        assertEquals(0, brisk.scale(0))
+        assertEquals(10, de.mvvroute.app.domain.model.WalkingPace.NORMAL.scale(10))
+    }
 }

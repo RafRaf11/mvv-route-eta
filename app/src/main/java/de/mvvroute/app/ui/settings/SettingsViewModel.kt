@@ -37,7 +37,16 @@ class SettingsViewModel(
     private val stopSearchRepository: StopSearchRepository? = null,
     private val backupRepository: BackupRepository? = null,
     private val widgetUpdater: () -> Unit = {},
+    private val walkingPreferences: de.mvvroute.app.data.preferences.WalkingPreferences? = null,
 ) : ViewModel() {
+
+    val walkingPace: StateFlow<de.mvvroute.app.domain.model.WalkingPace>? = walkingPreferences?.pace
+
+    fun setWalkingPace(pace: de.mvvroute.app.domain.model.WalkingPace) {
+        walkingPreferences?.setPace(pace)
+        // The widgets' "leave by" times depend on it.
+        widgetUpdater()
+    }
 
     /** The outcome of the last export or import, shown under the buttons. */
     var backupMessage by mutableStateOf<String?>(null)

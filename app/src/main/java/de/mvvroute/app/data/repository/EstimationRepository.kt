@@ -563,6 +563,7 @@ class EstimationRepository(
      */
     suspend fun walkFromHere(from: MapPoint, stopId: String): WalkFromHere? =
         walkBetweenPointAndStop(from, stopId, towardsStop = true)
+            ?.let { it.copy(minutes = de.mvvroute.app.domain.model.WalkingPace.current.scale(it.minutes)) }
 
     /**
      * On foot between an address [point] and the station [stopId] - to it when [towardsStop],

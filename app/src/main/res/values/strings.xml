@@ -92,6 +92,12 @@
     <string name="saved_place_name_label">Name, e.g. Home</string>
     <string name="saved_place_save">Save</string>
     <string name="settings_places_header">Saved places</string>
+    <string name="settings_walking_header">Walking pace</string>
+    <string name="settings_walking_description">Walks to the first stop, from the last one and at changes are timed at this pace. Normal is MVG\'s average walking speed.</string>
+    <string name="walking_pace_slow">Slow</string>
+    <string name="walking_pace_relaxed">Relaxed</string>
+    <string name="walking_pace_normal">Normal</string>
+    <string name="walking_pace_brisk">Brisk</string>
     <string name="settings_backup_header">Backup</string>
     <string name="settings_backup_description">Save your routes and places to a file, e.g. before reinstalling, and load them back. Importing adds to what\'s here and skips routes you already have.</string>
     <string name="settings_backup_export">Export</string>

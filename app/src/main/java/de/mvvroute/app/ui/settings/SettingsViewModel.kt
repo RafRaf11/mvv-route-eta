@@ -174,6 +174,8 @@ class SettingsViewModel(
     /** Live step description while [isRefreshing] is true; irrelevant once it's false. */
     var progressText by mutableStateOf("")
     var errorMessage by mutableStateOf<String?>(null)
+    /** "Downloaded 12 days ago", plus a warning when it is running out. */
+    var ageText by mutableStateOf<String?>(null)
 
     init {
         savedPlaceRepository?.let { repository ->
@@ -182,6 +184,7 @@ class SettingsViewModel(
         viewModelScope.launch {
             val meta = gtfsSyncRepository.feedMeta()
             statusText = meta?.let(::describe) ?: strings.get(R.string.settings_timetable_none)
+            ageText = gtfsSyncRepository.timetableAge()?.let(::describeAge)
         }
     }
 
@@ -205,6 +208,7 @@ class SettingsViewModel(
                         result.feedInfo.endDate.toString(),
                     )
                 }
+                ageText = gtfsSyncRepository.timetableAge()?.let(::describeAge)
             } catch (e: kotlinx.coroutines.CancellationException) {
                 throw e
             } catch (e: Exception) {
@@ -219,6 +223,22 @@ class SettingsViewModel(
         val start = LocalDate.ofEpochDay(meta.startDateEpochDay)
         val end = LocalDate.ofEpochDay(meta.endDateEpochDay)
         return strings.get(R.string.settings_timetable_status, meta.version, start.toString(), end.toString())
+    }
+
+    private fun describeAge(age: de.mvvroute.app.domain.model.TimetableAge): String {
+        val downloaded = if (age.daysSinceDownload == 0L) {
+            strings.get(R.string.settings_timetable_downloaded_today)
+        } else {
+            strings.quantity(R.plurals.settings_timetable_downloaded_days, age.daysSinceDownload.toInt())
+        }
+        val warning = when (age.status) {
+            de.mvvroute.app.domain.model.TimetableAge.Status.EXPIRED ->
+                strings.get(R.string.timetable_expired, age.endDate.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.")))
+            de.mvvroute.app.domain.model.TimetableAge.Status.ENDING_SOON ->
+                strings.quantity(R.plurals.timetable_ending, age.daysLeft.toInt() + 1)
+            de.mvvroute.app.domain.model.TimetableAge.Status.CURRENT -> null
+        }
+        return listOfNotNull(downloaded, warning).joinToString(" ")
     }
 
     private fun describe(progress: GtfsRefreshProgress): String = when (progress) {

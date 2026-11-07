@@ -225,6 +225,11 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
                     Switch(checked = viewModel.useLiveData, onCheckedChange = viewModel::toggleLiveData)
                 }
             }
+            viewModel.timetableAge?.let { age ->
+                if (age.status != de.mvvroute.app.domain.model.TimetableAge.Status.CURRENT) {
+                    item { TimetableWarning(age) }
+                }
+            }
             item {
                 // Earlier / Now / Later in one row: "Now" goes back to the next connection from
                 // the present, the other two step through the timetable.
@@ -1076,4 +1081,20 @@ private fun LiveTripButton(routeId: Long?, estimate: de.mvvroute.app.domain.mode
             tint = if (following) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
         )
     }
+}
+
+/** "Timetable runs out in 3 days" / "has run out" - estimates past that day find no trains. */
+@Composable
+private fun TimetableWarning(age: de.mvvroute.app.domain.model.TimetableAge) {
+    val text = if (age.status == de.mvvroute.app.domain.model.TimetableAge.Status.EXPIRED) {
+        stringResource(R.string.timetable_expired, age.endDate.format(java.time.format.DateTimeFormatter.ofPattern("dd.MM.")))
+    } else {
+        androidx.compose.ui.res.pluralStringResource(R.plurals.timetable_ending, age.daysLeft.toInt() + 1, age.daysLeft.toInt() + 1)
+    }
+    Text(
+        text,
+        color = MaterialTheme.colorScheme.error,
+        style = MaterialTheme.typography.bodyMedium,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    )
 }

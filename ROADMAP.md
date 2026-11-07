@@ -109,6 +109,9 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [ ] Live trip: the train button asks for notifications, the notification's text and bar move
       each minute, Stop and arrival remove it. On a Galaxy S23 (One UI 9, Android 17) it shows as
       a normal notification but is not promoted: the app never appears under Live notifications
+- [x] Settings shows "Downloaded N days ago" under the timetable
+- [ ] A timetable in its last week (or past it) shows a red note in Settings and on the estimate
+      screen
 - [x] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on an emulator - now runs in CI
 
 ## 2. Open work, roughly by value
@@ -122,7 +125,7 @@ device checks above.
 
 Optional follow-ups, none started:
 - **Split `EstimationRepository`** (~1,000 lines, one class). Add tests for it first.
-- Feature ideas: platform numbers in the live trip notification, showing how old the downloaded timetable is, accessibility labels on line badges.
+- Feature ideas: platform numbers in the live trip notification, accessibility labels on line badges.
 
 ### Not buildable with the data available
 

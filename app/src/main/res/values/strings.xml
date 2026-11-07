@@ -289,4 +289,14 @@
     <string name="live_minutes_chip">%1$d min</string>
     <string name="live_promotion_off">Live Updates are off for this app; turn them on to see the trip in the status bar</string>
     <string name="live_not_promotable">The system declined to show this trip as a Live Update</string>
+    <string name="timetable_expired">The timetable ran out on %1$s - update it in Settings.</string>
+    <plurals name="timetable_ending">
+        <item quantity="one">The timetable runs out today - update it in Settings.</item>
+        <item quantity="other">The timetable runs out in %1$d days - update it in Settings.</item>
+    </plurals>
+    <string name="settings_timetable_downloaded_today">Downloaded today.</string>
+    <plurals name="settings_timetable_downloaded_days">
+        <item quantity="one">Downloaded %1$d day ago.</item>
+        <item quantity="other">Downloaded %1$d days ago.</item>
+    </plurals>
 </resources>

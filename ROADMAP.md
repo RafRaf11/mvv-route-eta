@@ -43,8 +43,9 @@ plus a debug build on every push.
 - [ ] Earlier / Later buttons step correctly, including across midnight
 - [ ] A saved "S-Bahn" route shows different S lines and their live delays
 - [ ] Locate button: permission prompt, blue dot, recentre; message when no fix is available
-- [ ] Share sheet and calendar hand-off
-- [ ] Dark / light / system toggle, including status- and navigation-bar icon contrast
+- [ ] Share sheet hand-off
+- [x] Calendar hand-off
+- [x] Dark / light / system toggle, including status- and navigation-bar icon contrast
 - [x] Pinning: star in the list and on the estimate screen; pinned routes sort first
 - [ ] Departure alert: permission prompt, notification on time, moves later when delayed,
       "connection changed" when a later leg is a different trip, survives a reboot
@@ -69,7 +70,7 @@ plus a debug build on every push.
 - [x] Estimate: walk rows above the first and below the last leg
 - [x] Widget shows "Leave HH:mm" for a route with a start address
 - [ ] Alert with a start address fires N min before *leaving home*
-- [ ] Postcodes: "Hauptstraße 1, 85748" finds the Garching one; suggestions show postcode and
+- [x] Postcodes: "Hauptstraße 1, 85748" finds the Garching one; suggestions show postcode and
       town; a newly saved place's address includes the postcode
 - [x] Saved places: "Save as a place…" under a chosen address; typing "Home" offers it first in
       the address fields and "Find fastest route"; Settings lists, adds and deletes them;
@@ -80,7 +81,7 @@ plus a debug build on every push.
       once the time has passed
 - [ ] Alternative: "Use for this trip" replaces the legs from that change, with the banner;
       "Back to saved route", Refresh, Earlier and Later return to the saved route
-- [ ] Backup: Export saves a .json file; Import into the same app skips everything as a
+- [x] Backup: Export saves a .json file; Import into the same app skips everything as a
       duplicate; after deleting a route, Import brings it back with its pin and addresses
 - [ ] Release build (`app-release.apk`, ~4.5 MB) installs over the debug one and keeps routes;
       every screen opens (it's minified, so a missing keep rule would crash on first use)
@@ -92,6 +93,9 @@ plus a debug build on every push.
 - [ ] Alternative "Save as route": the new route appears in the list with the alternative's
       legs and the same addresses; the old route is unchanged
 - [ ] Weekday-only buses no longer show "hardly runs on Sat, Sun"
+- [ ] Language: Settings > Language > Deutsch switches every screen, the widgets and alerts;
+      System follows the phone again; the phone's App languages settings show the same choice
+- [ ] German texts read naturally (spot-check estimate, editor, alerts, widgets)
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
@@ -99,12 +103,9 @@ plus a debug build on every push.
 Everything from the previous list is done (CHANGELOG 26-30). Publishing to the Play Store
 was looked at and decided against: it would need a rebrand away from MVV, permission for or a
 replacement of MVG's unofficial API, a map tile provider, a German translation and dropping
-`USE_EXACT_ALARM`. Smaller ideas if wanted:
-
-1. **Merge legs that stay on the same train**: a planned "U6 › U6" through a station could be
-   one leg.
-2. **A German translation**, if anyone else is to use the app.
-3. **Instrumented UI tests** once a device or emulator is available.
+`USE_EXACT_ALARM`. The last small ideas are done too (CHANGELOG 31-34): German with a language setting, merging
+legs when MVG says you stay on board, and UI tests on the JVM. Nothing is planned beyond the
+device checks above.
 
 ### Not buildable with the data available
 
@@ -318,6 +319,24 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **Robolectric tests** (`RepositoryDatabaseTest`) run the repositories against an in-memory
   Room database on the JVM, with MVG pointed at a closed port. Robolectric downloads an Android
   runtime jar on first run, so the first test run needs network access.
+
+### Language, leg merging, UI tests
+- **Text lives in resources**: ViewModels have no Context, so their messages go through
+  `ui.Strings` (from `AppContainer.strings`, the Application's resources). Nothing user-visible
+  is written in Kotlin; new text goes into both `values/strings.xml` and
+  `values-de/strings.xml` with the same placeholders.
+- **Language** (`data/preferences/AppLanguage.kt`): on Android 13+ the system per-app language
+  (`LocaleManager` + `res/xml/locales_config.xml`), which Android applies to everything and
+  stores itself; before 13 a stored tag applied in `attachBaseContext` of the Application,
+  `MainActivity` and the widget chooser. Day names and dates in Compose use
+  `LocalConfiguration`'s locale so they follow a change.
+- **Leg merging**: only when an MVG part has `noChangeRequired` and the same line as the ride
+  before it (`MvgJourneys.journeyFrom`). In practice MVG rarely sets it - "S2 › S2" via Dachau
+  to Altomünster is a real change - and the timetable search already joins pieces of the same
+  trip; the MVV feed has no `block_id`, so through-running under a new trip can't be seen.
+- **UI tests** (`AppUiTest`, `AppUiGermanTest`): the real `MainActivity` on Robolectric with
+  Compose's test rule, on a fresh install - route list, editor, settings, walking pace, and
+  the German texts with `@Config(qualifiers = "de")`.
 
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform

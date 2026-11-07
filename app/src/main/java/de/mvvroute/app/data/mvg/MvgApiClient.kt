@@ -138,7 +138,7 @@ class MvgApiClient(
                 if (!response.isSuccessful) {
                     throw MvgApiException("MVG API call failed: HTTP ${response.code} for $url")
                 }
-                val body = response.body ?: throw MvgApiException("MVG API call returned no body for $url")
+                val body = response.body
                 return MvgJson.decodeFromString(body.string())
             }
         } catch (e: MvgApiException) {

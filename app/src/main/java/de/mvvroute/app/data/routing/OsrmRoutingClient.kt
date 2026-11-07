@@ -48,7 +48,7 @@ class OsrmRoutingClient(
         try {
             client.newCall(request).execute().use { response ->
                 if (!response.isSuccessful) return@withContext null
-                val body = response.body?.string() ?: return@withContext null
+                val body = response.body.string()
                 val parsed = OsrmJson.decodeFromString<OsrmRouteResponse>(body)
                 if (parsed.code != "Ok") return@withContext null
                 parsed.routes.firstOrNull()?.geometry?.coordinates

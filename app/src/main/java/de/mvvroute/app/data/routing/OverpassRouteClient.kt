@@ -117,7 +117,7 @@ class OverpassRouteClient(
 
         client.newCall(request).execute().use { response ->
             if (!response.isSuccessful) return null
-            val body = response.body?.string() ?: return null
+            val body = response.body.string()
             return OverpassJson.decodeFromString<OverpassResponse>(body)
         }
     }

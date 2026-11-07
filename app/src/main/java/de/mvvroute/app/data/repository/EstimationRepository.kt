@@ -542,7 +542,7 @@ class EstimationRepository(
             boardStopId = board,
             boardStopName = from.name.orEmpty().ifBlank { board },
             line = label,
-            headsign = part.line?.destination.orEmpty(),
+            headsign = part.line.destination.orEmpty(),
             alightStopId = alight,
             alightStopName = to.name.orEmpty().ifBlank { alight },
             departure = parse(from.plannedDeparture) ?: return null,

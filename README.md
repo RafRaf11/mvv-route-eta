@@ -24,7 +24,7 @@ This is a personal, non-commercial project and isn't affiliated with MVV or MVG.
 
 ## Building
 
-Needs JDK 17+ and an Android SDK with platform 36 and build-tools 35.0.0. Point
+Needs JDK 17+ and an Android SDK with platform 37 and build-tools 36.0.0. Point
 `local.properties` at the SDK (`sdk.dir=/path/to/android-sdk`) or set `ANDROID_HOME`.
 
 ```bash

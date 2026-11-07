@@ -231,7 +231,7 @@ Output APK: `app/build/outputs/apk/debug/app-debug.apk`. It's a debug build (uns
 sideloading) — install it directly on an Android device with "install unknown apps" allowed for
 whichever app you use to open the file.
 
-Requires an Android SDK (`local.properties` → `sdk.dir`) with platform 36 and build-tools 35.0.0
+Requires an Android SDK (`local.properties` → `sdk.dir`) with platform 37 and build-tools 36.0.0
 installed, plus a JDK 17+.
 
 ## Test coverage

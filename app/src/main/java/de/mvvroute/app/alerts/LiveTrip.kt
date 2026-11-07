@@ -55,6 +55,23 @@ class LiveTripTracker(private val context: Context) {
         show(estimate)
     }
 
+    /**
+     * Why the system won't show the trip as a Live Update, or null when it can (or the phone is
+     * older than Android 16, where there are no Live Updates).
+     */
+    fun promotionBlocker(): PromotionBlocker? {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.BAKLAVA) return null
+        val manager = context.getSystemService(NotificationManager::class.java)
+        val posted = manager.activeNotifications.firstOrNull { it.id == NOTIFICATION_ID }?.notification
+        return when {
+            !manager.canPostPromotedNotifications() -> PromotionBlocker.SWITCHED_OFF
+            posted != null && !posted.hasPromotableCharacteristics() -> PromotionBlocker.NOT_PROMOTABLE
+            else -> null
+        }
+    }
+
+    enum class PromotionBlocker { SWITCHED_OFF, NOT_PROMOTABLE }
+
     fun stop() {
         prefs.edit { clear() }
         _followedRouteId.value = null
@@ -135,6 +152,8 @@ class LiveTripTracker(private val context: Context) {
             .setRequestPromotedOngoing(true)
             .setShortCriticalText(context.getString(R.string.live_minutes_chip, minutesLeft))
             .setOngoing(true)
+            // Live Updates show on the lock screen; nothing here is private.
+            .setVisibility(NotificationCompat.VISIBILITY_PUBLIC)
             .setOnlyAlertOnce(true)
             .setSilent(true)
             .setCategory(NotificationCompat.CATEGORY_NAVIGATION)

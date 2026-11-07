@@ -1036,9 +1036,25 @@ private fun LiveTripButton(routeId: Long?, estimate: de.mvvroute.app.domain.mode
     val following = routeId != null && followed == routeId
     val started = stringResource(R.string.live_started)
     val denied = stringResource(R.string.live_permission_denied)
+    val switchedOff = stringResource(R.string.live_promotion_off)
+    val notPromotable = stringResource(R.string.live_not_promotable)
     val start = {
         tracker.start(estimate)
-        android.widget.Toast.makeText(context, started, android.widget.Toast.LENGTH_SHORT).show()
+        when (tracker.promotionBlocker()) {
+            de.mvvroute.app.alerts.LiveTripTracker.PromotionBlocker.SWITCHED_OFF -> {
+                // Android 16+: the user (or the phone's default) turned Live Updates off for us.
+                android.widget.Toast.makeText(context, switchedOff, android.widget.Toast.LENGTH_LONG).show()
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.BAKLAVA) runCatching {
+                    context.startActivity(
+                        android.content.Intent(android.provider.Settings.ACTION_APP_NOTIFICATION_PROMOTION_SETTINGS)
+                            .putExtra(android.provider.Settings.EXTRA_APP_PACKAGE, context.packageName),
+                    )
+                }
+            }
+            de.mvvroute.app.alerts.LiveTripTracker.PromotionBlocker.NOT_PROMOTABLE ->
+                android.widget.Toast.makeText(context, notPromotable, android.widget.Toast.LENGTH_LONG).show()
+            null -> android.widget.Toast.makeText(context, started, android.widget.Toast.LENGTH_SHORT).show()
+        }
     }
     val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
         androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),

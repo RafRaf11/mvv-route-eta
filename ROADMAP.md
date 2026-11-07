@@ -35,8 +35,14 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 188 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 219 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus lint, the debug and release builds, and (on an emulator) the migration test on every push.
+
+- **Tooling and code health** (Nov 2026, build 1.1.120 confirmed on a device): README, version
+  catalog, Dependabot, CI with lint + release build + emulator migration test, version code
+  from the commit count, Gradle 9.8 / AGP 9.5 / compileSdk 37 / Kotlin 2.4 / OkHttp 5, lint down
+  to two deliberate warnings, real plurals, calendar button removed. See CHANGELOG 39-43 and
+  "Build, CI and workflow" below.
 
 ## 1. Still to verify on a device
 
@@ -109,6 +115,13 @@ replacement of MVG's unofficial API, a map tile provider, a German translation a
 `USE_EXACT_ALARM`. The last small ideas are done too (CHANGELOG 31-34): German with a language setting, merging
 legs when MVG says you stay on board, and UI tests on the JVM. Nothing is planned beyond the
 device checks above.
+
+Optional follow-ups, none started:
+- **targetSdk 37** (lint's last real warning): the app targets 36. Raising it changes how
+  Android treats the app, so do it on its own and check alerts, widgets and location on a phone.
+- **Split `EstimationRepository`** (~1,000 lines, one class). Add tests for it first.
+- Feature ideas: an ongoing notification while travelling ("change at Hbf in 3 min,
+  platform 2"), showing how old the downloaded timetable is, accessibility labels on line badges.
 
 ### Not buildable with the data available
 
@@ -357,6 +370,31 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   runs on Main.immediate and can write before later properties exist (a crash opening the
   editor, caught in CI).
 
+### Build, CI and workflow
+- **Versions live in `gradle/libs.versions.toml`.** Dependabot (`.github/dependabot.yml`) opens
+  update PRs weekly (Gradle) and monthly (Actions). Updates that depend on each other (Gradle,
+  AGP, compileSdk, androidx) fail CI one by one; land them together in one branch, as #20 did.
+- **Version code = git commit count** (`app/build.gradle.kts`), name `1.1.<count>`, so every
+  newer build installs as an update. Build from a full clone; CI checks out with
+  `fetch-depth: 0`. Release builds use the pinned debug key unless `keystore.properties` exists.
+- **AGP 9 compiles Kotlin itself**: there is no `org.jetbrains.kotlin.android` plugin, and adding
+  it back breaks the build. The SDK package for API 37 is named `platforms;android-37.0`.
+- **CI** (`.github/workflows/ci.yml`): job `test` checks the Gradle wrapper, runs unit tests,
+  lint, debug and release builds; job `migration-test` runs `connectedDebugAndroidTest` on an
+  API 34 emulator. That job first deletes unused toolchains, because the runner otherwise lacks
+  disk for the emulator, and gives the emulator a 2 GB disk.
+- **Lint** fails on errors only. Deliberate exceptions are marked where they occur
+  (`tools:ignore`, `@Suppress`) or in `app/lint.xml` / the `lint {}` block, each with a reason.
+  Two warnings remain on purpose: targetSdk (see open work) and the `-v26` icon folder, which
+  adaptive icons need.
+- **One HTTP User-Agent** (`data/HttpUserAgent.kt`, includes the app version) for MVG, GTFS,
+  OSRM, Overpass and the OSM tiles.
+- **Plural text** goes through `<plurals>` in both languages; ViewModels use
+  `Strings.quantity(...)`.
+- **Working with Claude Code**: changes go on a branch; once the owner confirms on the phone that
+  a feature works, Claude opens a PR and merges it after CI passes. `.claude/settings.json`
+  allows the merge call. See `CLAUDE.md`.
+
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform
   `LocationManager` (no Play Services). Nothing is tracked in the background.
@@ -378,7 +416,7 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 ./gradlew :app:assembleRelease
 ```
 
-The second needs a connected phone or emulator. All need an Android SDK (platform 36,
-build-tools 35.0.0) via `local.properties` -> `sdk.dir`, and JDK 17+. The debug APK lands in
+The second needs a connected phone or emulator. `./gradlew :app:lintDebug` runs lint. All need
+an Android SDK (platform 37, build-tools 36.0.0) via `local.properties` -> `sdk.dir`, and JDK 17+. The debug APK lands in
 `app/build/outputs/apk/debug/app-debug.apk`, the minified release one (signed with the pinned
 key, installs over it) in `app/build/outputs/apk/release/app-release.apk`.

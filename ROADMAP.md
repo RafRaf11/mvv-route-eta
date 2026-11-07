@@ -44,7 +44,6 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] A saved "S-Bahn" route shows different S lines and their live delays
 - [x] Locate button: permission prompt, blue dot, recentre; message when no fix is available
 - [x] Share sheet hand-off
-- [x] Calendar hand-off
 - [x] Dark / light / system toggle, including status- and navigation-bar icon contrast
 - [x] Pinning: star in the list and on the estimate screen; pinned routes sort first
 - [ ] Departure alert: permission prompt, notification on time, moves later when delayed,

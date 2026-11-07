@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import android.content.Context
 import android.content.Intent
-import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -141,31 +140,4 @@ internal fun Context.shareJourney(chooserTitle: String, routeName: String, estim
         if (routeName.isNotBlank()) putExtra(Intent.EXTRA_SUBJECT, routeName)
     }
     startActivity(Intent.createChooser(intent, chooserTitle))
-}
-
-/**
- * Opens the device calendar's own "new event" screen pre-filled with the journey. ACTION_INSERT
- * hands off to the calendar app rather than writing anything, so this needs no calendar
- * permission and the user confirms the event themselves.
- */
-internal fun Context.addJourneyToCalendar(routeName: String, estimate: RouteEstimate) {
-    // Door to door when the route has addresses: from leaving the start to reaching the finish.
-    val door = DoorToDoor.times(estimate)
-    val startMillis = (door.leaveBy ?: estimate.effectiveDeparture).atZone(MUNICH_ZONE).toInstant().toEpochMilli()
-    val endMillis = (door.atDoor ?: estimate.effectiveArrival).atZone(MUNICH_ZONE).toInstant().toEpochMilli()
-    val lines = estimate.legEstimates.joinToString(" → ") { it.leg.lineShortName }
-
-    val intent = Intent(Intent.ACTION_INSERT).apply {
-        data = CalendarContract.Events.CONTENT_URI
-        putExtra(CalendarContract.Events.TITLE, routeName.ifBlank { lines })
-        putExtra(CalendarContract.Events.DESCRIPTION, lines)
-        putExtra(
-            CalendarContract.Events.EVENT_LOCATION,
-            estimate.route.start?.label ?: estimate.legEstimates.firstOrNull()?.leg?.boardStopName.orEmpty(),
-        )
-        putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
-        putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
-    }
-    // A device with no calendar app at all would otherwise crash on startActivity.
-    if (intent.resolveActivity(packageManager) != null) startActivity(intent)
 }

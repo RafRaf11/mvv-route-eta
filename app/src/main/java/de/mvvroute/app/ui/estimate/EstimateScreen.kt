@@ -4,7 +4,6 @@ import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import android.content.Context
 import android.content.Intent
-import android.provider.CalendarContract
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
@@ -173,14 +172,6 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
                     // Only offer sharing once there's an actual itinerary to describe.
                     if (successResult != null) {
                         val routeName = viewModel.route?.name.orEmpty()
-                        IconButton(
-                            onClick = { context.addJourneyToCalendar(routeName, successResult.estimate) },
-                        ) {
-                            Icon(
-                                painter = painterResource(R.drawable.ic_calendar),
-                                contentDescription = stringResource(R.string.cd_add_to_calendar),
-                            )
-                        }
                         IconButton(
                             onClick = {
                                 context.shareJourney(shareTitle, routeName, successResult.estimate)

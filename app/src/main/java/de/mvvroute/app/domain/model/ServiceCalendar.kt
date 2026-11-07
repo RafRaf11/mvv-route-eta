@@ -34,6 +34,19 @@ class ServiceCalendar(
     /** The last date anything in the timetable runs on - where the downloaded feed ends. */
     val lastDate: LocalDate? = (rules.map { it.endDate } + exceptions.filter { it.added }.map { it.date }).maxOrNull()
 
+    private val endDates: List<LocalDate> = rules.map { it.endDate }
+
+    /**
+     * Whether a large share of the timetable ends around [date] - the end of a timetable period
+     * (MVV's December timetable change: about a third of all services end on 11/12 Dec when the
+     * next year's timetable isn't published yet), not a line that stops running.
+     */
+    fun isCommonEnd(date: LocalDate, windowDays: Long = 2, share: Double = 0.15, minServices: Int = 20): Boolean {
+        val near = endDates.count { !it.isBefore(date.minusDays(windowDays)) && !it.isAfter(date.plusDays(windowDays)) }
+        // Both a share and a count: in a small timetable one line's own end would be a "share".
+        return near >= minServices && near >= endDates.size * share
+    }
+
     fun isActiveOn(serviceId: String, date: LocalDate): Boolean {
         exceptionsByServiceAndDate[serviceId to date]?.let { return it }
         val rule = rulesByService[serviceId] ?: return false

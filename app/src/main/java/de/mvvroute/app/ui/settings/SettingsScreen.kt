@@ -37,6 +37,11 @@ import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
 import de.mvvroute.app.R
 import de.mvvroute.app.data.preferences.ThemeMode
+import de.mvvroute.app.data.preferences.AppLanguage
+import de.mvvroute.app.data.preferences.AppLocale
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import de.mvvroute.app.domain.model.WalkingPace
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.BottomTab
@@ -54,6 +59,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             container.backupRepository,
             container.widgetUpdater,
             container.walkingPreferences,
+            container.strings,
         )
     }
     val context = LocalContext.current
@@ -92,6 +98,8 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
                 .verticalScroll(rememberScrollState())
                 .padding(16.dp),
         ) {
+            LanguageSection()
+
             Text(stringResource(R.string.settings_appearance_header), style = MaterialTheme.typography.titleMedium)
             Row(
                 horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -164,6 +172,43 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             )
         }
     }
+}
+
+/**
+ * System / English / Deutsch. On Android 13+ the system switches the whole app; before that the
+ * screen is redrawn at once and the rest follows at the next start.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun LanguageSection() {
+    val context = LocalContext.current
+    var language by remember { mutableStateOf(AppLocale.current(context)) }
+    Text(stringResource(R.string.settings_language_header), style = MaterialTheme.typography.titleMedium)
+    Row(horizontalArrangement = Arrangement.spacedBy(8.dp), modifier = Modifier.padding(top = 4.dp)) {
+        for ((option, label) in listOf(
+            AppLanguage.SYSTEM to stringResource(R.string.language_system),
+            AppLanguage.ENGLISH to stringResource(R.string.language_english),
+            AppLanguage.GERMAN to stringResource(R.string.language_german),
+        )) {
+            FilterChip(
+                selected = language == option,
+                onClick = {
+                    if (option != language) {
+                        language = option
+                        AppLocale.set(context, option)
+                        // Android 13+ recreates the screen itself; before that it's done here.
+                        if (!AppLocale.appliesEverywhereAtOnce) (context as? android.app.Activity)?.recreate()
+                    }
+                },
+                label = { Text(label) },
+            )
+        }
+    }
+    Text(
+        stringResource(if (AppLocale.appliesEverywhereAtOnce) R.string.settings_language_description else R.string.settings_language_description_restart),
+        style = MaterialTheme.typography.bodySmall,
+        modifier = Modifier.padding(top = 2.dp, bottom = 16.dp),
+    )
 }
 
 /** Four pace chips; walks to stops and at changes are scaled by it. */

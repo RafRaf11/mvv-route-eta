@@ -68,6 +68,12 @@ data class MvgConnectionPart(
     /** Whether the stop delays on this part are live rather than just the timetable. */
     val realTime: Boolean = false,
     val isCancelled: Boolean = false,
+    /**
+     * True when this part continues the previous one without changing vehicle - the train or
+     * bus runs on, so the rider stays seated. Real changes (e.g. S2 to the Altomünster branch at
+     * Dachau) leave it false.
+     */
+    val noChangeRequired: Boolean = false,
     /** Disruption notes, e.g. {"message": "...", "type": "INCIDENT"}; the shape isn't documented. */
     val infos: List<JsonElement> = emptyList(),
     val messages: List<JsonElement> = emptyList(),

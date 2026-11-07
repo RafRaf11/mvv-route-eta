@@ -179,6 +179,14 @@ optionally adjusted with live delay data.
 30. **Database tests**: the repositories are tested against a real in-memory Room database with
     Robolectric - saved routes with addresses, address walks offline, backup round trip, an
     estimate built from stored timetable matches, and the temporary-line warning.
+31. **All text in resources**: messages written directly in Kotlin (errors, backup and timetable
+    status, share text) moved into string resources.
+32. **German**: a full German translation, and Settings > Language (System, English, Deutsch);
+    on Android 13+ through the system's per-app language.
+33. **Staying on board**: a planned leg continues instead of splitting when MVG says the rider
+    stays in the same vehicle on the same line.
+34. **UI tests on the JVM**: the app's screens are driven with Compose's test rule on
+    Robolectric, in English and German, in every CI run.
 
 ## Known limitations (be aware of these)
 

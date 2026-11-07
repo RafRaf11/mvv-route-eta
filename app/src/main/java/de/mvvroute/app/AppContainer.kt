@@ -49,6 +49,8 @@ class AppContainer(private val application: Application) {
         de.mvvroute.app.data.backup.BackupRepository(routeRepository, savedPlaceRepository, gtfsSyncRepository)
     }
     val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao(), mvgApiClient = mvgApiClient)
+    /** String resources in the app's current language, for ViewModels. */
+    val strings = de.mvvroute.app.ui.Strings { id, args -> application.getString(id, *args) }
     val themePreferences = ThemePreferences(application)
     /** Created eagerly: it sets the walking pace the estimate code reads. */
     val walkingPreferences = de.mvvroute.app.data.preferences.WalkingPreferences(application)
@@ -61,6 +63,11 @@ class AppContainer(private val application: Application) {
 
 class MvvRouteApplication : Application() {
     lateinit var container: AppContainer
+
+    // Before Android 13, the language chosen in Settings is applied by wrapping the context.
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(de.mvvroute.app.data.preferences.AppLocale.wrap(base))
+    }
 
     override fun onCreate() {
         super.onCreate()

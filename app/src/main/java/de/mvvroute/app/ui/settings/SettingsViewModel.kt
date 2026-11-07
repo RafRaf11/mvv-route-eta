@@ -13,6 +13,8 @@ import de.mvvroute.app.data.repository.GtfsSyncRepository
 import java.time.LocalDate
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.launch
+import de.mvvroute.app.R
+import de.mvvroute.app.ui.Strings
 import android.content.ContentResolver
 import android.net.Uri
 import de.mvvroute.app.data.backup.BackupFormatException
@@ -38,6 +40,7 @@ class SettingsViewModel(
     private val backupRepository: BackupRepository? = null,
     private val widgetUpdater: () -> Unit = {},
     private val walkingPreferences: de.mvvroute.app.data.preferences.WalkingPreferences? = null,
+    private val strings: Strings = Strings { id, _ -> "#$id" },
 ) : ViewModel() {
 
     val walkingPace: StateFlow<de.mvvroute.app.domain.model.WalkingPace>? = walkingPreferences?.pace
@@ -64,7 +67,7 @@ class SettingsViewModel(
             withContext(Dispatchers.IO) {
                 resolver.openOutputStream(uri, "wt")?.use { it.write(text.toByteArray()) } ?: error("Couldn't open the file")
             }
-            "Saved your routes and places to the backup file."
+            strings.get(R.string.settings_backup_exported)
         }
     }
 
@@ -76,14 +79,12 @@ class SettingsViewModel(
             }
             val summary = repository.importJson(text)
             widgetUpdater()
-            buildString {
-                append("Imported ${summary.routesAdded} route(s)")
-                if (summary.routesSkipped > 0) append(", skipped ${summary.routesSkipped} you already have")
-                append(" and ${summary.placesAdded} place(s).")
-                if (summary.unmatchedLines.isNotEmpty()) {
-                    append(" Not in the current timetable: ${summary.unmatchedLines.joinToString(", ")}.")
-                }
-            }
+            listOfNotNull(
+                strings.get(R.string.settings_backup_imported, summary.routesAdded, summary.placesAdded),
+                summary.routesSkipped.takeIf { it > 0 }?.let { strings.get(R.string.settings_backup_skipped, it) },
+                summary.unmatchedLines.takeIf { it.isNotEmpty() }
+                    ?.let { strings.get(R.string.settings_backup_unmatched, it.joinToString(", ")) },
+            ).joinToString(" ")
         }
     }
 
@@ -94,9 +95,9 @@ class SettingsViewModel(
             backupMessage = try {
                 work()
             } catch (e: BackupFormatException) {
-                "That file isn't a backup from this app (${e.message})."
+                strings.get(if (e.newerVersion) R.string.settings_backup_newer else R.string.settings_backup_not_a_backup)
             } catch (e: Exception) {
-                "Backup failed: ${e.message ?: e::class.simpleName}"
+                strings.get(R.string.settings_backup_failed, e.message ?: e::class.simpleName.orEmpty())
             } finally {
                 isBackupBusy = false
             }
@@ -159,7 +160,7 @@ class SettingsViewModel(
     fun setThemeMode(mode: ThemeMode) = themePreferences.setThemeMode(mode)
 
     var isRefreshing by mutableStateOf(false)
-    var statusText by mutableStateOf("Checking for local timetable data…")
+    var statusText by mutableStateOf(strings.get(R.string.settings_timetable_checking))
     /** Live step description while [isRefreshing] is true; irrelevant once it's false. */
     var progressText by mutableStateOf("")
     var errorMessage by mutableStateOf<String?>(null)
@@ -170,7 +171,7 @@ class SettingsViewModel(
         }
         viewModelScope.launch {
             val meta = gtfsSyncRepository.feedMeta()
-            statusText = meta?.let(::describe) ?: "No timetable data yet."
+            statusText = meta?.let(::describe) ?: strings.get(R.string.settings_timetable_none)
         }
     }
 
@@ -181,15 +182,21 @@ class SettingsViewModel(
             try {
                 val result = gtfsSyncRepository.refreshFeed { progress -> progressText = describe(progress) }
                 statusText = when (result) {
-                    is GtfsRefreshResult.Updated ->
-                        "MVV feed v${result.feedInfo.version}, valid ${result.feedInfo.startDate} to " +
-                            "${result.feedInfo.endDate}. Imported just now."
-                    is GtfsRefreshResult.UpToDate ->
-                        "MVV feed v${result.feedInfo.version}, valid ${result.feedInfo.startDate} to " +
-                            "${result.feedInfo.endDate}. Already up to date - nothing to download."
+                    is GtfsRefreshResult.Updated -> strings.get(
+                        R.string.settings_timetable_imported,
+                        result.feedInfo.version,
+                        result.feedInfo.startDate.toString(),
+                        result.feedInfo.endDate.toString(),
+                    )
+                    is GtfsRefreshResult.UpToDate -> strings.get(
+                        R.string.settings_timetable_up_to_date,
+                        result.feedInfo.version,
+                        result.feedInfo.startDate.toString(),
+                        result.feedInfo.endDate.toString(),
+                    )
                 }
             } catch (e: Exception) {
-                errorMessage = "Update failed: ${e.message ?: e::class.simpleName}"
+                errorMessage = strings.get(R.string.settings_timetable_failed, e.message ?: e::class.simpleName.orEmpty())
             } finally {
                 isRefreshing = false
             }
@@ -199,13 +206,13 @@ class SettingsViewModel(
     private fun describe(meta: de.mvvroute.app.data.db.entities.FeedMetaEntity): String {
         val start = LocalDate.ofEpochDay(meta.startDateEpochDay)
         val end = LocalDate.ofEpochDay(meta.endDateEpochDay)
-        return "MVV feed v${meta.version}, valid $start to $end."
+        return strings.get(R.string.settings_timetable_status, meta.version, start.toString(), end.toString())
     }
 
     private fun describe(progress: GtfsRefreshProgress): String = when (progress) {
-        GtfsRefreshProgress.CHECKING -> "Checking for a newer timetable…"
-        GtfsRefreshProgress.DOWNLOADING -> "Downloading timetable (this can take a minute)…"
-        GtfsRefreshProgress.IMPORTING_STATIONS -> "Importing stations and lines…"
-        GtfsRefreshProgress.MATCHING_ROUTES -> "Matching your saved routes…"
+        GtfsRefreshProgress.CHECKING -> strings.get(R.string.settings_progress_checking)
+        GtfsRefreshProgress.DOWNLOADING -> strings.get(R.string.settings_progress_downloading)
+        GtfsRefreshProgress.IMPORTING_STATIONS -> strings.get(R.string.settings_progress_importing)
+        GtfsRefreshProgress.MATCHING_ROUTES -> strings.get(R.string.settings_progress_matching)
     }
 }

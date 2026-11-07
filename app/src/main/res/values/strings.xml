@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MVV Route ETA</string>
+    <string name="app_name" translatable="false">MVV Route ETA</string>
 
     <!-- Shared -->
     <string name="cd_back">Back</string>
@@ -34,12 +34,10 @@
     <string name="cd_share_route">Share this journey</string>
     <string name="estimate_share_title">Share journey</string>
     <string name="estimate_live_delay_label">Live delay data</string>
-    <string name="estimate_checking">Checking…</string>
     <string name="estimate_loading_details">Loading map and stops…</string>
     <string name="estimate_earlier">← Earlier</string>
     <string name="estimate_later">Later →</string>
     <string name="estimate_no_earlier">No earlier connection in the timetable.</string>
-    <string name="estimate_refresh">Refresh estimate</string>
     <string name="estimate_failure_message">No upcoming departure found for leg %1$d (%2$s from %3$s). The timetable may be out of date, or the line/stop names don\'t match the GTFS feed - check Settings.</string>
     <string name="estimate_duration_minutes">%1$d min</string>
     <string name="estimate_scheduled_duration">Scheduled would be %1$d min</string>
@@ -211,4 +209,52 @@
     <string name="alternatives_save_as_route">Save as route</string>
     <string name="alternatives_save_title">Save as a new route</string>
     <string name="alternatives_save_text">Saves this trip, with the alternative from the change on, as a route of its own. The current route stays as it is.</string>
+
+    <!-- Messages produced in ViewModels -->
+    <string name="route_edit_error_name">Give the route a name.</string>
+    <string name="route_edit_error_no_legs">Add at least one leg.</string>
+    <string name="route_edit_error_start_address">Pick the start address from the suggestions, or clear it.</string>
+    <string name="route_edit_error_finish_address">Pick the finish address from the suggestions, or clear it.</string>
+    <string name="route_edit_error_leg_incomplete">Leg %1$d: couldn\'t match a stop name to a known MVV stop, or the line is empty. Pick a stop from the suggestions, or check the spelling.</string>
+    <string name="route_edit_error_unmatched_lines">Saved, but this line name wasn\'t found in the timetable: %1$s. Check the spelling/case (e.g. \"U3\", \"S1\", \"19\", \"100\") and save again.</string>
+    <string name="route_edit_plan_error_pick_both">Pick both a start and an end from the suggestions.</string>
+    <string name="route_edit_plan_error_same_place">Start and end are the same place.</string>
+    <string name="route_edit_plan_error_not_found">No route found between these places within the next 30 hours. Try again closer to when you\'d actually travel.</string>
+    <string name="route_edit_plan_error_no_timetable">No timetable downloaded yet - go to Settings and tap \"Update timetable\" first.</string>
+    <string name="route_edit_plan_error_offline">Planning from or to an address needs MVG\'s journey planner, which couldn\'t be reached. Check the connection, or pick stations instead.</string>
+    <string name="route_edit_plan_error_no_more">No further connections found in that direction.</string>
+    <string name="route_edit_default_name">%1$s to %2$s</string>
+    <string name="settings_backup_exported">Saved your routes and places to the backup file.</string>
+    <string name="settings_backup_imported">Imported %1$d route(s) and %2$d place(s).</string>
+    <string name="settings_backup_skipped">Skipped %1$d you already have.</string>
+    <string name="settings_backup_unmatched">Not in the current timetable: %1$s.</string>
+    <string name="settings_backup_not_a_backup">That file isn\'t a backup from this app.</string>
+    <string name="settings_backup_newer">That backup was made by a newer version of the app.</string>
+    <string name="settings_backup_failed">Backup failed: %1$s</string>
+    <string name="settings_timetable_checking">Checking for local timetable data…</string>
+    <string name="settings_timetable_none">No timetable data yet.</string>
+    <string name="settings_timetable_status">MVV feed v%1$s, valid %2$s to %3$s.</string>
+    <string name="settings_timetable_imported">MVV feed v%1$s, valid %2$s to %3$s. Imported just now.</string>
+    <string name="settings_timetable_up_to_date">MVV feed v%1$s, valid %2$s to %3$s. Already up to date - nothing to download.</string>
+    <string name="settings_timetable_failed">Update failed: %1$s</string>
+    <string name="settings_progress_checking">Checking for a newer timetable…</string>
+    <string name="settings_progress_downloading">Downloading timetable (this can take a minute)…</string>
+    <string name="settings_progress_importing">Importing stations and lines…</string>
+    <string name="settings_progress_matching">Matching your saved routes…</string>
+    <string name="alternatives_saved">Saved as \"%1$s\" in your routes.</string>
+    <string name="alternatives_saved_unmatched">Saved as \"%1$s\", but these lines aren\'t in the timetable: %2$s.</string>
+    <string name="alternatives_save_failed">Couldn\'t save: %1$s</string>
+    <string name="alternatives_name_via">via %1$s</string>
+    <string name="share_leave">Leave %1$s at %2$s (%3$d min walk)</string>
+    <string name="share_walk_to">%1$d min walk -> %2$s %3$s</string>
+    <string name="settings_language_header">Language</string>
+    <string name="settings_language_description">"System" follows your phone\'s language. The phone\'s app-language settings offer the same choice.</string>
+    <string name="settings_language_description_restart">"System" follows your phone\'s language. Widgets and notifications switch after the app restarts.</string>
+    <string name="language_system">System</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_german" translatable="false">Deutsch</string>
+    <string name="estimate_now">Now</string>
+    <string name="routes_deleted">Deleted \"%1$s\"</string>
+    <string name="routes_undo">Undo</string>
+    <string name="routes_swipe_hint">Swipe a route right to edit it, left to delete it.</string>
 </resources>

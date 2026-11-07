@@ -60,7 +60,8 @@ data class BackupEndpoint(
 @Serializable
 data class BackupPlace(val name: String, val address: String, val lat: Double, val lon: Double)
 
-class BackupFormatException(message: String) : Exception(message)
+/** [newerVersion]: the file is a backup, but from a newer version of the app than this one. */
+class BackupFormatException(message: String, val newerVersion: Boolean = false) : Exception(message)
 
 object RouteBackup {
     private val json = Json {
@@ -94,7 +95,7 @@ object RouteBackup {
         val file = runCatching { json.decodeFromString(BackupFile.serializer(), text) }
             .getOrElse { throw BackupFormatException("Not a route backup file") }
         if (file.format != BackupFile.FORMAT) throw BackupFormatException("Not a route backup file")
-        if (file.version > BackupFile.VERSION) throw BackupFormatException("Made by a newer version of the app")
+        if (file.version > BackupFile.VERSION) throw BackupFormatException("Made by a newer version of the app", newerVersion = true)
         return file
     }
 

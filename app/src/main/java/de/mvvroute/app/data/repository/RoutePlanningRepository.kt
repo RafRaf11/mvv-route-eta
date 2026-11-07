@@ -2,6 +2,10 @@ package de.mvvroute.app.data.repository
 
 import de.mvvroute.app.data.db.dao.GtfsCacheDao
 import de.mvvroute.app.data.gtfs.GtfsImporter
+import de.mvvroute.app.data.mvg.MvgApiClient
+import de.mvvroute.app.data.mvg.MvgJourneys
+import de.mvvroute.app.data.mvg.MvgPlace
+import de.mvvroute.app.domain.model.RouteEndpoint
 import de.mvvroute.app.domain.model.ConnectionScanRouter
 import de.mvvroute.app.domain.model.Connection
 import de.mvvroute.app.domain.model.Leg
@@ -25,6 +29,18 @@ sealed interface RoutePlanResult {
     data class Success(val options: List<JourneyOption>) : RoutePlanResult
     data object NoTimetable : RoutePlanResult
     data object NotFound : RoutePlanResult
+    /** Planning to or from an address needs MVG's planner, which couldn't be reached. */
+    data object Offline : RoutePlanResult
+}
+
+/** Where a planned journey starts or ends: a timetable station, or a street address. */
+sealed interface PlanPlace {
+    val name: String
+
+    data class Station(val stationId: String, override val name: String) : PlanPlace
+    data class Address(val endpoint: RouteEndpoint) : PlanPlace {
+        override val name: String get() = endpoint.label
+    }
 }
 
 /**
@@ -37,6 +53,7 @@ class RoutePlanningRepository(
     private val gtfsRootDir: File,
     private val cacheDao: GtfsCacheDao,
     private val importer: GtfsImporter = GtfsImporter(),
+    private val mvgApiClient: MvgApiClient? = null,
 ) {
     private val extractedDir: File get() = File(gtfsRootDir, "extracted")
 
@@ -97,6 +114,57 @@ class RoutePlanningRepository(
             )
         }
         return RoutePlanResult.Success(options)
+    }
+
+    /**
+     * Journeys between any two places, stations or addresses. Two stations use the timetable's
+     * own search ([planJourneys]); an address needs MVG's planner, which walks to and from the
+     * best stops itself. Each option's legs are the rides only - the walks at either end become
+     * the route's start/finish addresses.
+     */
+    suspend fun planBetween(
+        origin: PlanPlace,
+        destination: PlanPlace,
+        now: LocalDateTime,
+        maxOptions: Int = 5,
+    ): RoutePlanResult {
+        if (origin is PlanPlace.Station && destination is PlanPlace.Station) {
+            return planJourneys(origin.stationId, origin.name, destination.stationId, destination.name, now, maxOptions)
+        }
+        if (!extractedDir.isDirectory) return RoutePlanResult.NoTimetable
+        val client = mvgApiClient ?: return RoutePlanResult.Offline
+        val departureUtc = now.atZone(MUNICH_ZONE).toInstant().toString()
+        val connections = runCatching {
+            client.routesBetween(origin.toMvgPlace(), destination.toMvgPlace(), departureUtc)
+        }.getOrNull() ?: return RoutePlanResult.Offline
+
+        val journeys = MvgJourneys.journeysFrom(connections, MUNICH_ZONE).take(maxOptions)
+        if (journeys.isEmpty()) return RoutePlanResult.NotFound
+        val names = HashMap<String, String>()
+        suspend fun nameFor(id: String, mvgName: String): String =
+            names.getOrPut(id) { cacheDao.stationName(id) ?: mvgName }
+        return RoutePlanResult.Success(
+            journeys.map { journey ->
+                JourneyOption(
+                    legs = journey.rides.map { ride ->
+                        Leg(
+                            boardStopId = ride.boardStationId,
+                            boardStopName = nameFor(ride.boardStationId, ride.boardStationName),
+                            lineShortName = ride.lineLabel,
+                            alightStopId = ride.alightStationId,
+                            alightStopName = nameFor(ride.alightStationId, ride.alightStationName),
+                        )
+                    },
+                    departure = journey.departure,
+                    arrival = journey.arrival,
+                )
+            },
+        )
+    }
+
+    private fun PlanPlace.toMvgPlace(): MvgPlace = when (this) {
+        is PlanPlace.Station -> MvgPlace.Station(stationId)
+        is PlanPlace.Address -> MvgPlace.Coordinate(endpoint.lat, endpoint.lon)
     }
 
     private suspend fun connectionsForDate(date: LocalDate, calendar: ServiceCalendar): List<Connection> {

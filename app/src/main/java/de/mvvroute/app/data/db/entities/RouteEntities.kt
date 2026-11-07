@@ -13,6 +13,21 @@ data class PreferredRouteEntity(
     val position: Int,
     /** Added in schema 5 (MIGRATION_4_5). */
     @ColumnInfo(defaultValue = "0") val pinned: Boolean = false,
+    /** Start and finish addresses, added in schema 6 (MIGRATION_5_6). All null without one. */
+    val startLabel: String? = null,
+    val startLat: Double? = null,
+    val startLon: Double? = null,
+    val startWalkMinutes: Int? = null,
+    val startWalkMetres: Int? = null,
+    val startWalkRouted: Boolean? = null,
+    val startWalkStopId: String? = null,
+    val finishLabel: String? = null,
+    val finishLat: Double? = null,
+    val finishLon: Double? = null,
+    val finishWalkMinutes: Int? = null,
+    val finishWalkMetres: Int? = null,
+    val finishWalkRouted: Boolean? = null,
+    val finishWalkStopId: String? = null,
 )
 
 @Entity(

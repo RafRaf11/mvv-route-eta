@@ -22,6 +22,7 @@ import androidx.work.WorkerParameters
 import de.mvvroute.app.MainActivity
 import de.mvvroute.app.MvvRouteApplication
 import de.mvvroute.app.R
+import de.mvvroute.app.domain.model.DoorToDoor
 import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.data.repository.MUNICH_ZONE
 import de.mvvroute.app.domain.model.RouteEstimateResult
@@ -144,22 +145,35 @@ class RouteWidgetWorker(context: Context, params: WorkerParameters) : CoroutineW
                 R.id.widget_lines,
                 legs.joinToString("  ›  ") { if (isAnySBahn(it.leg.lineShortName)) "S" else it.leg.lineShortName },
             )
+            val door = DoorToDoor.times(result.estimate)
             views.setTextViewText(
                 R.id.widget_departure,
-                SpannableStringBuilder()
-                    .append(timeWithDelay(first.scheduledDeparture, first.liveDelayMinutes))
-                    .append("  ")
-                    .append(first.leg.boardStopName),
+                SpannableStringBuilder().apply {
+                    // With a start address, when to leave home matters more than the train itself.
+                    door.leaveBy?.let { append(context.getString(R.string.widget_leave_by, it.format(timeFormat))).append(" · ") }
+                    append(timeWithDelay(first.scheduledDeparture, first.liveDelayMinutes))
+                    append("  ")
+                    append(first.leg.boardStopName)
+                },
             )
+            val finish = result.estimate.route.finish
             views.setTextViewText(
                 R.id.widget_arrival,
-                SpannableStringBuilder()
-                    .append("→ ")
-                    .append(timeWithDelay(last.scheduledArrival, last.liveDelayMinutes))
-                    .append("  ")
-                    .append(last.leg.alightStopName),
+                SpannableStringBuilder().apply {
+                    append("→ ")
+                    if (door.atDoor != null && finish != null) {
+                        append(door.atDoor.format(timeFormat))
+                        append("  ")
+                        append(finish.label)
+                    } else {
+                        append(timeWithDelay(last.scheduledArrival, last.liveDelayMinutes))
+                        append("  ")
+                        append(last.leg.alightStopName)
+                    }
+                },
             )
-            RouteWidgetUpdater.scheduleAfter(context, first.effectiveDeparture)
+            // Once it's too late to leave for this train, move on to the next one.
+            RouteWidgetUpdater.scheduleAfter(context, DoorToDoor.setOffTime(result.estimate))
         }
         views.setViewVisibility(R.id.widget_updated, View.VISIBLE)
         views.setTextViewText(

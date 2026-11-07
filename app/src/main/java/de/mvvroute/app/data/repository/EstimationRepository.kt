@@ -27,6 +27,11 @@ import de.mvvroute.app.domain.model.RouteMapSegment
 import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.data.gtfs.isNumberedSBahn
 import de.mvvroute.app.data.mvg.MvgDeparture
+import de.mvvroute.app.data.mvg.MvgJourneys
+import de.mvvroute.app.data.mvg.MvgPlace
+import de.mvvroute.app.domain.model.DoorToDoor
+import de.mvvroute.app.domain.model.RouteEndpoint
+import de.mvvroute.app.domain.model.RouteMapWalk
 import de.mvvroute.app.data.mvg.MvgMatching
 import de.mvvroute.app.data.mvg.mvgNoticeText
 import de.mvvroute.app.data.mvg.mvgPlatformText
@@ -105,7 +110,7 @@ data class AlternativeConnection(
     val effectiveArrival: LocalDateTime get() = arrival.plusMinutes((arrivalDelayMinutes ?: 0).toLong())
 }
 
-/** Walking from the user's position to a route's first stop. */
+/** A walk between a point (the user's position, or a saved address) and a stop. */
 data class WalkFromHere(
     val minutes: Int,
     val metres: Int,
@@ -167,9 +172,14 @@ class EstimationRepository(
     private val departuresCache = ConcurrentHashMap<String, Pair<Long, Deferred<List<MvgDeparture>?>>>()
     private val extractedDir: File get() = File(gtfsRootDir, "extracted")
 
+    /**
+     * The next connection that can be caught from now - setting off from the start address when
+     * the route has one, so a train that leaves before you could walk there isn't offered.
+     */
     suspend fun estimateNow(route: PreferredRoute, useLiveData: Boolean): RouteEstimateResult {
         val (engine, candidatesByLeg) = prepare(route)
-        return estimateWithLive(engine, route, candidatesByLeg, LocalDateTime.now(MUNICH_ZONE), useLiveData)
+        val earliest = DoorToDoor.earliestAtFirstStop(route, LocalDateTime.now(MUNICH_ZONE))
+        return estimateWithLive(engine, route, candidatesByLeg, earliest, useLiveData)
     }
 
     /**
@@ -483,43 +493,92 @@ class EstimationRepository(
      * The walk from [from] to [stopId]: MVG's walking route where it has one, otherwise a
      * straight-line estimate at walking pace (the same 1.1 m/s used for transfers).
      */
-    suspend fun walkFromHere(from: MapPoint, stopId: String): WalkFromHere? {
+    suspend fun walkFromHere(from: MapPoint, stopId: String): WalkFromHere? =
+        walkBetweenPointAndStop(from, stopId, towardsStop = true)
+
+    /**
+     * On foot between an address [point] and the station [stopId] - to it when [towardsStop],
+     * else from it. MVG's walking router first, then a straight line at walking pace. Null only
+     * when the station isn't in the timetable cache and MVG couldn't route it either.
+     */
+    suspend fun walkBetweenPointAndStop(point: MapPoint, stopId: String, towardsStop: Boolean): WalkFromHere? {
         val nowUtc = java.time.Instant.now().toString()
+        val address = MvgPlace.Coordinate(point.lat, point.lon)
+        val station = MvgPlace.Station(stopId)
         val connections = runCatching {
-            mvgApiClient.routesFromLocation(from.lat, from.lon, stopId, nowUtc, listOf("PEDESTRIAN"))
+            if (towardsStop) {
+                mvgApiClient.routesBetween(address, station, nowUtc, listOf("PEDESTRIAN"))
+            } else {
+                mvgApiClient.routesBetween(station, address, nowUtc, listOf("PEDESTRIAN"))
+            }
         }.getOrNull().orEmpty()
-        val walk = connections.firstOrNull { c ->
-            c.parts.isNotEmpty() && c.parts.all { it.line?.transportType == "PEDESTRIAN" }
-        }
-        if (walk != null) {
-            val first = walk.parts.first()
-            val last = walk.parts.last()
-            val start = first.from?.plannedDeparture?.let { runCatching { java.time.OffsetDateTime.parse(it) }.getOrNull() }
-            val end = last.to?.plannedDeparture?.let { runCatching { java.time.OffsetDateTime.parse(it) }.getOrNull() }
-            val minutes = if (start != null && end != null) Duration.between(start, end).toMinutes().toInt() else null
-            val path = walk.parts.flatMap { part ->
-                part.pathPolyline.takeIf { it.isNotBlank() }
-                    ?.let { de.mvvroute.app.domain.model.RouteGeometry.decodePolyline(it) }
-                    .orEmpty()
-            }
-            val metres = walk.parts.sumOf { it.distance ?: 0.0 }.toInt()
-            if (minutes != null && path.size >= 2) {
-                return WalkFromHere(minutes, metres, first.from?.name?.takeIf { it.isNotBlank() }, path, routed = true)
-            }
+        MvgJourneys.walkFrom(connections)?.let { walk ->
+            writePoints(endpointWalkFile(point, stopId, towardsStop), walk.path)
+            return WalkFromHere(walk.minutes, walk.metres, walk.fromLabel, walk.path, routed = true)
         }
 
         // Fallback: straight line to the station's coordinates.
-        val station = cacheDao.station(stopId) ?: return null
-        val target = MapPoint(station.lat, station.lon)
-        val metres = de.mvvroute.app.domain.model.metresBetween(from, target)
+        val stationRow = cacheDao.station(stopId) ?: return null
+        val target = MapPoint(stationRow.lat, stationRow.lon)
+        val metres = de.mvvroute.app.domain.model.metresBetween(point, target)
         return WalkFromHere(
-            minutes = kotlin.math.ceil(metres / 1.1 / 60.0).toInt(),
+            minutes = de.mvvroute.app.domain.model.straightLineWalkMinutes(metres),
             metres = metres.toInt(),
             fromLabel = null,
-            path = listOf(from, target),
+            path = if (towardsStop) listOf(point, target) else listOf(target, point),
             routed = false,
         )
     }
+
+    /**
+     * [route] with its start/finish walks worked out for its current first and last stops.
+     * A stored walk is kept if it was routed by MVG for the same stop, unless [force]; a walk
+     * that can't be worked out at all keeps whatever was stored.
+     */
+    suspend fun withEndpointWalks(route: PreferredRoute, force: Boolean = false): PreferredRoute {
+        val firstStop = route.legs.firstOrNull()?.boardStopId
+        val lastStop = route.legs.lastOrNull()?.alightStopId
+        suspend fun refreshed(endpoint: RouteEndpoint?, stopId: String?, towardsStop: Boolean): RouteEndpoint? {
+            if (endpoint == null || stopId.isNullOrBlank()) return endpoint
+            if (!force && endpoint.walkRouted && endpoint.walkStopId == stopId && endpoint.walkMinutes != null) return endpoint
+            val walk = walkBetweenPointAndStop(endpoint.point, stopId, towardsStop) ?: return endpoint
+            // Don't replace a routed walk for this stop with a straight-line guess from a bad connection.
+            if (!walk.routed && endpoint.walkRouted && endpoint.walkStopId == stopId) return endpoint
+            return endpoint.copy(
+                walkMinutes = walk.minutes,
+                walkMetres = walk.metres,
+                walkRouted = walk.routed,
+                walkStopId = stopId,
+            )
+        }
+        return coroutineScope {
+            val start = async { refreshed(route.start, firstStop, towardsStop = true) }
+            val finish = async { refreshed(route.finish, lastStop, towardsStop = false) }
+            route.copy(start = start.await(), finish = finish.await())
+        }
+    }
+
+    /**
+     * The walking paths from the start address and to the finish address, for the map: from the
+     * disk cache when MVG routed them before, else asked again, else straight lines.
+     */
+    suspend fun endpointWalkPaths(route: PreferredRoute): List<RouteMapWalk> = coroutineScope {
+        val firstStop = route.legs.firstOrNull()?.boardStopId
+        val lastStop = route.legs.lastOrNull()?.alightStopId
+        suspend fun path(endpoint: RouteEndpoint?, stopId: String?, towardsStop: Boolean): RouteMapWalk? {
+            if (endpoint == null || stopId.isNullOrBlank()) return null
+            val cached = readPoints(endpointWalkFile(endpoint.point, stopId, towardsStop))
+            val points = cached ?: walkBetweenPointAndStop(endpoint.point, stopId, towardsStop)?.path ?: return null
+            return RouteMapWalk(points)
+        }
+        listOf(
+            async { path(route.start, firstStop, towardsStop = true) },
+            async { path(route.finish, lastStop, towardsStop = false) },
+        ).awaitAll().filterNotNull()
+    }
+
+    private fun endpointWalkFile(point: MapPoint, stopId: String, towardsStop: Boolean): File =
+        cacheFile("walk|" + "%.6f,%.6f".format(java.util.Locale.ROOT, point.lat, point.lon) + "|$stopId|$towardsStop")
 
     /** MVG journeys per (from, to, time, modes), briefly shared by the map, walks and live stop times. */
     private val mvgRoutesCache = ConcurrentHashMap<String, Pair<Long, Deferred<List<de.mvvroute.app.data.mvg.MvgConnection>?>>>()

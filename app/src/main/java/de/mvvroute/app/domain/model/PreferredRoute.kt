@@ -22,4 +22,8 @@ data class PreferredRoute(
     val legs: List<Leg>,
     /** Pinned routes sort first; the first one drives the home-screen widget. */
     val pinned: Boolean = false,
+    /** Optional street address the trip starts from, walked to the first board stop. */
+    val start: RouteEndpoint? = null,
+    /** Optional street address the trip ends at, walked to from the last alight stop. */
+    val finish: RouteEndpoint? = null,
 )

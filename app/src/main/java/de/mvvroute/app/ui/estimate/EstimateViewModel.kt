@@ -14,7 +14,11 @@ import de.mvvroute.app.data.repository.LegLiveDetail
 import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
+import de.mvvroute.app.domain.model.DoorToDoor
+import de.mvvroute.app.domain.model.DoorToDoorTimes
 import de.mvvroute.app.domain.model.LegTransfer
+import de.mvvroute.app.domain.model.MapStop
+import de.mvvroute.app.domain.model.RouteMapWalk
 import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteMapData
@@ -109,13 +113,42 @@ class EstimateViewModel(
         }
     }
 
-    /** The map, plus the walk from the user's position when there is one. */
+    /** Walking paths from the start address and to the finish address, once resolved. */
+    private var endpointWalkPaths by mutableStateOf<List<RouteMapWalk>>(emptyList())
+
+    /**
+     * The map, plus the walks to and from the route's addresses (each marked with its label) and
+     * the walk from the user's position when there is one.
+     */
     val mapDataWithWalk: RouteMapData?
         get() {
             val base = mapData ?: return null
-            val walk = walkFromHere ?: return base
-            return base.copy(walks = base.walks + de.mvvroute.app.domain.model.RouteMapWalk(walk.path))
+            val addressMarkers = listOfNotNull(route?.start, route?.finish).map { MapStop(it.label, it.point) }
+            val here = walkFromHere?.let { RouteMapWalk(it.path) }
+            return base.copy(
+                stops = base.stops + addressMarkers,
+                walks = base.walks + endpointWalkPaths + listOfNotNull(here),
+            )
         }
+
+    /** Leave-by and at-the-door times for the result on screen; all null without addresses. */
+    val doorToDoor: DoorToDoorTimes?
+        get() = (result as? RouteEstimateResult.Success)?.estimate?.let(DoorToDoor::times)
+
+    /**
+     * Re-measures the address walks if they were only straight-line guesses, or the end stops
+     * changed - then stores them, and re-estimates if the walk to the first stop changed.
+     */
+    private suspend fun refreshEndpointWalks(current: PreferredRoute) {
+        if (current.start == null && current.finish == null) return
+        val refreshed = estimationRepository.withEndpointWalks(current)
+        if (refreshed != current) {
+            routeRepository.updateEndpoints(current.id, refreshed.start, refreshed.finish)
+            route = refreshed
+            if (refreshed.start?.walkMinutes != current.start?.walkMinutes) estimateNow()
+        }
+        endpointWalkPaths = estimationRepository.endpointWalkPaths(refreshed)
+    }
 
     fun togglePinned() {
         val current = route ?: return
@@ -135,7 +168,8 @@ class EstimateViewModel(
         val currentRoute = route ?: return null
         val estimate = (result as? RouteEstimateResult.Success)?.estimate ?: return null
         val first = estimate.legEstimates.first()
-        val notifyAt = first.effectiveDeparture.minusMinutes(leadMinutes.toLong())
+        // With a start address the reminder is about leaving home, not about the train leaving.
+        val notifyAt = DoorToDoor.setOffTime(estimate).minusMinutes(leadMinutes.toLong())
         store.lastLeadMinutes = leadMinutes
         store.set(
             DepartureAlert(
@@ -212,6 +246,7 @@ class EstimateViewModel(
             route = routeRepository.getRoute(routeId)
             lineColors = gtfsSyncRepository.lineColors()
             estimateNow()
+            route?.let { refreshEndpointWalks(it) }
         }
     }
 

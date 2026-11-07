@@ -25,8 +25,11 @@ has been worked through:
   onward connections from each change, MVG matching tests, minified release build, a pinned
   debug signing key, and no compiler warnings.
 
+- **Start and finish addresses** (not yet confirmed on a device): door-to-door estimates from a
+  street address to a street address, see "Addresses" below.
+
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 134 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 150 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus a debug build on every push.
 
 ## 1. Still to verify on a device
@@ -46,6 +49,13 @@ plus a debug build on every push.
 - [x] Earlier/Later under the route planner's options
 - [x] "From here": location prompt, walking time, "leave by", walk drawn on the map
 - [x] "Find alternative onward connection" under each change
+- [ ] Addresses: start/finish fields find "Musterstraße 12" and "Beispielweg 4";
+      saving measures the walks; existing routes survive the schema 5 -> 6 upgrade
+- [ ] "Find fastest route" from an address to an address fills in the legs and both addresses;
+      every planned line name matches the timetable (no "line name wasn't found" on save)
+- [ ] Estimate: "Leave ... by" counts down, "At ..." and door-to-door time; walk rows above the
+      first and below the last leg; both walks and address markers on the map
+- [ ] Alert with a start address fires N min before *leaving home*; widget shows "Leave HH:mm"
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
@@ -58,8 +68,8 @@ Everything from the previous list is done (see CHANGELOG entry 16). Ideas for ne
    instead of one-off alerts for a chosen connection.
 3. **Use a picked alternative** from "Find alternative onward connection" as the plan for this
    trip (today the sheet is informational).
-4. **Walking leg into the estimate**: the walk from your location could feed the first leg's
-   boarding buffer instead of only showing "leave by".
+4. **Walking leg into the estimate**: done for saved start addresses (see "Addresses"); the
+   ad-hoc walk from your GPS position still only shows "leave by".
 5. **Repository tests with an in-memory Room database** (Robolectric) for `EstimationRepository`
    end to end.
 6. **A real release key** in `keystore.properties`, then switch the phone to the release build
@@ -169,6 +179,28 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   committed on purpose so any machine builds an installable update. A release key goes in an
   uncommitted `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword).
 - **Release builds are minified** (`proguard-rules.pro`); verified to build, not yet run on a device.
+
+### Addresses
+- **Stored on the route** as nullable `start*`/`finish*` columns on `preferred_routes`
+  (schema 6), mapped to `RouteEndpoint`. Each stores its walk (minutes, metres, whether MVG
+  routed it) and `walkStopId`, the stop it was measured for: a walk for a different stop is
+  ignored (`walkMinutesFor`), so changing the first/last leg can't leave a wrong walk in use.
+- **Walks are measured on save** (`EstimationRepository.withEndpointWalks`, MVG `routes` with
+  coordinates and `transportTypes=PEDESTRIAN`), else a straight line at 1.1 m/s. The estimate
+  screen re-measures straight-line or stale walks when it opens and stores the result. MVG also
+  answers walking queries with a TAXI journey; `MvgJourneys.walkFrom` takes the walking-only one.
+- **Door-to-door maths is `DoorToDoor`** (pure, tested): leave by = first departure - walk -
+  first leg's boarding buffer; at door = last arrival + walk; `estimateNow` starts the search at
+  now + walk so a train you can't reach on foot isn't offered. Alerts and the widget's roll-over
+  use `setOffTime` (leave-by, else the departure).
+- **Planning with an address uses MVG's planner** (`RoutePlanningRepository.planBetween`), not
+  the timetable's CSA, which only knows stations. Its rides become legs: MVG station ids are the
+  GTFS station ids and its line labels the GTFS short names, so the usual save-time line check
+  still applies. MVG plans can change between *different* stations on foot (Frankfurter Ring ->
+  Korbinianplatz); the legs model already handles that as a walking transfer.
+- **Address search** is MVG `locations` with `locationTypes=ADDRESS,POI`, debounced 350ms;
+  address results have no `globalId` (now optional in `MvgLocation`). Saved addresses keep their
+  coordinates, so estimates work offline; only searching needs the network.
 
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform

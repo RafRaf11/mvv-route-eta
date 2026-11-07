@@ -12,16 +12,26 @@ import de.mvvroute.app.data.gtfs.isNumberedSBahn
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.JourneyOption
 import de.mvvroute.app.data.repository.MUNICH_ZONE
+import de.mvvroute.app.data.repository.PlanPlace
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.data.repository.RoutePlanResult
 import de.mvvroute.app.data.repository.RoutePlanningRepository
 import de.mvvroute.app.data.repository.StopSearchRepository
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.PreferredRoute
+import de.mvvroute.app.domain.model.RouteEndpoint
 import java.time.LocalDateTime
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
 private const val EARLIER_WINDOW_MINUTES = 120L
+
+/** Address search asks MVG over the network, so wait for a pause in typing first. */
+private const val ADDRESS_SEARCH_DEBOUNCE_MILLIS = 350L
+
+/** Stations kept above the addresses, so both fit in the suggestion list. */
+private const val MAX_STATIONS_WITH_ADDRESSES = 4
 
 class RouteEditViewModel(
     private val routeId: Long?,
@@ -29,6 +39,8 @@ class RouteEditViewModel(
     private val stopSearchRepository: StopSearchRepository,
     private val gtfsSyncRepository: GtfsSyncRepository,
     private val routePlanningRepository: RoutePlanningRepository,
+    /** Works out the walks to and from the route's addresses before it's saved. */
+    private val endpointWalks: suspend (PreferredRoute) -> PreferredRoute = { it },
 ) : ViewModel() {
 
     var routeName by mutableStateOf("")
@@ -41,14 +53,25 @@ class RouteEditViewModel(
 
     // "Find the fastest route" - an alternative to manually building legs: pick just an origin
     // and destination and let the Connection Scan Algorithm fill the legs in for review.
+    // Either end can be a station (searched in the timetable) or a street address (searched at MVG).
     var planOriginQuery by mutableStateOf("")
-    var planOriginStopId by mutableStateOf("")
-    var planOriginStopName by mutableStateOf("")
-    var planOriginResults by mutableStateOf<List<StationStop>>(emptyList())
+    var planOrigin by mutableStateOf<PlanPlace?>(null)
+    var planOriginResults by mutableStateOf<List<PlanPlace>>(emptyList())
     var planDestinationQuery by mutableStateOf("")
-    var planDestinationStopId by mutableStateOf("")
-    var planDestinationStopName by mutableStateOf("")
-    var planDestinationResults by mutableStateOf<List<StationStop>>(emptyList())
+    var planDestination by mutableStateOf<PlanPlace?>(null)
+    var planDestinationResults by mutableStateOf<List<PlanPlace>>(emptyList())
+    private var planOriginSearch: Job? = null
+    private var planDestinationSearch: Job? = null
+
+    // Optional street addresses the route starts and finishes at, walked to/from the end stops.
+    var startQuery by mutableStateOf("")
+    var startEndpoint by mutableStateOf<RouteEndpoint?>(null)
+    var startResults by mutableStateOf<List<RouteEndpoint>>(emptyList())
+    var finishQuery by mutableStateOf("")
+    var finishEndpoint by mutableStateOf<RouteEndpoint?>(null)
+    var finishResults by mutableStateOf<List<RouteEndpoint>>(emptyList())
+    private var startSearch: Job? = null
+    private var finishSearch: Job? = null
     var isPlanning by mutableStateOf(false)
     var planError by mutableStateOf<String?>(null)
     /** Journey options from the last search, earliest departure first. */
@@ -65,6 +88,10 @@ class RouteEditViewModel(
                 val route = routeRepository.getRoute(routeId)
                 if (route != null) {
                     routeName = route.name
+                    startEndpoint = route.start
+                    startQuery = route.start?.label.orEmpty()
+                    finishEndpoint = route.finish
+                    finishQuery = route.finish?.label.orEmpty()
                     legs.clear()
                     legs.addAll(
                         route.legs.map { leg ->
@@ -190,6 +217,17 @@ class RouteEditViewModel(
                 resolveStopIfNeeded(leg, isBoard = false)
             }
 
+            if (startQuery.isNotBlank() && startEndpoint == null) {
+                isSaving = false
+                errorMessage = "Pick the start address from the suggestions, or clear it."
+                return@launch
+            }
+            if (finishQuery.isNotBlank() && finishEndpoint == null) {
+                isSaving = false
+                errorMessage = "Pick the finish address from the suggestions, or clear it."
+                return@launch
+            }
+
             val firstIncomplete = legs.indexOfFirst { !it.isComplete }
             if (firstIncomplete != -1) {
                 isSaving = false
@@ -211,8 +249,13 @@ class RouteEditViewModel(
                         minTransferMinutes = d.minTransferMinutes,
                     )
                 },
+                start = startEndpoint,
+                finish = finishEndpoint,
             )
-            val persisted = routeRepository.saveRoute(route)
+            // Walks to and from the addresses are measured now and stored with the route, so
+            // estimates are door-to-door even without a connection later.
+            val withWalks = endpointWalks(route)
+            val persisted = routeRepository.saveRoute(withWalks)
             val unmatchedLines = gtfsSyncRepository.importCandidatesFor(persisted.legs)
             isSaving = false
             if (unmatchedLines.isNotEmpty()) {
@@ -227,42 +270,104 @@ class RouteEditViewModel(
         }
     }
 
-    fun onPlanOriginQueryChanged(query: String) {
-        planOriginQuery = query
-        planOriginStopId = ""
-        viewModelScope.launch { planOriginResults = stopSearchRepository.search(query) }
+    fun onStartQueryChanged(query: String) {
+        startQuery = query
+        startEndpoint = null
+        startSearch?.cancel()
+        startSearch = viewModelScope.launch {
+            delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
+            startResults = stopSearchRepository.searchAddresses(query)
+        }
     }
 
-    fun selectPlanOrigin(stop: StationStop) {
-        planOriginStopId = stop.stationId
-        planOriginStopName = stop.name
-        planOriginQuery = stop.name
+    fun selectStart(endpoint: RouteEndpoint) {
+        startSearch?.cancel()
+        startEndpoint = endpoint
+        startQuery = endpoint.label
+        startResults = emptyList()
+    }
+
+    fun clearStart() {
+        startSearch?.cancel()
+        startEndpoint = null
+        startQuery = ""
+        startResults = emptyList()
+    }
+
+    fun onFinishQueryChanged(query: String) {
+        finishQuery = query
+        finishEndpoint = null
+        finishSearch?.cancel()
+        finishSearch = viewModelScope.launch {
+            delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
+            finishResults = stopSearchRepository.searchAddresses(query)
+        }
+    }
+
+    fun selectFinish(endpoint: RouteEndpoint) {
+        finishSearch?.cancel()
+        finishEndpoint = endpoint
+        finishQuery = endpoint.label
+        finishResults = emptyList()
+    }
+
+    fun clearFinish() {
+        finishSearch?.cancel()
+        finishEndpoint = null
+        finishQuery = ""
+        finishResults = emptyList()
+    }
+
+    /**
+     * Stations straight from the timetable, then - after a short pause in typing - street
+     * addresses from MVG after them.
+     */
+    private fun searchPlaces(query: String, previous: Job?, publish: (List<PlanPlace>) -> Unit): Job {
+        previous?.cancel()
+        return viewModelScope.launch {
+            val stations = stopSearchRepository.search(query).map { PlanPlace.Station(it.stationId, it.name) }
+            publish(stations)
+            delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
+            val addresses = stopSearchRepository.searchAddresses(query).map { PlanPlace.Address(it) }
+            if (addresses.isNotEmpty()) publish(stations.take(MAX_STATIONS_WITH_ADDRESSES) + addresses)
+        }
+    }
+
+    fun onPlanOriginQueryChanged(query: String) {
+        planOriginQuery = query
+        planOrigin = null
+        planOriginSearch = searchPlaces(query, planOriginSearch) { planOriginResults = it }
+    }
+
+    fun selectPlanOrigin(place: PlanPlace) {
+        planOriginSearch?.cancel()
+        planOrigin = place
+        planOriginQuery = place.name
         planOriginResults = emptyList()
     }
 
     fun onPlanDestinationQueryChanged(query: String) {
         planDestinationQuery = query
-        planDestinationStopId = ""
-        viewModelScope.launch { planDestinationResults = stopSearchRepository.search(query) }
+        planDestination = null
+        planDestinationSearch = searchPlaces(query, planDestinationSearch) { planDestinationResults = it }
     }
 
-    fun selectPlanDestination(stop: StationStop) {
-        planDestinationStopId = stop.stationId
-        planDestinationStopName = stop.name
-        planDestinationQuery = stop.name
+    fun selectPlanDestination(place: PlanPlace) {
+        planDestinationSearch?.cancel()
+        planDestination = place
+        planDestinationQuery = place.name
         planDestinationResults = emptyList()
     }
 
     fun swapPlanStops() {
+        planOriginSearch?.cancel()
+        planDestinationSearch?.cancel()
         val originQuery = planOriginQuery
-        val originStopId = planOriginStopId
-        val originStopName = planOriginStopName
+        val origin = planOrigin
         planOriginQuery = planDestinationQuery
-        planOriginStopId = planDestinationStopId
-        planOriginStopName = planDestinationStopName
+        planOrigin = planDestination
         planDestinationQuery = originQuery
-        planDestinationStopId = originStopId
-        planDestinationStopName = originStopName
+        planDestination = origin
         // Either side's suggestion dropdown only makes sense for whatever was just typed there -
         // after a swap neither field is mid-edit, so both should be closed.
         planOriginResults = emptyList()
@@ -270,12 +375,14 @@ class RouteEditViewModel(
     }
 
     fun findFastestRoute() {
-        if (planOriginStopId.isBlank() || planDestinationStopId.isBlank()) {
-            planError = "Pick both a start and an end stop from the suggestions."
+        val origin = planOrigin
+        val destination = planDestination
+        if (origin == null || destination == null) {
+            planError = "Pick both a start and an end from the suggestions."
             return
         }
-        if (planOriginStopId == planDestinationStopId) {
-            planError = "Start and end are the same stop."
+        if (origin == destination) {
+            planError = "Start and end are the same place."
             return
         }
         planError = null
@@ -283,13 +390,7 @@ class RouteEditViewModel(
         planOptions = emptyList()
         selectedPlanOption = null
         viewModelScope.launch {
-            val result = routePlanningRepository.planJourneys(
-                originStationId = planOriginStopId,
-                originStationName = planOriginStopName,
-                destinationStationId = planDestinationStopId,
-                destinationStationName = planDestinationStopName,
-                now = LocalDateTime.now(MUNICH_ZONE),
-            )
+            val result = routePlanningRepository.planBetween(origin, destination, LocalDateTime.now(MUNICH_ZONE))
             isPlanning = false
             when (result) {
                 is RoutePlanResult.Success -> {
@@ -299,10 +400,13 @@ class RouteEditViewModel(
                     applyPlanOption(0)
                 }
                 RoutePlanResult.NotFound ->
-                    planError = "No route found today between these stops within the next 30 hours. " +
+                    planError = "No route found between these places within the next 30 hours. " +
                         "Try again closer to when you'd actually travel."
                 RoutePlanResult.NoTimetable ->
                     planError = "No timetable downloaded yet - go to Settings and tap \"Update timetable\" first."
+                RoutePlanResult.Offline ->
+                    planError = "Planning from or to an address needs MVG's journey planner, which couldn't be " +
+                        "reached. Check the connection, or pick stations instead."
             }
         }
     }
@@ -339,14 +443,13 @@ class RouteEditViewModel(
         isPagingPlan = true
         planError = null
         viewModelScope.launch {
-            val result = routePlanningRepository.planJourneys(
-                originStationId = planOriginStopId,
-                originStationName = planOriginStopName,
-                destinationStationId = planDestinationStopId,
-                destinationStationName = planDestinationStopName,
-                now = from,
-                maxOptions = maxOptions,
-            )
+            val origin = planOrigin
+            val destination = planDestination
+            if (origin == null || destination == null) {
+                isPagingPlan = false
+                return@launch
+            }
+            val result = routePlanningRepository.planBetween(origin, destination, now = from, maxOptions = maxOptions)
             isPagingPlan = false
             val found = (result as? RoutePlanResult.Success)?.options.orEmpty()
             if (!merge(found)) planError = "No further connections found in that direction."
@@ -370,8 +473,12 @@ class RouteEditViewModel(
         )
         for (leg in legs) loadAvailableLines(leg)
         generaliseSharedSBahnLegs()
+        // A planned address becomes the route's start or finish. Planning between stations
+        // leaves any address already set alone: its walk is re-measured for the new end stop.
+        (planOrigin as? PlanPlace.Address)?.let { selectStart(it.endpoint) }
+        (planDestination as? PlanPlace.Address)?.let { selectFinish(it.endpoint) }
         if (routeName.isBlank()) {
-            routeName = "$planOriginStopName to $planDestinationStopName"
+            routeName = "${planOrigin?.name.orEmpty()} to ${planDestination?.name.orEmpty()}"
         }
     }
 

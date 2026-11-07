@@ -43,6 +43,19 @@ class MvgApiClient(
         execute(url)
     }
 
+    /**
+     * Street addresses and points of interest matching [query] (no stations - those come from
+     * the timetable), e.g. "Musterstraße 12". Each has coordinates but no globalId.
+     */
+    suspend fun searchAddresses(query: String): List<MvgLocation> = withContext(Dispatchers.IO) {
+        val url = baseUrl.toHttpUrl().newBuilder()
+            .addPathSegment("locations")
+            .addQueryParameter("query", query)
+            .addQueryParameter("locationTypes", "ADDRESS,POI")
+            .build()
+        execute<MvgLocation>(url).filter { it.latitude != null && it.longitude != null }
+    }
+
     suspend fun departures(
         globalId: String,
         limit: Int = 10,
@@ -66,16 +79,8 @@ class MvgApiClient(
         destinationGlobalId: String,
         departureUtc: String,
         transportTypes: List<String> = emptyList(),
-    ): List<MvgConnection> = withContext(Dispatchers.IO) {
-        val url = baseUrl.toHttpUrl().newBuilder()
-            .addPathSegment("routes")
-            .addQueryParameter("originStationGlobalId", originGlobalId)
-            .addQueryParameter("destinationStationGlobalId", destinationGlobalId)
-            .addQueryParameter("routingDateTime", departureUtc)
-            .apply { if (transportTypes.isNotEmpty()) addQueryParameter("transportTypes", transportTypes.joinToString(",")) }
-            .build()
-        execute(url)
-    }
+    ): List<MvgConnection> =
+        routesBetween(MvgPlace.Station(originGlobalId), MvgPlace.Station(destinationGlobalId), departureUtc, transportTypes)
 
     /** Journeys from a coordinate (e.g. the user's position) to a station, by [transportTypes]. */
     suspend fun routesFromLocation(
@@ -84,16 +89,41 @@ class MvgApiClient(
         destinationGlobalId: String,
         departureUtc: String,
         transportTypes: List<String>,
+    ): List<MvgConnection> =
+        routesBetween(MvgPlace.Coordinate(latitude, longitude), MvgPlace.Station(destinationGlobalId), departureUtc, transportTypes)
+
+    /**
+     * MVG's journey planner between any two places - stations or coordinates - from
+     * [departureUtc] (ISO-8601 instant). A journey to or from a coordinate starts or ends with a
+     * PEDESTRIAN part whose stop has no station id.
+     */
+    suspend fun routesBetween(
+        origin: MvgPlace,
+        destination: MvgPlace,
+        departureUtc: String,
+        transportTypes: List<String> = emptyList(),
     ): List<MvgConnection> = withContext(Dispatchers.IO) {
-        val url = baseUrl.toHttpUrl().newBuilder()
-            .addPathSegment("routes")
-            .addQueryParameter("originLatitude", latitude.toString())
-            .addQueryParameter("originLongitude", longitude.toString())
-            .addQueryParameter("destinationStationGlobalId", destinationGlobalId)
-            .addQueryParameter("routingDateTime", departureUtc)
-            .addQueryParameter("transportTypes", transportTypes.joinToString(","))
-            .build()
-        execute(url)
+        execute(routesUrl(origin, destination, departureUtc, transportTypes))
+    }
+
+    internal fun routesUrl(
+        origin: MvgPlace,
+        destination: MvgPlace,
+        departureUtc: String,
+        transportTypes: List<String>,
+    ): okhttp3.HttpUrl {
+        val builder = baseUrl.toHttpUrl().newBuilder().addPathSegment("routes")
+        fun place(prefix: String, place: MvgPlace) = when (place) {
+            is MvgPlace.Station -> builder.addQueryParameter("${prefix}StationGlobalId", place.globalId)
+            is MvgPlace.Coordinate -> builder
+                .addQueryParameter("${prefix}Latitude", place.latitude.toString())
+                .addQueryParameter("${prefix}Longitude", place.longitude.toString())
+        }
+        place("origin", origin)
+        place("destination", destination)
+        builder.addQueryParameter("routingDateTime", departureUtc)
+        if (transportTypes.isNotEmpty()) builder.addQueryParameter("transportTypes", transportTypes.joinToString(","))
+        return builder.build()
     }
 
     private inline fun <reified T> execute(url: okhttp3.HttpUrl): List<T> {

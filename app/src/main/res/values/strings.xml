@@ -1,5 +1,5 @@
 <resources>
-    <string name="app_name">MVV Route ETA</string>
+    <string name="app_name" translatable="false">MVV Route ETA</string>
 
     <!-- Shared -->
     <string name="cd_back">Back</string>

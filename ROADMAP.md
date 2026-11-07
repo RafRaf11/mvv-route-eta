@@ -19,14 +19,14 @@ has been worked through:
 - **Look**: blue/slate palette sampled from the official app; new launcher icon.
 - **Data safety**: Room migrations replace the destructive fallback (see below).
 - **Favourites, departure alerts and a home-screen widget** (not yet confirmed on a device).
-- **Overnight batch** (not yet confirmed on a device): cancelled trains skipped with a note,
+- **Overnight batch** (confirmed on a device): cancelled trains skipped with a note,
   MVG disruption notes as amber chips, platform numbers, live arrival delay at the final stop,
   Earlier/Later in the route planner, walk from your location to the first stop, alternative
   onward connections from each change, MVG matching tests, minified release build, a pinned
   debug signing key, and no compiler warnings.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops. 118 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 134 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus a debug build on every push.
 
 ## 1. Still to verify on a device
@@ -41,11 +41,11 @@ plus a debug build on every push.
       "connection changed" when a later leg is a different trip, survives a reboot
 - [ ] Widget: shows the first pinned route, refresh button, rolls on after departure,
       tap opens the route
-- [ ] A cancelled train is skipped and named; amber notes appear on disrupted legs
-- [ ] Platform numbers under board/alight stops; a changed platform shows in red
-- [ ] Earlier/Later under the route planner's options
-- [ ] "From here": location prompt, walking time, "leave by", walk drawn on the map
-- [ ] "Find alternative onward connection" under each change
+- [x] A cancelled train is skipped and named; amber notes appear on disrupted legs
+- [x] Platform numbers under board/alight stops; a changed platform shows in red
+- [x] Earlier/Later under the route planner's options
+- [x] "From here": location prompt, walking time, "leave by", walk drawn on the map
+- [x] "Find alternative onward connection" under each change
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value

@@ -24,7 +24,7 @@ android {
     defaultConfig {
         applicationId = "de.mvvroute.app"
         minSdk = 28
-        targetSdk = 36
+        targetSdk = 37
         versionCode = gitCommitCount
         versionName = "1.1.$gitCommitCount"
 

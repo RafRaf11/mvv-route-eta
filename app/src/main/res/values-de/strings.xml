@@ -270,4 +270,21 @@
     <string name="settings_dark_map_description">Dunkelt die Karte ab, solange die App dunkel ist, damit sie nachts nicht blendet.</string>
     <string name="routes_move_up">Nach oben</string>
     <string name="routes_move_down">Nach unten</string>
+    <string name="live_channel_name">Laufende Fahrt</string>
+    <string name="live_channel_description">Ein Live-Fortschrittsbalken, während du einer Fahrt folgst</string>
+    <string name="live_follow_cd">Dieser Fahrt live folgen</string>
+    <string name="live_stop_cd">Dieser Fahrt nicht mehr folgen</string>
+    <string name="live_stop">Beenden</string>
+    <string name="live_started">Die Fahrt wird in den Benachrichtigungen angezeigt</string>
+    <string name="live_permission_denied">Benachrichtigungen sind aus, die Fahrt kann nicht angezeigt werden</string>
+    <string name="live_walk_to_stop">Zu Fuß nach %1$s · %2$s fährt in %3$d Min.</string>
+    <string name="live_before_start">%1$s Richtung %2$s fährt in %3$d Min.</string>
+    <string name="live_ride_change">%1$s Richtung %2$s · Umstieg in %4$s in %5$d Min. (%3$s)</string>
+    <string name="live_ride_last">%1$s Richtung %2$s · Ankunft in %3$s in %4$d Min.</string>
+    <string name="live_change">Umstieg in %1$s · %2$s fährt in %3$d Min.</string>
+    <string name="live_walk_to_door">Zu Fuß nach %1$s · in %2$d Min. da</string>
+    <string name="live_arrives">An %1$s</string>
+    <string name="live_minutes_chip">%1$d Min.</string>
+    <string name="live_promotion_off">Live-Benachrichtigungen sind für diese App aus; schalte sie ein, um die Fahrt in der Statusleiste zu sehen</string>
+    <string name="live_not_promotable">Das System zeigt diese Fahrt nicht als Live-Benachrichtigung an</string>
 </resources>

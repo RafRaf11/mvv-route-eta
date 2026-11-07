@@ -1,0 +1,6 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <!-- Trip-in-progress notification: rides vs. walks and waits. -->
+    <color name="live_ride">#FF1E5BB8</color>
+    <color name="live_idle">#FF8A97A8</color>
+</resources>

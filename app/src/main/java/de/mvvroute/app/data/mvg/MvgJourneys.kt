@@ -68,7 +68,7 @@ object MvgJourneys {
             minutes = Duration.between(start, end).toMinutes().toInt().coerceAtLeast(1),
             metres = kotlin.math.round(walk.parts.sumOf { it.distance ?: 0.0 }).toInt(),
             path = path,
-            fromLabel = first.from?.name?.takeIf { it.isNotBlank() },
+            fromLabel = first.from.name?.takeIf { it.isNotBlank() },
         )
     }
 
@@ -91,16 +91,16 @@ object MvgJourneys {
             if (part.noChangeRequired && previous != null && previous.lineLabel == label && previous.alightStationId == board) {
                 rides[rides.lastIndex] = previous.copy(
                     alightStationId = alight,
-                    alightStationName = part.to?.name.orEmpty().ifBlank { alight },
+                    alightStationName = part.to.name.orEmpty().ifBlank { alight },
                 )
                 continue
             }
             rides += MvgRide(
                 boardStationId = board,
-                boardStationName = part.from?.name.orEmpty().ifBlank { board },
+                boardStationName = part.from.name.orEmpty().ifBlank { board },
                 lineLabel = label,
                 alightStationId = alight,
-                alightStationName = part.to?.name.orEmpty().ifBlank { alight },
+                alightStationName = part.to.name.orEmpty().ifBlank { alight },
             )
         }
         if (rides.isEmpty()) return null

@@ -74,7 +74,7 @@ class GtfsDownloader(
                 if (!response.isSuccessful) {
                     throw GtfsDownloadException("GTFS download failed: HTTP ${response.code}")
                 }
-                val body = response.body ?: throw GtfsDownloadException("GTFS download failed: empty response body")
+                val body = response.body
                 zipFile.outputStream().use { out -> body.byteStream().copyTo(out) }
                 response.header("Last-Modified")
             }

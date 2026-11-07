@@ -252,4 +252,7 @@
     <string name="settings_language_description_restart">„System“ folgt der Sprache deines Telefons. Widgets und Benachrichtigungen wechseln nach einem Neustart der App.</string>
     <string name="language_system">System</string>
     <string name="estimate_now">Jetzt</string>
+    <string name="routes_deleted">„%1$s“ gelöscht</string>
+    <string name="routes_undo">Rückgängig</string>
+    <string name="routes_swipe_hint">Route nach rechts wischen zum Bearbeiten, nach links zum Löschen.</string>
 </resources>

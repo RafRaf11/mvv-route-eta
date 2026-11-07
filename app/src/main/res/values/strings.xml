@@ -254,4 +254,7 @@
     <string name="language_english" translatable="false">English</string>
     <string name="language_german" translatable="false">Deutsch</string>
     <string name="estimate_now">Now</string>
+    <string name="routes_deleted">Deleted \"%1$s\"</string>
+    <string name="routes_undo">Undo</string>
+    <string name="routes_swipe_hint">Swipe a route right to edit it, left to delete it.</string>
 </resources>

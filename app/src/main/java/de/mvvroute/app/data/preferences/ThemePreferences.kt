@@ -8,6 +8,7 @@ enum class ThemeMode { SYSTEM, LIGHT, DARK }
 
 private const val PREFS_NAME = "mvv_route_prefs"
 private const val KEY_THEME_MODE = "theme_mode"
+private const val KEY_DARK_MAP = "dark_map"
 
 /**
  * Persists the user's manual light/dark/system theme choice from Settings. Separate from MVV's
@@ -19,6 +20,15 @@ class ThemePreferences(context: Context) {
 
     private val _themeMode = MutableStateFlow(readStoredMode())
     val themeMode: StateFlow<ThemeMode> = _themeMode
+
+    private val _darkMap = MutableStateFlow(prefs.getBoolean(KEY_DARK_MAP, true))
+    /** Darken the map in dark mode (Settings > Appearance). On by default. */
+    val darkMap: StateFlow<Boolean> = _darkMap
+
+    fun setDarkMap(enabled: Boolean) {
+        prefs.edit().putBoolean(KEY_DARK_MAP, enabled).apply()
+        _darkMap.value = enabled
+    }
 
     fun setThemeMode(mode: ThemeMode) {
         prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()

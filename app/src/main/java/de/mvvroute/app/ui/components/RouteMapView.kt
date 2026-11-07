@@ -16,6 +16,7 @@ import androidx.compose.ui.graphics.toArgb
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.compose.ui.viewinterop.AndroidView
+import androidx.compose.ui.graphics.luminance
 import androidx.core.content.ContextCompat
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
@@ -70,6 +71,9 @@ fun RouteMapView(
     // back and undo any panning or zooming. Fit once per set of route data instead.
     val fittedRoute = remember { arrayOfNulls<RouteMapData>(1) }
     val handledCenterRequest = remember { intArrayOf(0) }
+    // Dark map only while the app itself is dark, and only if not switched off in Settings.
+    val darkMap = LocalDarkMapEnabled.current &&
+        androidx.compose.material3.MaterialTheme.colorScheme.background.luminance() < 0.5f
 
     AndroidView(
         // Sizing is entirely up to the caller - a small thumbnail in one place, a full-screen
@@ -101,9 +105,8 @@ fun RouteMapView(
         },
         update = { mapView ->
             mapView.overlays.clear()
-            // A calm, low-detail basemap in the app's own light/dark look, so the lines stand out.
-            // The original OSM map, unfiltered in both themes.
-            mapView.overlayManager.tilesOverlay.setColorFilter(null)
+            // The original OSM map in light mode; a darkened one in dark mode (see MapTileFilters).
+            mapView.overlayManager.tilesOverlay.setColorFilter(if (darkMap) MapTileFilters.dark else null)
 
             for (segment in mapData.segments) {
                 val color = resolveLineColor(segment.lineShortName, lineColors).toArgb()
@@ -111,7 +114,7 @@ fun RouteMapView(
                 mapView.overlays.add(
                     Polyline(mapView).apply {
                         setPoints(segment.points.map { GeoPoint(it.lat, it.lon) })
-                        outlinePaint.color = Color.WHITE
+                        outlinePaint.color = if (darkMap) MapTileFilters.DARK_CASING else Color.WHITE
                         outlinePaint.strokeWidth = SEGMENT_STROKE_WIDTH_PX + 6f
                         outlinePaint.strokeCap = Paint.Cap.ROUND
                     },

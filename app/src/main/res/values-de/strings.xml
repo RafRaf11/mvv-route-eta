@@ -255,4 +255,6 @@
     <string name="routes_deleted">„%1$s“ gelöscht</string>
     <string name="routes_undo">Rückgängig</string>
     <string name="routes_swipe_hint">Route nach rechts wischen zum Bearbeiten, nach links zum Löschen.</string>
+    <string name="settings_dark_map">Dunkle Karte</string>
+    <string name="settings_dark_map_description">Dunkelt die Karte ab, solange die App dunkel ist, damit sie nachts nicht blendet.</string>
 </resources>

@@ -77,7 +77,13 @@
     <string name="route_edit_saving">Saving…</string>
     <string name="route_edit_save">Save route</string>
     <string name="route_edit_find_header">Don\'t know the route?</string>
-    <string name="route_edit_find_body">Pick a start and end stop and the app will search the whole timetable for the fastest connection right now, then fill in the legs below for you to review before saving.</string>
+    <string name="route_edit_find_body">Pick a start and end - a stop or a street address - and the app will search for the fastest connection right now, then fill in the legs below for you to review before saving.</string>
+    <string name="route_edit_address_suggestion">Address</string>
+    <string name="route_edit_start_address_label">Start address (optional)</string>
+    <string name="route_edit_start_address_hint">e.g. your front door. The walk to the first stop is added to the estimate.</string>
+    <string name="route_edit_finish_address_label">Finish address (optional)</string>
+    <string name="route_edit_finish_address_hint">The walk from the last stop is added to the arrival time.</string>
+    <string name="route_edit_clear_address_cd">Clear address</string>
     <string name="route_edit_from_label">From</string>
     <string name="route_edit_to_label">To</string>
     <string name="route_edit_swap_cd">Swap origin and destination</string>
@@ -103,6 +109,8 @@
     <string name="alert_departs">%1$s %2$s from %3$s</string>
     <string name="alert_arrives">arrive %1$s %2$s</string>
     <string name="alert_connection_changed_text">Your planned connection no longer works. Now: %1$s</string>
+    <string name="alert_leave_by">leave by %1$s</string>
+    <string name="alert_at_door">at %1$s %2$s</string>
     <string name="alert_scheduled_only">Departs %1$s (no live data right now)</string>
     <string name="alert_set_cd">Set departure alert</string>
     <string name="alert_dialog_title">Remind me to leave</string>
@@ -119,6 +127,7 @@
     <string name="widget_description">Next connection of your pinned route, with live delays</string>
     <string name="widget_no_favourite">Pin a route with ★ to show it here</string>
     <string name="widget_no_connection">No upcoming connection found</string>
+    <string name="widget_leave_by">Leave %1$s</string>
     <string name="widget_updated">Updated %1$s</string>
     <string name="widget_refresh_cd">Refresh</string>
     <string name="estimate_leg_cancelled">%1$s at %2$s is cancelled – next train shown</string>
@@ -126,6 +135,14 @@
     <string name="estimate_platform_changed">Platform %1$s (changed)</string>
     <string name="route_edit_earlier">↑ Earlier</string>
     <string name="route_edit_later">↓ Later</string>
+    <string name="estimate_leave_address_by">Leave %1$s by %2$s – in %3$d min</string>
+    <string name="estimate_leave_address_now">Leave %1$s now</string>
+    <string name="estimate_leave_address_late">You\'d have needed to leave by %1$s – try Later</string>
+    <string name="estimate_at_address">At %1$s %2$s</string>
+    <string name="estimate_door_to_door">Door to door %1$s – %2$s · %3$d min</string>
+    <string name="estimate_walk_from_address">%1$d min walk (%2$d m) from %3$s to %4$s</string>
+    <string name="estimate_walk_to_address">%1$d min walk (%2$d m) from %3$s to %4$s</string>
+    <string name="alert_dialog_address_note">Timed from when you need to leave %1$s.</string>
     <string name="walk_from_here_prompt">How long to walk to %1$s?</string>
     <string name="walk_from_here_button">From here</string>
     <string name="walk_update_button">Update</string>

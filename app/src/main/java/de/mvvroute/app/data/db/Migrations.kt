@@ -34,5 +34,25 @@ val MIGRATION_4_5 = object : Migration(4, 5) {
     }
 }
 
+/** Column definitions added by [MIGRATION_5_6], for one side ("start" or "finish"). */
+private fun endpointColumns(side: String) = listOf(
+    "${side}Label TEXT",
+    "${side}Lat REAL",
+    "${side}Lon REAL",
+    "${side}WalkMinutes INTEGER",
+    "${side}WalkMetres INTEGER",
+    "${side}WalkRouted INTEGER",
+    "${side}WalkStopId TEXT",
+)
+
+/** 5 -> 6: optional start and finish addresses. Existing routes have neither. */
+val MIGRATION_5_6 = object : Migration(5, 6) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        for (column in endpointColumns("start") + endpointColumns("finish")) {
+            db.execSQL("ALTER TABLE preferred_routes ADD COLUMN $column")
+        }
+    }
+}
+
 // Declared last: top-level vals initialise in file order, so this must follow every migration.
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6)

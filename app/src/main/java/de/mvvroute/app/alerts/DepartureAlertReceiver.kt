@@ -6,7 +6,8 @@ import android.content.Intent
 import de.mvvroute.app.MvvRouteApplication
 import de.mvvroute.app.R
 import de.mvvroute.app.data.repository.MUNICH_ZONE
-import de.mvvroute.app.domain.model.LegEstimate
+import de.mvvroute.app.domain.model.DoorToDoor
+import de.mvvroute.app.domain.model.RouteEstimate
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import java.time.Duration
 import java.time.LocalDateTime
@@ -77,7 +78,8 @@ class DepartureAlertReceiver : BroadcastReceiver() {
         val sameFirstTrip = first.tripId == alert.tripIds.firstOrNull()
 
         // Delayed: if leaving now would mean waiting a while, try again closer to the real time.
-        val idealNotifyAt = first.effectiveDeparture.minusMinutes(alert.leadMinutes.toLong())
+        // Timed off when to leave the start address, for a route that has one.
+        val idealNotifyAt = DoorToDoor.setOffTime(result.estimate).minusMinutes(alert.leadMinutes.toLong())
         val now = LocalDateTime.now(MUNICH_ZONE)
         if (sameFirstTrip && Duration.between(now, idealNotifyAt).toMinutes() >= RESCHEDULE_THRESHOLD_MINUTES) {
             store.set(alert.copy(notifyAtEpochMillis = idealNotifyAt.atZone(MUNICH_ZONE).toInstant().toEpochMilli()))
@@ -90,12 +92,13 @@ class DepartureAlertReceiver : BroadcastReceiver() {
             if (broken) R.string.alert_connection_changed_title else R.string.alert_leave_now_title,
             alert.routeName,
         )
-        DepartureNotifications.show(context, alert.routeId, title, describe(context, legs, broken))
+        DepartureNotifications.show(context, alert.routeId, title, describe(context, result.estimate, broken))
         container.widgetUpdater()
     }
 
     /** "U6 23:09 +2 from Goetheplatz · arrive Laim 23:30 +1", plus a note when the connection changed. */
-    private fun describe(context: Context, legs: List<LegEstimate>, broken: Boolean): String {
+    private fun describe(context: Context, estimate: RouteEstimate, broken: Boolean): String {
+        val legs = estimate.legEstimates
         val first = legs.first()
         val last = legs.last()
         val departs = context.getString(
@@ -109,7 +112,12 @@ class DepartureAlertReceiver : BroadcastReceiver() {
             last.leg.alightStopName,
             timeWithDelay(last.scheduledArrival, last.liveDelayMinutes),
         )
-        val base = "$departs · $arrives"
+        val door = DoorToDoor.times(estimate)
+        val leave = door.leaveBy?.let { context.getString(R.string.alert_leave_by, it.format(timeFormat)) }
+        val atDoor = door.atDoor?.let { at ->
+            estimate.route.finish?.let { context.getString(R.string.alert_at_door, it.label, at.format(timeFormat)) }
+        }
+        val base = listOfNotNull(leave, departs, atDoor ?: arrives).joinToString(" · ")
         return if (broken) context.getString(R.string.alert_connection_changed_text, base) else base
     }
 

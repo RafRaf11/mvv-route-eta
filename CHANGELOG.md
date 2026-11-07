@@ -139,6 +139,15 @@ optionally adjusted with live delay data.
     time from your location to the first stop; alternative onward connections from each change;
     MVG matching tests against a recorded response; minified release build; committed debug
     signing key; deprecated APIs replaced.
+17. **Start and finish addresses**: a route can start and/or finish at a street address
+    (e.g. Musterstraße 12 -> Beispielweg 4), searched with MVG's address search.
+    The walks to the first stop and from the last stop are measured with MVG's walking router
+    when the route is saved (a straight line at 1.1 m/s when MVG can't be reached) and stored
+    with it (schema 6, `MIGRATION_5_6`). The estimate shows "leave <address> by", "at
+    <address>" and the door-to-door time; "now" only offers trains you can still walk to;
+    the map draws both walks and marks the addresses; alerts, the widget, share and calendar
+    use the door-to-door times. "Find fastest route" accepts addresses at either end too,
+    planned by MVG's journey planner.
 
 ## Known limitations (be aware of these)
 
@@ -182,7 +191,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-111 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+155 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

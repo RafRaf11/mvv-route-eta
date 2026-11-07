@@ -25,13 +25,15 @@ class AppContainer(private val application: Application) {
     // thread pool instead of each client (GTFS download, MVG live data) spinning up its own.
     private val httpClient = OkHttpClient()
 
+    private val mvgApiClient = MvgApiClient(httpClient)
+
     val routeRepository = PreferredRouteRepository(db.preferredRouteDao())
-    val stopSearchRepository = StopSearchRepository(db.gtfsCacheDao())
+    val stopSearchRepository = StopSearchRepository(db.gtfsCacheDao(), mvgApiClient)
     val estimationRepository = EstimationRepository(
         candidateDao = db.legTripCandidateDao(),
         cacheDao = db.gtfsCacheDao(),
         gtfsRootDir = gtfsRootDir,
-        mvgApiClient = MvgApiClient(httpClient),
+        mvgApiClient = mvgApiClient,
         roadRoutingClient = OsrmRoutingClient(httpClient),
         overpassRouteClient = OverpassRouteClient(httpClient),
     )
@@ -42,7 +44,7 @@ class AppContainer(private val application: Application) {
         cacheDao = db.gtfsCacheDao(),
         downloader = GtfsDownloader(httpClient),
     )
-    val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao())
+    val routePlanningRepository = RoutePlanningRepository(gtfsRootDir, db.gtfsCacheDao(), mvgApiClient = mvgApiClient)
     val themePreferences = ThemePreferences(application)
     val recentRoutePreferences = RecentRoutePreferences(application)
     val departureAlertStore = de.mvvroute.app.alerts.DepartureAlertStore(application)

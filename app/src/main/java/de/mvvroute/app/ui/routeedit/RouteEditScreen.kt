@@ -17,6 +17,7 @@ import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.filled.Clear
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
@@ -50,6 +51,8 @@ import androidx.compose.ui.unit.dp
 import de.mvvroute.app.R
 import de.mvvroute.app.data.gtfs.StationStop
 import de.mvvroute.app.data.repository.JourneyOption
+import de.mvvroute.app.data.repository.PlanPlace
+import de.mvvroute.app.domain.model.RouteEndpoint
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.LineBadge
 import java.time.format.DateTimeFormatter
@@ -71,6 +74,7 @@ fun RouteEditScreen(
             container.stopSearchRepository,
             container.gtfsSyncRepository,
             container.routePlanningRepository,
+            endpointWalks = { route -> container.estimationRepository.withEndpointWalks(route) },
         )
     }
 
@@ -129,6 +133,17 @@ fun RouteEditScreen(
                 )
             }
             item { FindFastestRouteCard(viewModel) }
+            item {
+                AddressField(
+                    label = stringResource(R.string.route_edit_start_address_label),
+                    hint = stringResource(R.string.route_edit_start_address_hint),
+                    query = viewModel.startQuery,
+                    results = viewModel.startResults,
+                    onQueryChanged = viewModel::onStartQueryChanged,
+                    onSelected = viewModel::selectStart,
+                    onClear = viewModel::clearStart,
+                )
+            }
             items(viewModel.legs, key = { System.identityHashCode(it) }) { leg ->
                 LegEditor(
                     index = viewModel.legs.indexOf(leg) + 1,
@@ -147,6 +162,17 @@ fun RouteEditScreen(
                 OutlinedButton(onClick = viewModel::addLeg, modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
                     Text(stringResource(R.string.route_edit_add_leg))
                 }
+            }
+            item {
+                AddressField(
+                    label = stringResource(R.string.route_edit_finish_address_label),
+                    hint = stringResource(R.string.route_edit_finish_address_hint),
+                    query = viewModel.finishQuery,
+                    results = viewModel.finishResults,
+                    onQueryChanged = viewModel::onFinishQueryChanged,
+                    onSelected = viewModel::selectFinish,
+                    onClear = viewModel::clearFinish,
+                )
             }
             viewModel.errorMessage?.let { message ->
                 item {
@@ -315,13 +341,13 @@ private fun JourneyOptionRow(
 @Composable
 private fun SwappableStopSearchBox(
     originQuery: String,
-    originResults: List<StationStop>,
+    originResults: List<PlanPlace>,
     onOriginQueryChanged: (String) -> Unit,
-    onOriginSelected: (StationStop) -> Unit,
+    onOriginSelected: (PlanPlace) -> Unit,
     destinationQuery: String,
-    destinationResults: List<StationStop>,
+    destinationResults: List<PlanPlace>,
     onDestinationQueryChanged: (String) -> Unit,
-    onDestinationSelected: (StationStop) -> Unit,
+    onDestinationSelected: (PlanPlace) -> Unit,
     onSwap: () -> Unit,
 ) {
     Box(
@@ -374,9 +400,9 @@ private fun StopSearchRow(
     markerColor: androidx.compose.ui.graphics.Color,
     placeholder: String,
     query: String,
-    results: List<StationStop>,
+    results: List<PlanPlace>,
     onQueryChanged: (String) -> Unit,
-    onSelected: (StationStop) -> Unit,
+    onSelected: (PlanPlace) -> Unit,
 ) {
     Column {
         Row(verticalAlignment = Alignment.CenterVertically) {
@@ -405,10 +431,68 @@ private fun StopSearchRow(
             onDismissRequest = { /* collapses once a selection narrows results to empty */ },
             properties = androidx.compose.ui.window.PopupProperties(focusable = false),
         ) {
-            results.forEach { stop ->
+            results.forEach { place ->
                 DropdownMenuItem(
-                    text = { Text(stop.name) },
-                    onClick = { onSelected(stop) },
+                    text = {
+                        Column {
+                            Text(place.name)
+                            if (place is PlanPlace.Address) {
+                                Text(
+                                    stringResource(R.string.route_edit_address_suggestion),
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                )
+                            }
+                        }
+                    },
+                    onClick = { onSelected(place) },
+                )
+            }
+        }
+    }
+}
+
+/**
+ * An optional street address at one end of the route, searched at MVG. Cleared with the
+ * trailing button; [hint] says what it's used for.
+ */
+@Composable
+private fun AddressField(
+    label: String,
+    hint: String,
+    query: String,
+    results: List<RouteEndpoint>,
+    onQueryChanged: (String) -> Unit,
+    onSelected: (RouteEndpoint) -> Unit,
+    onClear: () -> Unit,
+) {
+    Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+        OutlinedTextField(
+            value = query,
+            onValueChange = onQueryChanged,
+            label = { Text(label) },
+            supportingText = { Text(hint) },
+            singleLine = true,
+            trailingIcon = if (query.isNotEmpty()) {
+                {
+                    IconButton(onClick = onClear) {
+                        Icon(Icons.Filled.Clear, contentDescription = stringResource(R.string.route_edit_clear_address_cd))
+                    }
+                }
+            } else {
+                null
+            },
+            modifier = Modifier.fillMaxWidth(),
+        )
+        DropdownMenu(
+            expanded = results.isNotEmpty(),
+            onDismissRequest = { /* collapses once a selection narrows results to empty */ },
+            properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+        ) {
+            results.forEach { endpoint ->
+                DropdownMenuItem(
+                    text = { Text(endpoint.label) },
+                    onClick = { onSelected(endpoint) },
                 )
             }
         }

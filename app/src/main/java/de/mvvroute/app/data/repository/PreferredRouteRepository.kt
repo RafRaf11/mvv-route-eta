@@ -6,6 +6,7 @@ import de.mvvroute.app.data.db.entities.LegEntity
 import de.mvvroute.app.data.db.entities.PreferredRouteEntity
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.PreferredRoute
+import de.mvvroute.app.domain.model.RouteEndpoint
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.map
 
@@ -24,7 +25,9 @@ class PreferredRouteRepository(private val dao: PreferredRouteDao) {
     /** Creates or fully replaces a route's legs. Returns the persisted route with real ids. */
     suspend fun saveRoute(route: PreferredRoute): PreferredRoute {
         val routeId = if (route.id == 0L) {
-            dao.insertRoute(PreferredRouteEntity(name = route.name, position = dao.countRoutes()))
+            dao.insertRoute(
+                PreferredRouteEntity(name = route.name, position = dao.countRoutes()).withEndpoints(route.start, route.finish),
+            )
         } else {
             // Editing a route keeps its place in the list and its pinned state.
             val existing = dao.getRouteEntity(route.id)
@@ -34,7 +37,7 @@ class PreferredRouteRepository(private val dao: PreferredRouteDao) {
                     name = route.name,
                     position = existing?.position ?: 0,
                     pinned = existing?.pinned ?: false,
-                ),
+                ).withEndpoints(route.start, route.finish),
             )
             route.id
         }
@@ -59,6 +62,12 @@ class PreferredRouteRepository(private val dao: PreferredRouteDao) {
         )
     }
 
+    /** Replaces just the stored start/finish addresses, e.g. after a walk was re-measured. */
+    suspend fun updateEndpoints(routeId: Long, start: RouteEndpoint?, finish: RouteEndpoint?) {
+        val existing = dao.getRouteEntity(routeId) ?: return
+        dao.updateRoute(existing.withEndpoints(start, finish))
+    }
+
     suspend fun deleteRoute(route: PreferredRoute) {
         dao.deleteRoute(PreferredRouteEntity(id = route.id, name = route.name, position = 0))
     }
@@ -69,7 +78,52 @@ private fun RouteWithLegs.toDomain(): PreferredRoute = PreferredRoute(
     name = route.name,
     legs = legs.sortedBy { it.position }.map { it.toDomain() },
     pinned = route.pinned,
+    start = route.startEndpoint(),
+    finish = route.finishEndpoint(),
 )
+
+private fun PreferredRouteEntity.withEndpoints(start: RouteEndpoint?, finish: RouteEndpoint?) = copy(
+    startLabel = start?.label,
+    startLat = start?.lat,
+    startLon = start?.lon,
+    startWalkMinutes = start?.walkMinutes,
+    startWalkMetres = start?.walkMetres,
+    startWalkRouted = start?.walkRouted,
+    startWalkStopId = start?.walkStopId,
+    finishLabel = finish?.label,
+    finishLat = finish?.lat,
+    finishLon = finish?.lon,
+    finishWalkMinutes = finish?.walkMinutes,
+    finishWalkMetres = finish?.walkMetres,
+    finishWalkRouted = finish?.walkRouted,
+    finishWalkStopId = finish?.walkStopId,
+)
+
+private fun PreferredRouteEntity.startEndpoint(): RouteEndpoint? {
+    val label = startLabel ?: return null
+    return RouteEndpoint(
+        label = label,
+        lat = startLat ?: return null,
+        lon = startLon ?: return null,
+        walkMinutes = startWalkMinutes,
+        walkMetres = startWalkMetres,
+        walkRouted = startWalkRouted ?: false,
+        walkStopId = startWalkStopId,
+    )
+}
+
+private fun PreferredRouteEntity.finishEndpoint(): RouteEndpoint? {
+    val label = finishLabel ?: return null
+    return RouteEndpoint(
+        label = label,
+        lat = finishLat ?: return null,
+        lon = finishLon ?: return null,
+        walkMinutes = finishWalkMinutes,
+        walkMetres = finishWalkMetres,
+        walkRouted = finishWalkRouted ?: false,
+        walkStopId = finishWalkStopId,
+    )
+}
 
 private fun LegEntity.toDomain(): Leg = Leg(
     id = id,

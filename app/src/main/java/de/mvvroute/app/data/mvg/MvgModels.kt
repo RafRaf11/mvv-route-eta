@@ -14,13 +14,22 @@ import kotlinx.serialization.json.JsonPrimitive
  */
 @Serializable
 data class MvgLocation(
-    val globalId: String,
+    /** Set for stations; addresses and points of interest have none. */
+    val globalId: String = "",
     val name: String,
     val place: String? = null,
     val latitude: Double? = null,
     val longitude: Double? = null,
+    /** "STATION", "ADDRESS" or "POI". */
     val type: String? = null,
+    val postCode: String? = null,
 )
+
+/** Where an MVG journey starts or ends: a station by its id, or any coordinate (an address). */
+sealed interface MvgPlace {
+    data class Station(val globalId: String) : MvgPlace
+    data class Coordinate(val latitude: Double, val longitude: Double) : MvgPlace
+}
 
 @Serializable
 data class MvgDeparture(
@@ -84,6 +93,7 @@ fun mvgPlatformText(element: JsonElement?): String? =
 
 @Serializable
 data class MvgConnectionStop(
+    /** Empty for an address at either end of a journey. */
     val stationGlobalId: String? = null,
     val name: String? = null,
     /** ISO-8601 with offset, e.g. 2026-11-06T23:09:00+01:00. */
@@ -93,6 +103,8 @@ data class MvgConnectionStop(
     val departureDelayInMinutes: Int? = null,
     val platform: JsonElement? = null,
     val platformChanged: Boolean = false,
+    val latitude: Double? = null,
+    val longitude: Double? = null,
 )
 
 @Serializable

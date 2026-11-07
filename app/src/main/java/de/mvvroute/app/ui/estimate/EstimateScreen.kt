@@ -73,6 +73,8 @@ import de.mvvroute.app.data.repository.MUNICH_ZONE
 import de.mvvroute.app.domain.model.LegEstimate
 import de.mvvroute.app.domain.model.LegTransfer
 import de.mvvroute.app.domain.model.MapPoint
+import de.mvvroute.app.domain.model.DoorToDoor
+import de.mvvroute.app.domain.model.RouteEndpoint
 import de.mvvroute.app.domain.model.RouteEstimate
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteMapData
@@ -102,8 +104,12 @@ private const val COUNTDOWN_TICK_MILLIS = 30_000L
  * with no link or app-specific format to go stale. Times are the effective (live where known) ones.
  */
 private fun Context.shareJourney(chooserTitle: String, routeName: String, estimate: RouteEstimate) {
+    val door = DoorToDoor.times(estimate)
     val summary = buildString {
         if (routeName.isNotBlank()) appendLine(routeName)
+        estimate.route.start?.let { start ->
+            door.leaveBy?.let { appendLine("Leave ${start.label} at ${it.format(timeFormatter)} (${door.startWalkMinutes} min walk)") }
+        }
         appendLine(
             "${estimate.effectiveDeparture.format(timeFormatter)} - " +
                 "${estimate.effectiveArrival.format(timeFormatter)} " +
@@ -116,6 +122,12 @@ private fun Context.shareJourney(chooserTitle: String, routeName: String, estima
                 "  ${leg.leg.boardStopName} ${leg.effectiveDeparture.format(timeFormatter)}" +
                     " -> ${leg.leg.alightStopName} ${leg.effectiveArrival.format(timeFormatter)}",
             )
+        }
+        estimate.route.finish?.let { finish ->
+            door.atDoor?.let {
+                appendLine()
+                appendLine("${door.finishWalkMinutes} min walk -> ${finish.label} ${it.format(timeFormatter)}")
+            }
         }
     }
 
@@ -133,15 +145,20 @@ private fun Context.shareJourney(chooserTitle: String, routeName: String, estima
  * permission and the user confirms the event themselves.
  */
 private fun Context.addJourneyToCalendar(routeName: String, estimate: RouteEstimate) {
-    val startMillis = estimate.effectiveDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli()
-    val endMillis = estimate.effectiveArrival.atZone(MUNICH_ZONE).toInstant().toEpochMilli()
+    // Door to door when the route has addresses: from leaving the start to reaching the finish.
+    val door = DoorToDoor.times(estimate)
+    val startMillis = (door.leaveBy ?: estimate.effectiveDeparture).atZone(MUNICH_ZONE).toInstant().toEpochMilli()
+    val endMillis = (door.atDoor ?: estimate.effectiveArrival).atZone(MUNICH_ZONE).toInstant().toEpochMilli()
     val lines = estimate.legEstimates.joinToString(" → ") { it.leg.lineShortName }
 
     val intent = Intent(Intent.ACTION_INSERT).apply {
         data = CalendarContract.Events.CONTENT_URI
         putExtra(CalendarContract.Events.TITLE, routeName.ifBlank { lines })
         putExtra(CalendarContract.Events.DESCRIPTION, lines)
-        putExtra(CalendarContract.Events.EVENT_LOCATION, estimate.legEstimates.firstOrNull()?.leg?.boardStopName.orEmpty())
+        putExtra(
+            CalendarContract.Events.EVENT_LOCATION,
+            estimate.route.start?.label ?: estimate.legEstimates.firstOrNull()?.leg?.boardStopName.orEmpty(),
+        )
         putExtra(CalendarContract.EXTRA_EVENT_BEGIN_TIME, startMillis)
         putExtra(CalendarContract.EXTRA_EVENT_END_TIME, endMillis)
     }
@@ -348,10 +365,23 @@ private fun EstimateSuccess(
         item { RouteSummaryCard(estimate, lineColors) }
         item { WalkFromHereCard(estimate) }
 
+        val door = DoorToDoor.times(estimate)
+        estimate.route.start?.let { start ->
+            door.startWalkMinutes?.let { minutes ->
+                item { EndpointWalkRow(start, minutes, estimate.legEstimates.first().leg.boardStopName, towardsStop = true) }
+            }
+        }
+
         itemsIndexed(estimate.legEstimates) { index, legEstimate ->
             // The transfer belongs to the gap before this leg, so it renders above it.
             if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it, legIndex = index) }
             LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
+        }
+
+        estimate.route.finish?.let { finish ->
+            door.finishWalkMinutes?.let { minutes ->
+                item { EndpointWalkRow(finish, minutes, estimate.legEstimates.last().leg.alightStopName, towardsStop = false) }
+            }
         }
 
         if (isLoadingDetails && mapData == null) {
@@ -606,6 +636,11 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
     val arrivalDelay = liveDetails.getOrNull(estimate.legEstimates.lastIndex)?.arrivalDelayMinutes
         ?: estimate.legEstimates.last().liveDelayMinutes
     val arrival = estimate.scheduledArrival.plusMinutes((arrivalDelay ?: 0).toLong())
+    val door = DoorToDoor.times(estimate)
+    // At the finish address: the live arrival at the last stop (which can differ from the
+    // boarding delay) plus the walk.
+    val atDoor = door.finishWalkMinutes?.let { arrival.plusMinutes(it.toLong()) }
+    val minutesUntilLeaving = door.leaveBy?.let { Duration.between(now, it).toMinutes() }
     val cancellations = estimate.legEstimates.flatMap { leg -> leg.cancelledDeparturesSkipped.map { leg.leg.lineShortName to it } }
 
     Card(
@@ -624,16 +659,59 @@ private fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, St
                 style = MaterialTheme.typography.titleLarge,
                 color = MaterialTheme.colorScheme.onPrimaryContainer,
             )
-            Text(
-                when {
-                    minutesUntilDeparture > 0 -> stringResource(R.string.estimate_departs_in, minutesUntilDeparture)
-                    minutesUntilDeparture == 0L -> stringResource(R.string.estimate_departs_now)
-                    else -> stringResource(R.string.estimate_departed)
-                },
-                style = MaterialTheme.typography.titleSmall,
-                color = MaterialTheme.colorScheme.onPrimaryContainer,
-                modifier = Modifier.padding(top = 2.dp),
-            )
+            val start = estimate.route.start
+            if (door.leaveBy != null && minutesUntilLeaving != null && start != null) {
+                // With a start address, the time to leave home replaces "departs in".
+                Text(
+                    when {
+                        minutesUntilLeaving > 0 -> stringResource(
+                            R.string.estimate_leave_address_by,
+                            start.label,
+                            door.leaveBy.format(timeFormatter),
+                            minutesUntilLeaving,
+                        )
+                        minutesUntilLeaving == 0L -> stringResource(R.string.estimate_leave_address_now, start.label)
+                        else -> stringResource(R.string.estimate_leave_address_late, door.leaveBy.format(timeFormatter))
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = if (minutesUntilLeaving >= 0) MaterialTheme.colorScheme.onPrimaryContainer else MaterialTheme.colorScheme.error,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            } else {
+                Text(
+                    when {
+                        minutesUntilDeparture > 0 -> stringResource(R.string.estimate_departs_in, minutesUntilDeparture)
+                        minutesUntilDeparture == 0L -> stringResource(R.string.estimate_departs_now)
+                        else -> stringResource(R.string.estimate_departed)
+                    },
+                    style = MaterialTheme.typography.titleSmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                    modifier = Modifier.padding(top = 2.dp),
+                )
+            }
+            val finish = estimate.route.finish
+            if (atDoor != null && finish != null) {
+                Text(
+                    stringResource(R.string.estimate_at_address, finish.label, atDoor.format(timeFormatter)),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
+            if (door.leaveBy != null || atDoor != null) {
+                val from = door.leaveBy ?: estimate.effectiveDeparture
+                val to = atDoor ?: arrival
+                Text(
+                    stringResource(
+                        R.string.estimate_door_to_door,
+                        from.format(timeFormatter),
+                        to.format(timeFormatter),
+                        Duration.between(from, to).toMinutes(),
+                    ),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onPrimaryContainer,
+                )
+            }
             for ((line, time) in cancellations) {
                 Text(
                     stringResource(R.string.estimate_leg_cancelled, line, time.format(timeFormatter)),
@@ -1018,6 +1096,14 @@ private fun DepartureAlertDialog(
                         color = MaterialTheme.colorScheme.onSurfaceVariant,
                         modifier = Modifier.padding(bottom = 8.dp),
                     )
+                    successResult.estimate.route.start?.let { start ->
+                        Text(
+                            stringResource(R.string.alert_dialog_address_note, start.label),
+                            style = MaterialTheme.typography.bodySmall,
+                            color = MaterialTheme.colorScheme.onSurfaceVariant,
+                            modifier = Modifier.padding(bottom = 8.dp),
+                        )
+                    }
                     val last = viewModel.lastLeadMinutes
                     val options = (listOf(last) + listOf(0, 5, 10, 15, 20, 30)).distinct()
                     for (lead in options) {
@@ -1074,6 +1160,44 @@ private fun NoticeChip(text: String) {
             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis,
             modifier = Modifier.padding(start = 8.dp),
         )
+    }
+}
+
+/**
+ * The walk between a saved address and the route's first or last stop:
+ * "4 min walk (259 m) from Musterstraße 12 to Laim".
+ */
+@Composable
+private fun EndpointWalkRow(endpoint: RouteEndpoint, minutes: Int, stopName: String, towardsStop: Boolean) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp),
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_walk),
+            contentDescription = null,
+            tint = MaterialTheme.colorScheme.onSurfaceVariant,
+            modifier = Modifier.size(20.dp),
+        )
+        Column(modifier = Modifier.padding(start = 8.dp)) {
+            val metres = endpoint.walkMetres ?: 0
+            Text(
+                if (towardsStop) {
+                    stringResource(R.string.estimate_walk_from_address, minutes, metres, endpoint.label, stopName)
+                } else {
+                    stringResource(R.string.estimate_walk_to_address, minutes, metres, stopName, endpoint.label)
+                },
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant,
+            )
+            if (!endpoint.walkRouted) {
+                Text(
+                    stringResource(R.string.walk_straight_line_note),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant,
+                )
+            }
+        }
     }
 }
 

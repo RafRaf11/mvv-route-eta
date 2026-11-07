@@ -3,6 +3,8 @@ package de.mvvroute.app.ui
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
+import androidx.compose.ui.test.assertCountEquals
+import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -55,7 +57,8 @@ class AppUiTest {
     fun `settings offer language, appearance, walking pace, saved places and backup`() {
         compose.onNodeWithText(text(R.string.nav_settings)).performClick()
         compose.waitForIdle()
-        compose.onNodeWithText(text(R.string.settings_title)).assertIsDisplayed()
+        // "Settings" is both the screen's title and the bottom bar's label.
+        compose.onAllNodesWithText(text(R.string.settings_title)).assertCountEquals(2)
         compose.onNodeWithText(text(R.string.settings_language_header)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.language_german)).assertIsDisplayed()
         compose.onNodeWithText(text(R.string.settings_walking_header)).performScrollTo().assertIsDisplayed()

@@ -65,11 +65,11 @@
         android:id="@+id/widget_countdown"
         android:layout_width="match_parent"
         android:layout_height="wrap_content"
-        android:layout_marginTop="2dp"
+        android:layout_marginTop="6dp"
         android:countDown="true"
         android:maxLines="1"
         android:textColor="#2FD6A0"
-        android:textSize="13sp"
+        android:textSize="26sp"
         android:textStyle="bold"
         android:visibility="gone" />
 

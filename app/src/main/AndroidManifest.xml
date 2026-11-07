@@ -59,6 +59,29 @@
                 android:resource="@xml/route_widget_info" />
         </receiver>
 
+        <receiver
+            android:name=".widget.FavouritesWidgetProvider"
+            android:exported="false"
+            android:label="@string/widget_favourites_title">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_UPDATE" />
+            </intent-filter>
+            <meta-data
+                android:name="android.appwidget.provider"
+                android:resource="@xml/favourites_widget_info" />
+        </receiver>
+
+        <activity
+            android:name=".widget.RouteWidgetConfigureActivity"
+            android:exported="true"
+            android:excludeFromRecents="true"
+            android:label="@string/widget_choose_title"
+            android:theme="@style/Theme.MvvRoute">
+            <intent-filter>
+                <action android:name="android.appwidget.action.APPWIDGET_CONFIGURE" />
+            </intent-filter>
+        </activity>
+
     </application>
 
 </manifest>

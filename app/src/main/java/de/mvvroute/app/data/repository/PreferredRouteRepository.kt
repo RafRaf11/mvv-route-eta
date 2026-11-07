@@ -20,6 +20,10 @@ class PreferredRouteRepository(private val dao: PreferredRouteDao) {
     /** The first pinned route, or null when nothing is pinned. */
     suspend fun firstPinnedRoute(): PreferredRoute? = dao.getFirstPinnedWithLegs()?.toDomain()
 
+    /** Every pinned route, in list order. */
+    suspend fun pinnedRoutes(): List<PreferredRoute> =
+        dao.getAllWithLegsOnce().filter { it.route.pinned }.map { it.toDomain() }
+
     suspend fun setPinned(routeId: Long, pinned: Boolean) = dao.setPinned(routeId, pinned)
 
     /** Creates or fully replaces a route's legs. Returns the persisted route with real ids. */

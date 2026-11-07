@@ -6,10 +6,6 @@ import android.appwidget.AppWidgetProvider
 import android.content.ComponentName
 import android.content.Context
 import android.content.Intent
-import android.text.SpannableStringBuilder
-import android.text.Spanned
-import android.text.style.ForegroundColorSpan
-import android.text.style.StyleSpan
 import android.view.View
 import android.widget.RemoteViews
 import androidx.work.CoroutineWorker
@@ -22,22 +18,26 @@ import androidx.work.WorkerParameters
 import de.mvvroute.app.MainActivity
 import de.mvvroute.app.MvvRouteApplication
 import de.mvvroute.app.R
-import de.mvvroute.app.domain.model.DoorToDoor
-import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.data.repository.MUNICH_ZONE
+import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.domain.model.RouteEstimateResult
-import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 import java.util.concurrent.TimeUnit
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.withTimeoutOrNull
 
 /**
- * Home-screen widget for the pinned favourite: its next connection with live delays.
+ * Home-screen widget for one route: its next connection with live delays. Which route is chosen
+ * when the widget is placed ([RouteWidgetConfigureActivity]) and can be changed from the
+ * launcher's widget settings; "first favourite" follows whichever route is pinned first.
  *
  * Android only lets widgets refresh themselves every 30 minutes, so the actual work runs in
- * [RouteWidgetWorker]: every 15 minutes (WorkManager's minimum), right after the shown train
- * leaves, when the favourite changes, and when the refresh button is tapped.
+ * [RouteWidgetWorker] - for this widget and [FavouritesWidgetProvider] alike: every 15 minutes
+ * (WorkManager's minimum), right after a shown connection can no longer be caught, when the
+ * favourites change, and when a refresh button is tapped.
  */
 class RouteWidgetProvider : AppWidgetProvider() {
     override fun onUpdate(context: Context, manager: AppWidgetManager, appWidgetIds: IntArray) {
@@ -48,9 +48,12 @@ class RouteWidgetProvider : AppWidgetProvider() {
         RouteWidgetUpdater.schedulePeriodic(context)
     }
 
+    override fun onDeleted(context: Context, appWidgetIds: IntArray) {
+        WidgetRouteStore(context).remove(appWidgetIds)
+    }
+
     override fun onDisabled(context: Context) {
-        WorkManager.getInstance(context).cancelUniqueWork(RouteWidgetUpdater.PERIODIC_WORK)
-        WorkManager.getInstance(context).cancelUniqueWork(RouteWidgetUpdater.NEXT_DEPARTURE_WORK)
+        RouteWidgetUpdater.cancelIfNoWidgets(context)
     }
 
     override fun onReceive(context: Context, intent: Intent) {
@@ -65,12 +68,14 @@ object RouteWidgetUpdater {
     const val NEXT_DEPARTURE_WORK = "route_widget_next_departure"
     private const val NOW_WORK = "route_widget_now"
 
-    fun hasWidgets(context: Context): Boolean =
-        AppWidgetManager.getInstance(context)
-            .getAppWidgetIds(ComponentName(context, RouteWidgetProvider::class.java))
-            .isNotEmpty()
+    private val providers = listOf(RouteWidgetProvider::class.java, FavouritesWidgetProvider::class.java)
 
-    /** Refresh now - a no-op when no widget is on the home screen. */
+    fun hasWidgets(context: Context): Boolean {
+        val manager = AppWidgetManager.getInstance(context)
+        return providers.any { manager.getAppWidgetIds(ComponentName(context, it)).isNotEmpty() }
+    }
+
+    /** Refresh every widget now - a no-op when none is on the home screen. */
     fun requestUpdate(context: Context) {
         if (!hasWidgets(context)) return
         WorkManager.getInstance(context).enqueueUniqueWork(
@@ -88,9 +93,16 @@ object RouteWidgetUpdater {
         )
     }
 
-    /** Roll the widget on to the next connection once the shown one has left. */
-    fun scheduleAfter(context: Context, departure: LocalDateTime) {
-        val delayMillis = Duration.between(LocalDateTime.now(MUNICH_ZONE), departure).toMillis() + 60_000
+    /** Stops the background refresh once the last widget of either kind is removed. */
+    fun cancelIfNoWidgets(context: Context) {
+        if (hasWidgets(context)) return
+        WorkManager.getInstance(context).cancelUniqueWork(PERIODIC_WORK)
+        WorkManager.getInstance(context).cancelUniqueWork(NEXT_DEPARTURE_WORK)
+    }
+
+    /** Roll the widgets on a minute after [setOffEpochMillis], when that connection is gone. */
+    fun scheduleAfter(context: Context, setOffEpochMillis: Long) {
+        val delayMillis = setOffEpochMillis - System.currentTimeMillis() + 60_000
         if (delayMillis <= 0) return
         WorkManager.getInstance(context).enqueueUniqueWork(
             NEXT_DEPARTURE_WORK,
@@ -98,6 +110,14 @@ object RouteWidgetUpdater {
             OneTimeWorkRequestBuilder<RouteWidgetWorker>().setInitialDelay(delayMillis, TimeUnit.MILLISECONDS).build(),
         )
     }
+
+    fun refreshIntent(context: Context): PendingIntent =
+        PendingIntent.getBroadcast(
+            context,
+            0,
+            Intent(context, RouteWidgetProvider::class.java).setAction(ACTION_REFRESH),
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
+        )
 }
 
 class RouteWidgetWorker(context: Context, params: WorkerParameters) : CoroutineWorker(context, params) {
@@ -105,116 +125,102 @@ class RouteWidgetWorker(context: Context, params: WorkerParameters) : CoroutineW
     override suspend fun doWork(): Result {
         val context = applicationContext
         val manager = AppWidgetManager.getInstance(context)
-        val ids = manager.getAppWidgetIds(ComponentName(context, RouteWidgetProvider::class.java))
-        if (ids.isEmpty()) return Result.success()
+        val routeWidgetIds = manager.getAppWidgetIds(ComponentName(context, RouteWidgetProvider::class.java))
+        val favouritesWidgetIds = manager.getAppWidgetIds(ComponentName(context, FavouritesWidgetProvider::class.java))
+        if (routeWidgetIds.isEmpty() && favouritesWidgetIds.isEmpty()) return Result.success()
 
-        val container = (context as MvvRouteApplication).container
-        val route = container.routeRepository.firstPinnedRoute()
+        val repository = (context as MvvRouteApplication).container.routeRepository
+        val store = WidgetRouteStore(context)
+        val firstPinned = if (routeWidgetIds.any { store.routeFor(it) == null }) repository.firstPinnedRoute() else null
+
+        // What each single-route widget shows; a chosen route that has since been deleted is
+        // shown as such rather than silently swapped for another.
+        val shownByWidget = routeWidgetIds.associateWith { id ->
+            val chosen = store.routeFor(id)
+            if (chosen == null) WidgetChoice(firstPinned, followsFirstPinned = true) else WidgetChoice(repository.getRoute(chosen))
+        }
+        val favourites = if (favouritesWidgetIds.isNotEmpty()) repository.pinnedRoutes() else emptyList()
+
+        // Each route is estimated once, however many widgets show it.
+        val routes = (shownByWidget.values.mapNotNull { it.route } + favourites).distinctBy { it.id }
+        val rows = rowsFor(routes)
+
+        for ((id, choice) in shownByWidget) {
+            manager.updateAppWidget(id, routeWidgetViews(context, id, choice, choice.route?.let { rows[it.id] }))
+        }
+        if (favouritesWidgetIds.isNotEmpty()) {
+            FavouritesWidget.publish(context, favouritesWidgetIds, favourites.mapNotNull { rows[it.id] })
+        }
+
+        rows.values.mapNotNull { it.setOffEpochMillis }.minOrNull()?.let { RouteWidgetUpdater.scheduleAfter(context, it) }
+        return Result.success()
+    }
+
+    private class WidgetChoice(val route: PreferredRoute?, val followsFirstPinned: Boolean = false)
+
+    private suspend fun rowsFor(routes: List<PreferredRoute>): Map<Long, WidgetRouteRow> = coroutineScope {
+        val estimation = (applicationContext as MvvRouteApplication).container.estimationRepository
+        routes.map { route ->
+            async {
+                val estimate = withTimeoutOrNull(ESTIMATE_TIMEOUT_MILLIS) {
+                    estimation.estimateNow(route, useLiveData = true)
+                } as? RouteEstimateResult.Success
+                route.id to WidgetRows.rowFor(route, estimate?.estimate) { it.atZone(MUNICH_ZONE).toInstant().toEpochMilli() }
+            }
+        }.awaitAll().toMap()
+    }
+
+    private fun routeWidgetViews(context: Context, appWidgetId: Int, choice: WidgetChoice, row: WidgetRouteRow?): RemoteViews {
         val views = RemoteViews(context.packageName, R.layout.widget_route)
-        views.setOnClickPendingIntent(R.id.widget_refresh, refreshIntent(context))
+        views.setOnClickPendingIntent(R.id.widget_refresh, RouteWidgetUpdater.refreshIntent(context))
+        val route = choice.route
 
-        if (route == null) {
+        if (route == null || row == null) {
             views.setTextViewText(R.id.widget_title, context.getString(R.string.app_name))
-            views.setTextViewText(R.id.widget_departure, context.getString(R.string.widget_no_favourite))
+            views.setTextViewText(
+                R.id.widget_departure,
+                context.getString(if (choice.followsFirstPinned) R.string.widget_no_favourite else R.string.widget_route_deleted),
+            )
             views.setViewVisibility(R.id.widget_lines, View.GONE)
             views.setViewVisibility(R.id.widget_arrival, View.GONE)
             views.setViewVisibility(R.id.widget_updated, View.GONE)
-            views.setOnClickPendingIntent(R.id.widget_root, openIntent(context, null))
-            manager.updateAppWidget(ids, views)
-            return Result.success()
+            // A deleted choice needs a new one; otherwise open the app to pin something.
+            views.setOnClickPendingIntent(
+                R.id.widget_root,
+                if (choice.followsFirstPinned) openIntent(context, appWidgetId, null) else RouteWidgetConfigureActivity.pendingIntent(context, appWidgetId),
+            )
+            return views
         }
 
         views.setTextViewText(R.id.widget_title, route.name)
-        views.setOnClickPendingIntent(R.id.widget_root, openIntent(context, route.id))
-
-        val result = withTimeoutOrNull(25_000) {
-            container.estimationRepository.estimateNow(route, useLiveData = true)
-        } as? RouteEstimateResult.Success
-
-        if (result == null) {
-            views.setTextViewText(R.id.widget_departure, context.getString(R.string.widget_no_connection))
-            views.setViewVisibility(R.id.widget_lines, View.GONE)
-            views.setViewVisibility(R.id.widget_arrival, View.GONE)
-        } else {
-            val legs = result.estimate.legEstimates
-            val first = legs.first()
-            val last = legs.last()
-            views.setViewVisibility(R.id.widget_lines, View.VISIBLE)
-            views.setViewVisibility(R.id.widget_arrival, View.VISIBLE)
-            views.setTextViewText(
-                R.id.widget_lines,
-                legs.joinToString("  ›  ") { if (isAnySBahn(it.leg.lineShortName)) "S" else it.leg.lineShortName },
-            )
-            val door = DoorToDoor.times(result.estimate)
-            views.setTextViewText(
-                R.id.widget_departure,
-                SpannableStringBuilder().apply {
-                    // With a start address, when to leave home matters more than the train itself.
-                    door.leaveBy?.let { append(context.getString(R.string.widget_leave_by, it.format(timeFormat))).append(" · ") }
-                    append(timeWithDelay(first.scheduledDeparture, first.liveDelayMinutes))
-                    append("  ")
-                    append(first.leg.boardStopName)
-                },
-            )
-            val finish = result.estimate.route.finish
-            views.setTextViewText(
-                R.id.widget_arrival,
-                SpannableStringBuilder().apply {
-                    append("→ ")
-                    if (door.atDoor != null && finish != null) {
-                        append(door.atDoor.format(timeFormat))
-                        append("  ")
-                        append(finish.label)
-                    } else {
-                        append(timeWithDelay(last.scheduledArrival, last.liveDelayMinutes))
-                        append("  ")
-                        append(last.leg.alightStopName)
-                    }
-                },
-            )
-            // Once it's too late to leave for this train, move on to the next one.
-            RouteWidgetUpdater.scheduleAfter(context, DoorToDoor.setOffTime(result.estimate))
+        views.setOnClickPendingIntent(R.id.widget_root, openIntent(context, appWidgetId, route.id))
+        views.setTextViewText(R.id.widget_departure, WidgetText.departure(context, row))
+        val visibility = if (row.hasConnection) View.VISIBLE else View.GONE
+        views.setViewVisibility(R.id.widget_lines, visibility)
+        views.setViewVisibility(R.id.widget_arrival, visibility)
+        if (row.hasConnection) {
+            views.setTextViewText(R.id.widget_lines, row.lines)
+            views.setTextViewText(R.id.widget_arrival, WidgetText.arrival(row))
         }
         views.setViewVisibility(R.id.widget_updated, View.VISIBLE)
         views.setTextViewText(
             R.id.widget_updated,
             context.getString(R.string.widget_updated, LocalDateTime.now(MUNICH_ZONE).format(timeFormat)),
         )
-        manager.updateAppWidget(ids, views)
-        return Result.success()
+        return views
     }
 
-    /** "23:09" in bold, then a red "+2" or green "−1" like the app. */
-    private fun timeWithDelay(time: LocalDateTime, delay: Int?): CharSequence {
-        val text = SpannableStringBuilder(time.format(timeFormat))
-        text.setSpan(StyleSpan(android.graphics.Typeface.BOLD), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        if (delay != null && delay != 0) {
-            val start = text.length + 1
-            text.append(if (delay > 0) " +$delay" else " −${-delay}")
-            val color = if (delay > 0) 0xFFFF897D.toInt() else 0xFF2FD6A0.toInt()
-            text.setSpan(ForegroundColorSpan(color), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-            text.setSpan(StyleSpan(android.graphics.Typeface.BOLD), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
-        }
-        return text
-    }
-
-    private fun refreshIntent(context: Context): PendingIntent =
-        PendingIntent.getBroadcast(
-            context,
-            0,
-            Intent(context, RouteWidgetProvider::class.java).setAction(RouteWidgetUpdater.ACTION_REFRESH),
-            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
-        )
-
-    private fun openIntent(context: Context, routeId: Long?): PendingIntent =
+    /** One per widget (the request code): a shared one would make every widget open the same route. */
+    private fun openIntent(context: Context, appWidgetId: Int, routeId: Long?): PendingIntent =
         PendingIntent.getActivity(
             context,
-            1,
+            appWidgetId,
             if (routeId != null) MainActivity.openRouteIntent(context, routeId) else Intent(context, MainActivity::class.java),
             PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE,
         )
 
     companion object {
+        private const val ESTIMATE_TIMEOUT_MILLIS = 25_000L
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
     }
 }

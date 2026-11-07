@@ -124,7 +124,15 @@
     <string name="alert_notifications_blocked">Notifications are turned off for this app, so the alert can\'t be shown.</string>
     <string name="estimate_pin_cd">Pin as favourite</string>
     <string name="estimate_unpin_cd">Unpin favourite</string>
-    <string name="widget_description">Next connection of your pinned route, with live delays</string>
+    <string name="widget_description">Next connection of a route you choose, with live delays</string>
+    <string name="widget_route_deleted">This route was deleted – tap to choose another</string>
+    <string name="widget_choose_title">Show in widget</string>
+    <string name="widget_choose_first_favourite">First favourite</string>
+    <string name="widget_choose_first_favourite_hint">Follows whichever route you pinned first with ★</string>
+    <string name="widget_choose_no_routes">No routes yet. Create one in the app, then add the widget again.</string>
+    <string name="widget_favourites_title">Favourites</string>
+    <string name="widget_favourites_description">Next connection of every route you pinned with ★</string>
+    <string name="widget_favourites_more">+%1$d more in the app</string>
     <string name="widget_no_favourite">Pin a route with ★ to show it here</string>
     <string name="widget_no_connection">No upcoming connection found</string>
     <string name="widget_leave_by">Leave %1$s</string>

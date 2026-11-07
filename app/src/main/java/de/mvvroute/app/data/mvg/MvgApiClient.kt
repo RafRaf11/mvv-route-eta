@@ -150,6 +150,6 @@ class MvgApiClient(
 
     companion object {
         const val BASE_URL = "https://www.mvg.de/api/bgw-pt/v3/"
-        const val USER_AGENT = "MvvRouteEta/1.0 (personal, non-commercial use)"
+        val USER_AGENT: String get() = de.mvvroute.app.data.HttpUserAgent.VALUE
     }
 }

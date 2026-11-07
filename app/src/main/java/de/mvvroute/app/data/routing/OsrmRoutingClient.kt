@@ -42,7 +42,7 @@ class OsrmRoutingClient(
         val url = "$baseUrl/route/v1/driving/$coordinates?overview=full&geometries=geojson"
         val request = Request.Builder()
             .url(url)
-            .header("User-Agent", "MvvRouteEta/1.0 (personal, non-commercial use)")
+            .header("User-Agent", de.mvvroute.app.data.HttpUserAgent.VALUE)
             .build()
 
         try {

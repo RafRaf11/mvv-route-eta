@@ -45,7 +45,7 @@ class GtfsDownloader(
         val request = Request.Builder()
             .url(feedUrl)
             .head()
-            .header("User-Agent", "MvvRouteEta/1.0 (personal use; +https://www.mvv-muenchen.de)")
+            .header("User-Agent", de.mvvroute.app.data.HttpUserAgent.VALUE)
             .build()
 
         try {
@@ -66,7 +66,7 @@ class GtfsDownloader(
 
         val request = Request.Builder()
             .url(feedUrl)
-            .header("User-Agent", "MvvRouteEta/1.0 (personal use; +https://www.mvv-muenchen.de)")
+            .header("User-Agent", de.mvvroute.app.data.HttpUserAgent.VALUE)
             .build()
 
         val lastModified = try {

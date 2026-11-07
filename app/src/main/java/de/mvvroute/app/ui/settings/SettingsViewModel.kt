@@ -96,6 +96,8 @@ class SettingsViewModel(
                 work()
             } catch (e: BackupFormatException) {
                 strings.get(if (e.newerVersion) R.string.settings_backup_newer else R.string.settings_backup_not_a_backup)
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 strings.get(R.string.settings_backup_failed, e.message ?: e::class.simpleName.orEmpty())
             } finally {
@@ -199,6 +201,8 @@ class SettingsViewModel(
                         result.feedInfo.endDate.toString(),
                     )
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 errorMessage = strings.get(R.string.settings_timetable_failed, e.message ?: e::class.simpleName.orEmpty())
             } finally {

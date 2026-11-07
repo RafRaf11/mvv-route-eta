@@ -161,6 +161,8 @@ class EstimateViewModel(
                 } else {
                     strings.get(R.string.alternatives_saved_unmatched, saved.name, unmatched.joinToString(", "))
                 }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
             } catch (e: Exception) {
                 savedAlternativeMessage = strings.get(R.string.alternatives_save_failed, e.message ?: e::class.simpleName.orEmpty())
             } finally {

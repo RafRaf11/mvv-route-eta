@@ -111,7 +111,7 @@ class OverpassRouteClient(
 
         val request = Request.Builder()
             .url(baseUrl)
-            .header("User-Agent", "MvvRouteEta/1.0 (personal, non-commercial use)")
+            .header("User-Agent", de.mvvroute.app.data.HttpUserAgent.VALUE)
             .post(FormBody.Builder().add("data", query).build())
             .build()
 

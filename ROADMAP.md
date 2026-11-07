@@ -105,7 +105,7 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Route list: drag ≡ to reorder within favourites / the others; the order stays
 - [x] Long-press the app icon: a shortcut per favourite, opening that route
 - [x] Dark map in dark mode looks right (water blue, labels readable); Settings switch turns it off
-- [x] targetSdk 37: alerts, both widgets, location and the share sheet still work on Android 17
+- [ ] targetSdk 37: alerts, both widgets, location and the share sheet still work on Android 17
 - [ ] Live trip: the train button asks for notifications, the notification's text and bar move
       each minute, Stop and arrival remove it. On a Galaxy S23 (One UI 9, Android 17) it shows as
       a normal notification but is not promoted: the app never appears under Live notifications

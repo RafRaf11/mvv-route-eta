@@ -154,6 +154,8 @@
     <string name="widget_no_favourite">Pin a route with ★ to show it here</string>
     <string name="widget_no_connection">No upcoming connection found</string>
     <string name="widget_leave_by">Leave %1$s</string>
+    <string name="widget_countdown_leave">Leave in %s</string>
+    <string name="widget_countdown_departs">Departs in %s</string>
     <string name="widget_updated">Updated %1$s</string>
     <string name="widget_refresh_cd">Refresh</string>
     <string name="estimate_leg_cancelled">%1$s at %2$s is cancelled – next train shown</string>

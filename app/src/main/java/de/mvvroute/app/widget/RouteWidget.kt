@@ -184,6 +184,7 @@ class RouteWidgetWorker(context: Context, params: WorkerParameters) : CoroutineW
             views.setViewVisibility(R.id.widget_lines, View.GONE)
             views.setViewVisibility(R.id.widget_arrival, View.GONE)
             views.setViewVisibility(R.id.widget_updated, View.GONE)
+            views.setViewVisibility(R.id.widget_countdown, View.GONE)
             // A deleted choice needs a new one; otherwise open the app to pin something.
             views.setOnClickPendingIntent(
                 R.id.widget_root,
@@ -202,6 +203,7 @@ class RouteWidgetWorker(context: Context, params: WorkerParameters) : CoroutineW
             views.setTextViewText(R.id.widget_lines, row.lines)
             views.setTextViewText(R.id.widget_arrival, WidgetText.arrival(row))
         }
+        WidgetText.bindCountdown(context, views, R.id.widget_countdown, row)
         views.setViewVisibility(R.id.widget_updated, View.VISIBLE)
         views.setTextViewText(
             R.id.widget_updated,

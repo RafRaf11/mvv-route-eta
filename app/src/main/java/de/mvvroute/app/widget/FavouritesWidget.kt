@@ -87,6 +87,7 @@ object FavouritesWidget {
             views.setTextViewText(R.id.row_lines, row.lines)
             views.setTextViewText(R.id.row_arrival, WidgetText.arrival(row))
         }
+        WidgetText.bindCountdown(context, views, R.id.row_countdown, row)
         if (clickable) {
             views.setOnClickPendingIntent(
                 R.id.row_root,

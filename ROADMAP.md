@@ -19,6 +19,8 @@ has been worked through:
 - **Look**: blue/slate palette sampled from the official app; new launcher icon.
 - **Data safety**: Room migrations replace the destructive fallback (see below).
 - **Favourites, departure alerts and a home-screen widget** (not yet confirmed on a device).
+- **Two widgets** (not yet confirmed on a device): a route widget that asks which route to
+  show, and a favourites widget listing every pinned route.
 - **Overnight batch** (confirmed on a device): cancelled trains skipped with a note,
   MVG disruption notes as amber chips, platform numbers, live arrival delay at the final stop,
   Earlier/Later in the route planner, walk from your location to the first stop, alternative
@@ -30,7 +32,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 155 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 158 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus a debug build on every push.
 
 ## 1. Still to verify on a device
@@ -45,6 +47,11 @@ plus a debug build on every push.
       "connection changed" when a later leg is a different trip, survives a reboot
 - [ ] Widget: shows the first pinned route, refresh button, rolls on after departure,
       tap opens the route
+- [ ] Route widget: placing one asks for the route; two widgets show two different routes and
+      each opens its own; long-press > widget settings changes it; an old widget keeps showing
+      the first favourite
+- [ ] Favourites widget: lists every pinned route, scrolls when there are more than fit, rows
+      open their route, pinning/unpinning updates it
 - [x] A cancelled train is skipped and named; amber notes appear on disrupted legs
 - [x] Platform numbers under board/alight stops; a changed platform shows in red
 - [x] Earlier/Later under the route planner's options
@@ -153,7 +160,7 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 
 ### Favourites, alerts, widget
 - **Pinned is a Room column** (`preferred_routes.pinned`, schema 5, `MIGRATION_4_5`). Pinned
-  routes sort first; the *first* pinned route is the widget's.
+  routes sort first; a route widget set to "First favourite" shows the first pinned one.
 - **Alerts** (`alerts/`): one per route, stored in SharedPreferences (`DepartureAlertStore`) and
   fired by AlarmManager - exact where allowed (`USE_EXACT_ALARM` on 13+, `SCHEDULE_EXACT_ALARM`
   on 12), otherwise within a minute. `DepartureAlertReceiver` re-checks the connection with live
@@ -161,9 +168,25 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   delayed so that "leave now" would be 2+ minutes early it quietly re-arms for the new time; if
   the trip ids differ from when the alert was set it says the connection changed. Alerts are
   re-armed on boot, app update and app start.
-- **Widget** (`widget/`): plain RemoteViews, refreshed by a WorkManager worker - every 15
-  minutes, one minute after the shown train leaves, on pin changes, after an alert fires, and
-  from its refresh button. Times only, no countdown: a countdown would be stale between updates.
+- **Widgets** (`widget/`): two kinds, plain RemoteViews, both refreshed by one WorkManager
+  worker (`RouteWidgetWorker`) - every 15 minutes, a minute after the earliest shown connection
+  can no longer be caught, on pin changes, after an alert fires, and from either refresh button.
+  Each route is estimated once however many widgets show it. Times only, no countdown: a
+  countdown would be stale between updates.
+  - **Route widget** (`RouteWidgetProvider`): one route, chosen when the widget is placed
+    (`RouteWidgetConfigureActivity`, `widgetFeatures="reconfigurable"` so the launcher's widget
+    settings reopen it). The choice per app widget id is in SharedPreferences
+    (`WidgetRouteStore`); no entry or "First favourite" follows the first pinned route, which is
+    what widgets placed before this existed keep doing. A chosen route that was deleted shows a
+    "tap to choose another" message rather than silently switching.
+  - **Favourites widget** (`FavouritesWidgetProvider`): every pinned route. On Android 12+ a
+    scrolling `ListView` filled with `RemoteCollectionItems` (no RemoteViewsService); rows open
+    their route through a mutable template intent plus `MainActivity.routeFillInIntent`. On
+    Android 9-11 a fixed `LinearLayout` of up to 6 rows with "+N more".
+  - Both render `WidgetRouteRow`s (`WidgetRows.rowFor`, tested): leave-by and arrival at the
+    door with addresses, the train's own times otherwise.
+  - Each widget's "open route" PendingIntent needs its own request code (the app widget id /
+    route id): with a shared one, `FLAG_UPDATE_CURRENT` makes every widget open the same route.
 - **Notifications and the widget open a route** through `MainActivity.openRouteIntent`, which
   `AppNavHost` turns into a navigation to that route's estimate.
 

@@ -1,0 +1,47 @@
+package de.mvvroute.app.widget
+
+import android.content.Context
+import android.graphics.Typeface
+import android.text.SpannableStringBuilder
+import android.text.Spanned
+import android.text.style.ForegroundColorSpan
+import android.text.style.StyleSpan
+import de.mvvroute.app.R
+
+/** The text both widgets show for a [WidgetRouteRow]. */
+object WidgetText {
+
+    /** "Leave 08:03 · 08:09 +2  Laim", or the no-connection message. */
+    fun departure(context: Context, row: WidgetRouteRow): CharSequence {
+        if (!row.hasConnection) return context.getString(R.string.widget_no_connection)
+        return SpannableStringBuilder().apply {
+            // With a start address, when to leave home matters more than the train itself.
+            row.leaveBy?.let { append(context.getString(R.string.widget_leave_by, it)).append(" · ") }
+            append(timeWithDelay(row.departureTime.orEmpty(), row.departureDelay))
+            append("  ")
+            append(row.departureStop.orEmpty())
+        }
+    }
+
+    /** "→ 08:45  Beispielweg 4". */
+    fun arrival(row: WidgetRouteRow): CharSequence = SpannableStringBuilder().apply {
+        append("→ ")
+        append(timeWithDelay(row.arrivalTime.orEmpty(), row.arrivalDelay))
+        append("  ")
+        append(row.arrivalPlace.orEmpty())
+    }
+
+    /** "23:09" in bold, then a red "+2" or green "−1" like the app. */
+    private fun timeWithDelay(time: String, delay: Int?): CharSequence {
+        val text = SpannableStringBuilder(time)
+        text.setSpan(StyleSpan(Typeface.BOLD), 0, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        if (delay != null && delay != 0) {
+            val start = text.length + 1
+            text.append(if (delay > 0) " +$delay" else " −${-delay}")
+            val color = if (delay > 0) 0xFFFF897D.toInt() else 0xFF2FD6A0.toInt()
+            text.setSpan(ForegroundColorSpan(color), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+            text.setSpan(StyleSpan(Typeface.BOLD), start, text.length, Spanned.SPAN_EXCLUSIVE_EXCLUSIVE)
+        }
+        return text
+    }
+}

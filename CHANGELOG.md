@@ -148,6 +148,10 @@ optionally adjusted with live delay data.
     the map draws both walks and marks the addresses; alerts, the widget, share and calendar
     use the door-to-door times. "Find fastest route" accepts addresses at either end too,
     planned by MVG's journey planner.
+18. **Choosable and favourites widgets**: the route widget asks which route to show when it's
+    placed (or "First favourite", what existing widgets keep doing) and can be changed from the
+    launcher's widget settings, so several widgets can show different routes. A new
+    "Favourites" widget lists the next connection of every pinned route; tap a row to open it.
 
 ## Known limitations (be aware of these)
 
@@ -191,7 +195,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-155 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+158 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

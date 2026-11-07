@@ -262,7 +262,12 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
             DepartureAlertDialog(viewModel, successResult, onDismiss = { showAlertDialog = false })
         }
         viewModel.alternatives?.let { state ->
-            AlternativesDialog(state, lineColors = viewModel.lineColors, onDismiss = viewModel::dismissAlternatives)
+            AlternativesDialog(
+                state,
+                lineColors = viewModel.lineColors,
+                onUse = viewModel::useAlternative,
+                onDismiss = viewModel::dismissAlternatives,
+            )
         }
         Column(modifier = Modifier.fillMaxSize().padding(padding).padding(horizontal = 16.dp)) {
             Row(
@@ -368,6 +373,7 @@ private fun EstimateSuccess(
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(bottom = 24.dp),
     ) {
+        item { AlternativeInUseBanner() }
         item { RouteSummaryCard(estimate, lineColors) }
         item { WalkFromHereCard(estimate) }
 
@@ -804,7 +810,8 @@ private fun FullScreenRouteMap(
                 modifier = Modifier.fillMaxWidth().heightIn(max = 560.dp),
                 contentPadding = PaddingValues(start = 16.dp, end = 16.dp, bottom = 32.dp),
             ) {
-                item { RouteSummaryCard(estimate, lineColors) }
+                item { AlternativeInUseBanner() }
+        item { RouteSummaryCard(estimate, lineColors) }
                 itemsIndexed(estimate.legEstimates) { index, legEstimate ->
                     if (index > 0) transfers.getOrNull(index - 1)?.let { TransferRow(it, legIndex = index) }
                     LegRow(legEstimate, lineColors, stopDetails.getOrNull(index), LocalLegLiveDetails.current.getOrNull(index))
@@ -1157,6 +1164,29 @@ private fun DepartureAlertDialog(
     )
 }
 
+/** "Following an alternative from Marienplatz" with a way back, while one is in use. */
+@Composable
+private fun AlternativeInUseBanner() {
+    val viewModel = LocalEstimateViewModel.current ?: return
+    val from = viewModel.alternativeInUseFrom ?: return
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 4.dp, bottom = 4.dp)) {
+            Text(
+                stringResource(R.string.alternatives_in_use, from),
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onTertiaryContainer,
+                modifier = Modifier.weight(1f),
+            )
+            androidx.compose.material3.TextButton(onClick = viewModel::backToSavedRoute) {
+                Text(stringResource(R.string.alternatives_back))
+            }
+        }
+    }
+}
+
 /** "Mon–Fri" in the device's language. */
 @Composable
 private fun describeDays(days: Set<DayOfWeek>): String {
@@ -1348,6 +1378,7 @@ private fun WalkFromHereCard(estimate: RouteEstimate) {
 private fun AlternativesDialog(
     state: EstimateViewModel.AlternativesState,
     lineColors: Map<String, String>,
+    onUse: (de.mvvroute.app.data.repository.AlternativeConnection) -> Unit,
     onDismiss: () -> Unit,
 ) {
     androidx.compose.material3.AlertDialog(
@@ -1388,6 +1419,12 @@ private fun AlternativesDialog(
                                         color = MaterialTheme.colorScheme.error,
                                     )
                                 }
+                            }
+                            if (option.rides.isNotEmpty() && !option.cancelled) {
+                                androidx.compose.material3.TextButton(
+                                    onClick = { onUse(option) },
+                                    contentPadding = PaddingValues(0.dp),
+                                ) { Text(stringResource(R.string.alternatives_use)) }
                             }
                         }
                     }

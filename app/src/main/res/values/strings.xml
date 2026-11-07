@@ -187,4 +187,7 @@
     <string name="alternatives_failed">Couldn\'t reach MVG\'s journey planner. Try again in a moment.</string>
     <string name="alternatives_none">No other connections found.</string>
     <string name="alternatives_cancelled">cancelled</string>
+    <string name="alternatives_use">Use for this trip</string>
+    <string name="alternatives_in_use">Following an alternative from %1$s, for this trip only.</string>
+    <string name="alternatives_back">Back to saved route</string>
 </resources>

@@ -106,9 +106,27 @@ data class AlternativeConnection(
     /** Line labels in riding order, e.g. ["U6", "S3"]. */
     val lines: List<String>,
     val cancelled: Boolean,
+    /** Each ride, so the alternative can stand in for the rest of the trip. */
+    val rides: List<AlternativeRide> = emptyList(),
 ) {
     val effectiveArrival: LocalDateTime get() = arrival.plusMinutes((arrivalDelayMinutes ?: 0).toLong())
 }
+
+/** One ride of an [AlternativeConnection], from MVG's journey planner. */
+data class AlternativeRide(
+    val boardStopId: String,
+    val boardStopName: String,
+    val line: String,
+    val headsign: String,
+    val alightStopId: String,
+    val alightStopName: String,
+    val departure: LocalDateTime,
+    val arrival: LocalDateTime,
+    /** Live minutes late, or null without live data. */
+    val departureDelayMinutes: Int?,
+    val arrivalDelayMinutes: Int?,
+    val intermediateStops: List<LegIntermediateStop> = emptyList(),
+)
 
 /** The address walks as drawn, and their (minutes, metres) when measured from the platform. */
 data class EndpointWalkPaths(
@@ -492,8 +510,40 @@ class EstimationRepository(
                 arrivalDelayMinutes = last.takeIf { it.realTime }?.let { it.to?.arrivalDelayInMinutes ?: 0 },
                 lines = rides.mapNotNull { it.line?.label?.takeIf { label -> label.isNotBlank() } },
                 cancelled = rides.any { it.isCancelled },
+                rides = rides.mapNotNull { part -> alternativeRide(part, ::parse) }.takeIf { it.size == rides.size }.orEmpty(),
             )
         }.sortedBy { it.effectiveArrival }
+    }
+
+    private fun alternativeRide(
+        part: de.mvvroute.app.data.mvg.MvgConnectionPart,
+        parse: (String?) -> LocalDateTime?,
+    ): AlternativeRide? {
+        val from = part.from ?: return null
+        val to = part.to ?: return null
+        val board = from.stationGlobalId?.takeIf { it.isNotBlank() } ?: return null
+        val alight = to.stationGlobalId?.takeIf { it.isNotBlank() } ?: return null
+        val label = part.line?.label?.takeIf { it.isNotBlank() } ?: return null
+        return AlternativeRide(
+            boardStopId = board,
+            boardStopName = from.name.orEmpty().ifBlank { board },
+            line = label,
+            headsign = part.line?.destination.orEmpty(),
+            alightStopId = alight,
+            alightStopName = to.name.orEmpty().ifBlank { alight },
+            departure = parse(from.plannedDeparture) ?: return null,
+            arrival = parse(to.plannedDeparture) ?: return null,
+            departureDelayMinutes = if (part.realTime) from.departureDelayInMinutes ?: 0 else null,
+            arrivalDelayMinutes = if (part.realTime) to.arrivalDelayInMinutes ?: to.departureDelayInMinutes ?: 0 else null,
+            intermediateStops = part.intermediateStops.mapNotNull { stop ->
+                LegIntermediateStop(
+                    name = stop.name?.takeIf { it.isNotBlank() } ?: return@mapNotNull null,
+                    time = parse(stop.plannedDeparture) ?: return@mapNotNull null,
+                    stationId = stop.stationGlobalId.orEmpty(),
+                    delayMinutes = if (part.realTime) stop.arrivalDelayInMinutes ?: stop.departureDelayInMinutes else null,
+                )
+            },
+        )
     }
 
     /**

@@ -54,6 +54,7 @@ class EstimateViewModel(
     /** Alternatives from a change point, while that sheet is open. */
     data class AlternativesState(
         val fromStopName: String,
+        val legIndex: Int = 0,
         val isLoading: Boolean = true,
         val options: List<de.mvvroute.app.data.repository.AlternativeConnection> = emptyList(),
         val failed: Boolean = false,
@@ -73,12 +74,13 @@ class EstimateViewModel(
         val arrivedAt = estimate.legEstimates.getOrNull(legIndex - 1)?.effectiveArrival
         val now = LocalDateTime.now(MUNICH_ZONE)
         val after = listOfNotNull(arrivedAt, now).max()
-        alternatives = AlternativesState(leg.leg.boardStopName)
+        alternatives = AlternativesState(leg.leg.boardStopName, legIndex)
         viewModelScope.launch {
             val options = estimationRepository.alternativesFrom(leg.leg.boardStopId, destination, after)
             if (alternatives?.fromStopName == leg.leg.boardStopName) {
                 alternatives = AlternativesState(
                     fromStopName = leg.leg.boardStopName,
+                    legIndex = legIndex,
                     isLoading = false,
                     options = options.orEmpty(),
                     failed = options == null,
@@ -90,6 +92,39 @@ class EstimateViewModel(
     fun dismissAlternatives() {
         alternatives = null
     }
+
+    /** Set while the trip on screen follows a picked alternative instead of the saved route. */
+    var alternativeInUseFrom by mutableStateOf<String?>(null)
+        private set
+    /** MVG's stop lists for the alternative's legs, aligned with the legs on screen. */
+    private var alternativeStopDetails by mutableStateOf<List<LegStopDetail?>?>(null)
+
+    /**
+     * Follows [option] from the change the alternatives sheet was opened for, for this trip only:
+     * the legs before it stay, the rest are the alternative's rides. Refresh, Earlier and Later
+     * go back to the saved route.
+     */
+    fun useAlternative(option: de.mvvroute.app.data.repository.AlternativeConnection) {
+        val state = alternatives ?: return
+        val current = (result as? RouteEstimateResult.Success)?.estimate ?: return
+        val applied = de.mvvroute.app.data.repository.AlternativePlan.apply(current, state.legIndex, option) ?: return
+        estimateJob?.cancel()
+        alternatives = null
+        estimateJob = viewModelScope.launch {
+            val success = RouteEstimateResult.Success(applied)
+            showResult(success)
+            alternativeInUseFrom = state.fromStopName
+            alternativeStopDetails = de.mvvroute.app.data.repository.AlternativePlan.stopDetails(applied, option, state.legIndex)
+            launch {
+                val details = estimationRepository.liveLegDetails(applied)
+                if (tripIdsOf(result) == tripIdsOf(success)) liveLegDetails = details
+            }
+            loadDetails(success)
+        }
+    }
+
+    /** Back from a picked alternative to the saved route's next connection. */
+    fun backToSavedRoute() = estimateNow()
 
     /** The walk from the user's position to the first stop, once they've asked for it. */
     var walkFromHere by mutableStateOf<de.mvvroute.app.data.repository.WalkFromHere?>(null)
@@ -226,7 +261,8 @@ class EstimateViewModel(
             routeName = currentRoute.name,
             departureEpochMillis = first.scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
             leadMinutes = leadMinutes,
-            tripIds = estimate.legEstimates.map { it.tripId },
+            // An alternative's legs aren't timetable trips, so there's nothing to compare against.
+            tripIds = if (alternativeInUseFrom != null) emptyList() else estimate.legEstimates.map { it.tripId },
             notifyAtEpochMillis = notifyAt.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
             // Repeating: every chosen day, for the first connection at or after this one's time.
             repeatDays = repeatDays.map { it.value }.sorted(),
@@ -264,7 +300,9 @@ class EstimateViewModel(
     val legStopDetails: List<LegStopDetail?>
         get() {
             val legs = (result as? RouteEstimateResult.Success)?.estimate?.legEstimates.orEmpty()
-            return scheduledStopDetails.mapIndexed { index, detail ->
+            val alternative = alternativeStopDetails
+            return scheduledStopDetails.mapIndexed { index, scheduled ->
+                val detail = alternative?.getOrNull(index) ?: scheduled
                 detail?.withDelays(legs.getOrNull(index)?.liveDelayMinutes, liveLegDetails.getOrNull(index)?.stopDelays?.takeIf { it.isNotEmpty() })
             }
         }
@@ -341,6 +379,8 @@ class EstimateViewModel(
         // A new search supersedes whatever is still in flight, so a slow detail load from the
         // previous one can't land late and overwrite the new result's map and stops.
         estimateJob?.cancel()
+        alternativeInUseFrom = null
+        alternativeStopDetails = null
         estimateJob = viewModelScope.launch {
             isLoading = true
             noEarlierConnection = false

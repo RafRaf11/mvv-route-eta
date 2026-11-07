@@ -119,4 +119,35 @@ class MvgJourneysTest {
         assertEquals("de:09162:448", url.queryParameter("destinationStationGlobalId"))
         assertEquals("PEDESTRIAN", url.queryParameter("transportTypes"))
     }
+
+    private val hbfToAltomuenster: MvgConnection by lazy { fixture<List<MvgConnection>>("routes_hbf_altomuenster.json").single() }
+
+    @Test
+    fun `a real change between two S2 trains stays two legs`() {
+        // Recorded: Hauptbahnhof -> Altomünster changes at Dachau to the branch line's train.
+        val journey = MvgJourneys.journeyFrom(hbfToAltomuenster, zone)!!
+        assertEquals(listOf("S2", "S2"), journey.rides.map { it.lineLabel })
+        assertTrue(journey.rides[0].alightStationName.startsWith("Dachau"))
+    }
+
+    @Test
+    fun `staying on board through a station makes one leg`() {
+        val parts = hbfToAltomuenster.parts.toMutableList()
+        val second = parts.indexOfLast { it.line?.label == "S2" }
+        parts[second] = parts[second].copy(noChangeRequired = true)
+        val journey = MvgJourneys.journeyFrom(MvgConnection(parts), zone)!!
+        val ride = journey.rides.single()
+        assertEquals("S2", ride.lineLabel)
+        assertTrue(ride.boardStationName.startsWith("München Hbf"))
+        assertEquals("Altomünster", ride.alightStationName)
+    }
+
+    @Test
+    fun `staying on board under another line number keeps two legs`() {
+        val parts = hbfToAltomuenster.parts.toMutableList()
+        val second = parts.indexOfLast { it.line?.label == "S2" }
+        parts[second] = parts[second].copy(noChangeRequired = true, line = parts[second].line?.copy(label = "S20"))
+        val journey = MvgJourneys.journeyFrom(MvgConnection(parts), zone)!!
+        assertEquals(listOf("S2", "S20"), journey.rides.map { it.lineLabel })
+    }
 }

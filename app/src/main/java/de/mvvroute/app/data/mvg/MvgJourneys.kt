@@ -79,11 +79,23 @@ object MvgJourneys {
     fun journeyFrom(connection: MvgConnection, zone: ZoneId): MvgJourney? {
         val parts = connection.parts
         if (parts.isEmpty()) return null
-        val rides = parts.filter { it.line?.transportType !in NON_RIDE_TYPES }.map { part ->
+        val rides = mutableListOf<MvgRide>()
+        for (part in parts.filter { it.line?.transportType !in NON_RIDE_TYPES }) {
             val board = part.from?.stationGlobalId?.takeIf { it.isNotBlank() } ?: return null
             val alight = part.to?.stationGlobalId?.takeIf { it.isNotBlank() } ?: return null
             val label = part.line?.label?.takeIf { it.isNotBlank() } ?: return null
-            MvgRide(
+            val previous = rides.lastOrNull()
+            // Staying on board: one leg from where the rider got on to where they get off. Only
+            // for the same line - a leg has one line, and the timetable has no trip that changes
+            // its number on the way.
+            if (part.noChangeRequired && previous != null && previous.lineLabel == label && previous.alightStationId == board) {
+                rides[rides.lastIndex] = previous.copy(
+                    alightStationId = alight,
+                    alightStationName = part.to?.name.orEmpty().ifBlank { alight },
+                )
+                continue
+            }
+            rides += MvgRide(
                 boardStationId = board,
                 boardStationName = part.from?.name.orEmpty().ifBlank { board },
                 lineLabel = label,

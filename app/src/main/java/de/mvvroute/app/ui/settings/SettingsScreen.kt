@@ -133,7 +133,8 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             SavedPlacesSection(viewModel)
 
             Text(stringResource(R.string.settings_timetable_data_header), style = MaterialTheme.typography.titleMedium)
-            Text(viewModel.statusText, modifier = Modifier.padding(top = 4.dp, bottom = 12.dp))
+            Text(viewModel.statusText, modifier = Modifier.padding(top = 4.dp, bottom = if (viewModel.ageText == null) 12.dp else 0.dp))
+            viewModel.ageText?.let { Text(it, modifier = Modifier.padding(bottom = 12.dp)) }
 
             Button(onClick = viewModel::refresh, enabled = !viewModel.isRefreshing, modifier = Modifier.fillMaxWidth()) {
                 Text(if (viewModel.isRefreshing) viewModel.progressText else stringResource(R.string.settings_update_timetable))

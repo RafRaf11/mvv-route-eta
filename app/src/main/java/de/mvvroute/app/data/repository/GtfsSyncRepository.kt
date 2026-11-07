@@ -55,6 +55,16 @@ class GtfsSyncRepository(
 
     suspend fun feedMeta(): FeedMetaEntity? = cacheDao.getFeedMeta()
 
+    /** How old the local timetable is and how long it stays valid; null without one. */
+    suspend fun timetableAge(today: java.time.LocalDate = java.time.LocalDate.now(MUNICH_ZONE)): de.mvvroute.app.domain.model.TimetableAge? =
+        cacheDao.getFeedMeta()?.let { meta ->
+            de.mvvroute.app.domain.model.TimetableAge.of(
+                downloadedOn = Instant.ofEpochMilli(meta.importedAtEpochMillis).atZone(MUNICH_ZONE).toLocalDate(),
+                endDate = java.time.LocalDate.ofEpochDay(meta.endDateEpochDay),
+                today = today,
+            )
+        }
+
     /** Real per-line colors pulled from the GTFS feed (see [GtfsImporter.readLineColors]). */
     suspend fun lineColors(): Map<String, String> = cacheDao.allLineColors().associate { it.lineShortName to it.colorHex }
 

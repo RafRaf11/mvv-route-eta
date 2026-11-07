@@ -393,10 +393,15 @@ class EstimateViewModel(
     var serviceNotices by mutableStateOf<List<de.mvvroute.app.domain.model.LegServiceNotice>>(emptyList())
         private set
 
+    /** The timetable's age, shown as a warning when it is running out or has run out. */
+    var timetableAge by mutableStateOf<de.mvvroute.app.domain.model.TimetableAge?>(null)
+        private set
+
     init {
         viewModelScope.launch {
             route = routeRepository.getRoute(routeId)
             lineColors = gtfsSyncRepository.lineColors()
+            timetableAge = runCatching { gtfsSyncRepository.timetableAge() }.getOrNull()
             estimateNow()
             route?.let { current -> launch { serviceNotices = runCatching { estimationRepository.serviceNotices(current) }.getOrDefault(emptyList()) } }
             route?.let { refreshEndpointWalks(it) }

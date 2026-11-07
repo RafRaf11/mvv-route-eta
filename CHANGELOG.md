@@ -217,6 +217,10 @@ optionally adjusted with live delay data.
     reboot, removed 2 min after arrival or via its Stop button. Logic in `TripProgress` (tested),
     plumbing in `alerts/LiveTrip.kt`.
 
+45. **Timetable age**: Settings shows when the timetable was downloaded ("Downloaded 12 days
+    ago"); in its last week, and after it has run out, Settings and the estimate screen say so and
+    point to "Update timetable". Logic in `TimetableAge` (tested).
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from

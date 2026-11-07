@@ -287,4 +287,14 @@
     <string name="live_minutes_chip">%1$d Min.</string>
     <string name="live_promotion_off">Live-Benachrichtigungen sind für diese App aus; schalte sie ein, um die Fahrt in der Statusleiste zu sehen</string>
     <string name="live_not_promotable">Das System zeigt diese Fahrt nicht als Live-Benachrichtigung an</string>
+    <string name="timetable_expired">Der Fahrplan ist am %1$s abgelaufen – bitte in den Einstellungen aktualisieren.</string>
+    <plurals name="timetable_ending">
+        <item quantity="one">Der Fahrplan läuft heute ab – bitte in den Einstellungen aktualisieren.</item>
+        <item quantity="other">Der Fahrplan läuft in %1$d Tagen ab – bitte in den Einstellungen aktualisieren.</item>
+    </plurals>
+    <string name="settings_timetable_downloaded_today">Heute heruntergeladen.</string>
+    <plurals name="settings_timetable_downloaded_days">
+        <item quantity="one">Vor %1$d Tag heruntergeladen.</item>
+        <item quantity="other">Vor %1$d Tagen heruntergeladen.</item>
+    </plurals>
 </resources>

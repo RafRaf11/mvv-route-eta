@@ -21,6 +21,9 @@ has been worked through:
 - **Favourites, departure alerts and a home-screen widget** (not yet confirmed on a device).
 - **Two widgets** (confirmed on a device): a route widget that asks which route to
   show, and a favourites widget listing every pinned route.
+- **Next batch** (not yet confirmed on a device): saved places, repeating alerts, a countdown
+  in the widgets, using a picked alternative for a trip, backup export/import, and a small
+  release build that installs over the debug one.
 - **Overnight batch** (confirmed on a device): cancelled trains skipped with a note,
   MVG disruption notes as amber chips, platform numbers, live arrival delay at the final stop,
   Earlier/Later in the route planner, walk from your location to the first stop, alternative
@@ -32,7 +35,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 158 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 176 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus a debug build on every push.
 
 ## 1. Still to verify on a device
@@ -65,25 +68,34 @@ plus a debug build on every push.
 - [x] Map: both address walks and markers, each walk touching the end of its line
 - [x] Estimate: walk rows above the first and below the last leg
 - [ ] Alert with a start address fires N min before *leaving home*; widget shows "Leave HH:mm"
+- [ ] Saved places: "Save as a place…" under a chosen address; typing "Home" offers it first in
+      the address fields and "Find fastest route"; Settings lists, adds and deletes them;
+      existing routes survive the schema 6 -> 7 upgrade
+- [ ] Repeating alert: pick Weekdays, the toast names the first day/time; it fires on the next
+      chosen day, and again the day after; the dialog shows "Repeating alert: every Mon–Fri ..."
+- [ ] Widget countdown: "Leave in mm:ss" / "Departs in mm:ss" ticks in both widgets and hides
+      once the time has passed
+- [ ] Alternative: "Use for this trip" replaces the legs from that change, with the banner;
+      "Back to saved route", Refresh, Earlier and Later return to the saved route
+- [ ] Backup: Export saves a .json file; Import into the same app skips everything as a
+      duplicate; after deleting a route, Import brings it back with its pin and addresses
+- [ ] Release build (`app-release.apk`, ~4.5 MB) installs over the debug one and keeps routes;
+      every screen opens (it's minified, so a missing keep rule would crash on first use)
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
 
-Everything from the previous list is done (see CHANGELOG entry 16). Ideas for next:
+Done since the last list: widget countdown, repeating alerts, using a picked alternative,
+saved places, backup export/import, and a small release build (CHANGELOG 19-23). Ideas next:
 
-1. **Countdown and live data in the widget between refreshes** - e.g. a `Chronometer`
-   counting down to departure, which RemoteViews supports without app wake-ups.
-2. **Recurring commute alerts** ("every weekday, 10 min before the first train after 07:30")
-   instead of one-off alerts for a chosen connection.
-3. **Use a picked alternative** from "Find alternative onward connection" as the plan for this
-   trip (today the sheet is informational).
-4. **Walking leg into the estimate**: done for saved start addresses (see "Addresses"); the
-   ad-hoc walk from your GPS position still only shows "leave by".
-5. **Repository tests with an in-memory Room database** (Robolectric) for `EstimationRepository`
-   end to end.
-6. **A real release key** in `keystore.properties`, then switch the phone to the release build
-   (4.3 MB instead of 35 MB). Switching keys needs one uninstall, so export routes first - which
-   would need a small export/import feature.
+1. **Repository tests with an in-memory Room database** (Robolectric) for `EstimationRepository`
+   end to end, plus the address walks and the backup import.
+2. **Save a used alternative as a new route**, for a detour that turns out to be better.
+3. **Walking speed setting**: walks use MVG's average pace and 1.1 m/s for straight lines.
+4. **Walk from your GPS position into "now"**: done for saved start addresses; the ad-hoc walk
+   from your position still only shows "leave by".
+5. **A real release key** only matters for publishing to a store: the release build is signed
+   with the pinned key (see "Signing"), so switching needs no uninstall.
 
 ### Not buildable with the data available
 
@@ -201,8 +213,10 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **Walk from here** uses MVG's `routes` with `originLatitude/originLongitude` and
   `transportTypes=PEDESTRIAN`; it falls back to a straight line at 1.1 m/s.
 - **Signing**: `app/keystore/debug.keystore` is the key the phone's install was signed with,
-  committed on purpose so any machine builds an installable update. A release key goes in an
-  uncommitted `keystore.properties` (storeFile, storePassword, keyAlias, keyPassword).
+  committed on purpose so any machine builds an installable update. The release build is
+  signed with it too unless an uncommitted `keystore.properties` (storeFile, storePassword,
+  keyAlias, keyPassword) names a real release key - so the minified release APK installs as an
+  update over the debug one. A different key would need an uninstall: export a backup first.
 - **Release builds are minified** (`proguard-rules.pro`); verified to build, not yet run on a device.
 
 ### Addresses
@@ -234,6 +248,30 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   address results have no `globalId` (now optional in `MvgLocation`). Saved addresses keep their
   coordinates, so estimates work offline; only searching needs the network.
 
+### Saved places, repeating alerts, alternatives, backup
+- **Saved places** are a Room table (`saved_places`, schema 7, `MIGRATION_6_7`). Used as a
+  route's start or finish they're copied into the route labelled with the place's *name*
+  ("Leave Home by"), so renaming or deleting a place doesn't change saved routes. Suggestions:
+  saved places first and at once (local), then MVG addresses after the 350ms debounce.
+- **Repeating alerts** are ordinary `DepartureAlert`s with `repeatDays` (ISO numbers) and
+  `repeatAt` ("07:42", the first connection at or after it); old stored alerts decode as
+  one-off. After firing, the next chosen day is armed by `RecurringAlerts.nextOf` *without* a
+  timetable lookup - that day's time minus lead, walk and boarding buffer - because the
+  broadcast has ~10 seconds. Its `tripIds` are empty until it fires, which (a) makes
+  "connection changed" impossible for that occurrence and (b) lets the existing "train is
+  later, re-arm quietly" path pin the trips. A repeating alert more than 5 minutes late (phone
+  off) just moves on; `rescheduleAll` keeps repeating alerts however stale.
+- **Widget countdown** is a RemoteViews `Chronometer` in count-down mode on the
+  elapsed-realtime clock (`WidgetText.bindCountdown`), counting to `setOffEpochMillis`.
+- **A used alternative** (`AlternativePlan`) replaces the estimate's legs from the change on
+  with MVG rides; their trip ids start with `mvg-alt:` and leg ids are negative, so nothing
+  treats them as saved legs. The map falls back to MVG paths / straight hops for them (no GTFS
+  trip), stop lists come from MVG's intermediate stops. Any new estimate (Refresh, Earlier,
+  Later) clears it; the saved route is never changed.
+- **Backup** (`data/backup/`): JSON with a `format` name and `version`; ids and timetable
+  matches are left out and rebuilt. Import adds, skipping routes with the same name and legs and
+  places with the same name and coordinates. A newer `version` is refused.
+
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform
   `LocationManager` (no Play Services). Nothing is tracked in the background.
@@ -251,6 +289,11 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 ./gradlew :app:connectedDebugAndroidTest
 ```
 
-The second needs a connected phone or emulator. Both need an Android SDK (platform 36,
+```bash
+./gradlew :app:assembleRelease
+```
+
+The second needs a connected phone or emulator. All need an Android SDK (platform 36,
 build-tools 35.0.0) via `local.properties` -> `sdk.dir`, and JDK 17+. The debug APK lands in
-`app/build/outputs/apk/debug/app-debug.apk`.
+`app/build/outputs/apk/debug/app-debug.apk`, the minified release one (signed with the pinned
+key, installs over it) in `app/build/outputs/apk/release/app-release.apk`.

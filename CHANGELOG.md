@@ -152,6 +152,16 @@ optionally adjusted with live delay data.
     placed (or "First favourite", what existing widgets keep doing) and can be changed from the
     launcher's widget settings, so several widgets can show different routes. A new
     "Favourites" widget lists the next connection of every pinned route; tap a row to open it.
+19. **Saved places**: name an address ("Home", "Work") with "Save as a place…" or in Settings;
+    saved places come first in the address fields and "Find fastest route" (schema 7).
+20. **Repeating alerts**: an alert can repeat on chosen days (e.g. weekdays) for the first
+    connection at or after a time, re-checking live data each time.
+21. **Widget countdown**: both widgets tick down "Leave in mm:ss" / "Departs in mm:ss".
+22. **Use a picked alternative**: "Use for this trip" in the alternatives sheet follows that
+    connection from the change on, with a way back to the saved route.
+23. **Backup and a small release build**: Settings > Backup exports routes and places to a file
+    and imports them; the 4.5 MB minified release build is signed with the pinned key, so it
+    installs over the debug build.
 
 ## Known limitations (be aware of these)
 
@@ -195,7 +205,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-158 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+176 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

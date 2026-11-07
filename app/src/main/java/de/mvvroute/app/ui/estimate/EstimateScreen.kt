@@ -1056,7 +1056,8 @@ private fun DepartureAlertDialog(
     var repeatDays by remember { mutableStateOf(existing?.repeatDaysOfWeek ?: emptySet()) }
     // Resolved during composition, so the confirmation follows the app's own configuration.
     val confirmationFormat = stringResource(R.string.alert_set_confirmation)
-    val confirmationDateFormat = remember { DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault()) }
+    val locale = currentLocale()
+    val confirmationDateFormat = remember(locale) { DateTimeFormatter.ofPattern("EEE HH:mm", locale) }
     val confirm: (Int) -> Unit = { lead ->
         val at = viewModel.setAlert(lead, repeatDays)
         if (at != null) {
@@ -1187,11 +1188,16 @@ private fun AlternativeInUseBanner() {
     }
 }
 
+/** The app's current language, read so Compose notices when it changes. */
+@Composable
+private fun currentLocale(): Locale = androidx.compose.ui.platform.LocalConfiguration.current.locales[0]
+
 /** "Mon–Fri" in the device's language. */
 @Composable
 private fun describeDays(days: Set<DayOfWeek>): String {
     val everyDay = stringResource(R.string.alert_repeat_every_day)
-    return de.mvvroute.app.alerts.CommuteSchedule.describeDays(days, { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }, everyDay)
+    val locale = currentLocale()
+    return de.mvvroute.app.alerts.CommuteSchedule.describeDays(days, { it.getDisplayName(TextStyle.SHORT, locale) }, everyDay)
 }
 
 /** Seven day chips, Monday first, plus a "Weekdays" shortcut; none chosen means a one-off alert. */
@@ -1199,6 +1205,7 @@ private fun describeDays(days: Set<DayOfWeek>): String {
 @Composable
 private fun RepeatDaysPicker(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
     val weekdays = remember { (1..5).map { DayOfWeek.of(it) }.toSet() }
+    val locale = currentLocale()
     Text(stringResource(R.string.alert_repeat_label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
     FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
         androidx.compose.material3.FilterChip(
@@ -1210,7 +1217,7 @@ private fun RepeatDaysPicker(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) ->
             androidx.compose.material3.FilterChip(
                 selected = day in days,
                 onClick = { onChange(if (day in days) days - day else days + day) },
-                label = { Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault())) },
+                label = { Text(day.getDisplayName(TextStyle.SHORT, locale)) },
             )
         }
     }

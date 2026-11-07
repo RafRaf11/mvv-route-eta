@@ -9,6 +9,7 @@ import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.alerts.DepartureAlert
 import de.mvvroute.app.alerts.DepartureAlertStore
+import de.mvvroute.app.alerts.RecurringAlerts
 import de.mvvroute.app.data.repository.MUNICH_ZONE
 import de.mvvroute.app.data.repository.LegLiveDetail
 import de.mvvroute.app.data.gtfs.isAnySBahn
@@ -27,6 +28,8 @@ import de.mvvroute.app.domain.model.RouteMapData
 import java.time.LocalDateTime
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.launch
+
+private val HH_MM: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
 class EstimateViewModel(
     private val routeId: Long,
@@ -210,7 +213,7 @@ class EstimateViewModel(
      * A reminder [leadMinutes] before the connection on screen leaves - timed off the live
      * departure when there is one. Returns the reminder time, or null without a connection.
      */
-    fun setAlert(leadMinutes: Int): LocalDateTime? {
+    fun setAlert(leadMinutes: Int, repeatDays: Set<java.time.DayOfWeek> = emptySet()): LocalDateTime? {
         val store = alertStore ?: return null
         val currentRoute = route ?: return null
         val estimate = (result as? RouteEstimateResult.Success)?.estimate ?: return null
@@ -218,18 +221,28 @@ class EstimateViewModel(
         // With a start address the reminder is about leaving home, not about the train leaving.
         val notifyAt = DoorToDoor.setOffTime(estimate).minusMinutes(leadMinutes.toLong())
         store.lastLeadMinutes = leadMinutes
-        store.set(
-            DepartureAlert(
-                routeId = currentRoute.id,
-                routeName = currentRoute.name,
-                departureEpochMillis = first.scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
-                leadMinutes = leadMinutes,
-                tripIds = estimate.legEstimates.map { it.tripId },
-                notifyAtEpochMillis = notifyAt.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
-            ),
+        val alert = DepartureAlert(
+            routeId = currentRoute.id,
+            routeName = currentRoute.name,
+            departureEpochMillis = first.scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
+            leadMinutes = leadMinutes,
+            tripIds = estimate.legEstimates.map { it.tripId },
+            notifyAtEpochMillis = notifyAt.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
+            // Repeating: every chosen day, for the first connection at or after this one's time.
+            repeatDays = repeatDays.map { it.value }.sorted(),
+            repeatAt = if (repeatDays.isEmpty()) null else first.scheduledDeparture.toLocalTime().format(HH_MM),
         )
+        val now = LocalDateTime.now(MUNICH_ZONE)
+        // The connection on screen is the first occurrence when it's on a chosen day and the
+        // reminder for it is still ahead; otherwise the next chosen day.
+        val armed = if (alert.isRepeating && (first.scheduledDeparture.dayOfWeek !in repeatDays || !notifyAt.isAfter(now))) {
+            RecurringAlerts.nextOf(alert, currentRoute, now) ?: return null
+        } else {
+            alert
+        }
+        store.set(armed)
         alertVersion++
-        return notifyAt
+        return LocalDateTime.ofInstant(java.time.Instant.ofEpochMilli(armed.notifyAtEpochMillis), MUNICH_ZONE)
     }
 
     fun cancelAlert() {

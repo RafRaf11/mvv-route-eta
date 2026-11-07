@@ -130,6 +130,12 @@
     <string name="alert_at_departure">At departure</string>
     <string name="alert_minutes_before">%1$d min before</string>
     <string name="alert_existing">Alert set: %1$s, %2$s.</string>
+    <string name="alert_existing_repeating">Repeating alert: every %1$s, first connection after %2$s, %3$s.</string>
+    <string name="alert_repeat_label">Repeat</string>
+    <string name="alert_repeat_weekdays">Weekdays</string>
+    <string name="alert_repeat_every_day">day</string>
+    <string name="alert_repeat_once">Once, for this connection.</string>
+    <string name="alert_repeat_summary">Every %1$s, for the first connection at or after %2$s. It checks live data each time.</string>
     <string name="alert_cancel">Cancel alert</string>
     <string name="alert_close">Close</string>
     <string name="alert_set_confirmation">Alert set for %1$s</string>

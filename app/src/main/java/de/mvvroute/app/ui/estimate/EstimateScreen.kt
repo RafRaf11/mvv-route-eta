@@ -66,6 +66,12 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.window.Dialog
 import androidx.compose.ui.window.DialogProperties
 import de.mvvroute.app.R
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import java.util.Locale
+import java.time.format.TextStyle
+import java.time.LocalDate
+import java.time.DayOfWeek
 import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.data.repository.LegLiveDetail
 import de.mvvroute.app.data.location.DeviceLocationProvider
@@ -1040,14 +1046,18 @@ private fun DepartureAlertDialog(
     val context = LocalContext.current
     val existing = viewModel.currentAlert
     var pendingLead by remember { mutableStateOf<Int?>(null) }
+    var repeatDays by remember { mutableStateOf(existing?.repeatDaysOfWeek ?: emptySet()) }
     // Resolved during composition, so the confirmation follows the app's own configuration.
     val confirmationFormat = stringResource(R.string.alert_set_confirmation)
+    val confirmationDateFormat = remember { DateTimeFormatter.ofPattern("EEE HH:mm", Locale.getDefault()) }
     val confirm: (Int) -> Unit = { lead ->
-        val at = viewModel.setAlert(lead)
+        val at = viewModel.setAlert(lead, repeatDays)
         if (at != null) {
+            // A repeating alert's first time can be another day, so that names the day.
+            val text = if (at.toLocalDate() == LocalDate.now(MUNICH_ZONE)) at.format(timeFormatter) else at.format(confirmationDateFormat)
             android.widget.Toast.makeText(
                 context,
-                confirmationFormat.replace("%1\$s", at.format(timeFormatter)),
+                confirmationFormat.replace("%1\$s", text),
                 android.widget.Toast.LENGTH_SHORT,
             ).show()
         }
@@ -1076,15 +1086,21 @@ private fun DepartureAlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.alert_dialog_title)) },
         text = {
-            Column {
+            Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                 if (existing != null) {
+                    val lead = if (existing.leadMinutes == 0) stringResource(R.string.alert_at_departure)
+                    else stringResource(R.string.alert_minutes_before, existing.leadMinutes)
                     Text(
-                        stringResource(
-                            R.string.alert_existing,
-                            existing.departure.format(timeFormatter),
-                            if (existing.leadMinutes == 0) stringResource(R.string.alert_at_departure)
-                            else stringResource(R.string.alert_minutes_before, existing.leadMinutes),
-                        ),
+                        if (existing.isRepeating) {
+                            stringResource(
+                                R.string.alert_existing_repeating,
+                                describeDays(existing.repeatDaysOfWeek),
+                                existing.repeatAt.orEmpty(),
+                                lead,
+                            )
+                        } else {
+                            stringResource(R.string.alert_existing, existing.departure.format(timeFormatter), lead)
+                        },
                         modifier = Modifier.padding(bottom = 12.dp),
                     )
                 }
@@ -1104,6 +1120,17 @@ private fun DepartureAlertDialog(
                             modifier = Modifier.padding(bottom = 8.dp),
                         )
                     }
+                    RepeatDaysPicker(repeatDays, onChange = { repeatDays = it })
+                    Text(
+                        if (repeatDays.isEmpty()) {
+                            stringResource(R.string.alert_repeat_once)
+                        } else {
+                            stringResource(R.string.alert_repeat_summary, describeDays(repeatDays), first.scheduledDeparture.format(timeFormatter))
+                        },
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.padding(top = 4.dp, bottom = 8.dp),
+                    )
                     val last = viewModel.lastLeadMinutes
                     val options = (listOf(last) + listOf(0, 5, 10, 15, 20, 30)).distinct()
                     for (lead in options) {
@@ -1128,6 +1155,35 @@ private fun DepartureAlertDialog(
             androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) }
         },
     )
+}
+
+/** "Mon–Fri" in the device's language. */
+@Composable
+private fun describeDays(days: Set<DayOfWeek>): String {
+    val everyDay = stringResource(R.string.alert_repeat_every_day)
+    return de.mvvroute.app.alerts.CommuteSchedule.describeDays(days, { it.getDisplayName(TextStyle.SHORT, Locale.getDefault()) }, everyDay)
+}
+
+/** Seven day chips, Monday first, plus a "Weekdays" shortcut; none chosen means a one-off alert. */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+private fun RepeatDaysPicker(days: Set<DayOfWeek>, onChange: (Set<DayOfWeek>) -> Unit) {
+    val weekdays = remember { (1..5).map { DayOfWeek.of(it) }.toSet() }
+    Text(stringResource(R.string.alert_repeat_label), style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(top = 4.dp))
+    FlowRow(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+        androidx.compose.material3.FilterChip(
+            selected = days == weekdays,
+            onClick = { onChange(if (days == weekdays) emptySet() else weekdays) },
+            label = { Text(stringResource(R.string.alert_repeat_weekdays)) },
+        )
+        for (day in DayOfWeek.entries) {
+            androidx.compose.material3.FilterChip(
+                selected = day in days,
+                onClick = { onChange(if (day in days) days - day else days + day) },
+                label = { Text(day.getDisplayName(TextStyle.SHORT, Locale.getDefault())) },
+            )
+        }
+    }
 }
 
 /** An amber disruption note, like the official app's: two lines, tap to read it all. */

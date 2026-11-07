@@ -23,6 +23,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.delay
 import de.mvvroute.app.data.repository.SavedPlaceRepository
 import de.mvvroute.app.data.repository.StopSearchRepository
+import de.mvvroute.app.domain.model.AddressSuggestion
 import de.mvvroute.app.domain.model.RouteEndpoint
 import de.mvvroute.app.domain.model.SavedPlace
 
@@ -100,13 +101,16 @@ class SettingsViewModel(
     var newPlaceQuery by mutableStateOf("")
     var newPlaceAddress by mutableStateOf<RouteEndpoint?>(null)
         private set
-    var newPlaceResults by mutableStateOf<List<RouteEndpoint>>(emptyList())
+    var newPlaceResults by mutableStateOf<List<AddressSuggestion>>(emptyList())
         private set
+    /** The chosen address in full, with postcode: "Musterstraße 12, 80687 München". */
+    private var newPlaceFullAddress: String? = null
     private var placeSearch: Job? = null
 
     fun onNewPlaceQueryChanged(query: String) {
         newPlaceQuery = query
         newPlaceAddress = null
+        newPlaceFullAddress = null
         placeSearch?.cancel()
         placeSearch = viewModelScope.launch {
             delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
@@ -114,10 +118,11 @@ class SettingsViewModel(
         }
     }
 
-    fun selectNewPlaceAddress(endpoint: RouteEndpoint) {
+    fun selectNewPlaceAddress(suggestion: AddressSuggestion) {
         placeSearch?.cancel()
-        newPlaceAddress = endpoint
-        newPlaceQuery = endpoint.label
+        newPlaceAddress = suggestion.endpoint
+        newPlaceFullAddress = suggestion.fullAddress
+        newPlaceQuery = suggestion.fullAddress ?: suggestion.endpoint.label
         newPlaceResults = emptyList()
     }
 
@@ -128,10 +133,12 @@ class SettingsViewModel(
         val repository = savedPlaceRepository ?: return
         if (newPlaceName.isBlank()) return
         val name = newPlaceName
-        viewModelScope.launch { repository.add(name, address.label, address.lat, address.lon) }
+        val fullAddress = newPlaceFullAddress ?: address.label
+        viewModelScope.launch { repository.add(name, fullAddress, address.lat, address.lon) }
         newPlaceName = ""
         newPlaceQuery = ""
         newPlaceAddress = null
+        newPlaceFullAddress = null
     }
 
     fun deletePlace(place: SavedPlace) {

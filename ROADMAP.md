@@ -35,7 +35,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 176 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 183 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus a debug build on every push.
 
 ## 1. Still to verify on a device
@@ -68,6 +68,8 @@ plus a debug build on every push.
 - [x] Map: both address walks and markers, each walk touching the end of its line
 - [x] Estimate: walk rows above the first and below the last leg
 - [ ] Alert with a start address fires N min before *leaving home*; widget shows "Leave HH:mm"
+- [ ] Postcodes: "Hauptstraße 1, 85748" finds the Garching one; suggestions show postcode and
+      town; a newly saved place's address includes the postcode
 - [ ] Saved places: "Save as a place…" under a chosen address; typing "Home" offers it first in
       the address fields and "Find fastest route"; Settings lists, adds and deletes them;
       existing routes survive the schema 6 -> 7 upgrade
@@ -253,6 +255,12 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   route's start or finish they're copied into the route labelled with the place's *name*
   ("Leave Home by"), so renaming or deleting a place doesn't change saved routes. Suggestions:
   saved places first and at once (local), then MVG addresses after the 350ms debounce.
+- **Postcodes in address search** (`AddressQuery`): MVG finds "Hauptstraße 1" but nothing for
+  "Hauptstraße 1, 85748 Garching". So a postcode (5 digits) and a town typed after the house
+  number are split off, only street + number go to MVG - asking for `ADDRESS` only, which returns
+  40+ results instead of a handful mixed with POIs - and the results are filtered locally.
+  Suggestions show "80687 München" under each address; a saved place keeps the full address
+  with postcode. Places saved before this keep the address they were saved with.
 - **Repeating alerts** are ordinary `DepartureAlert`s with `repeatDays` (ISO numbers) and
   `repeatAt` ("07:42", the first connection at or after it); old stored alerts decode as
   one-off. After firing, the next chosen day is armed by `RecurringAlerts.nextOf` *without* a

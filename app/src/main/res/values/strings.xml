@@ -100,6 +100,7 @@
     <string name="settings_places_delete_cd">Delete %1$s</string>
     <string name="settings_places_add">Add place</string>
     <string name="settings_places_address_label">Address</string>
+    <string name="settings_places_address_hint">Street and number, optionally with postcode, e.g. Hauptstraße 1, 85748</string>
     <string name="route_edit_from_label">From</string>
     <string name="route_edit_to_label">To</string>
     <string name="route_edit_swap_cd">Swap origin and destination</string>

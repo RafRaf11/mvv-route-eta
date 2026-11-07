@@ -162,6 +162,9 @@ optionally adjusted with live delay data.
 23. **Backup and a small release build**: Settings > Backup exports routes and places to a file
     and imports them; the 4.5 MB minified release build is signed with the pinned key, so it
     installs over the debug build.
+24. **Postcodes in address search**: type "Hauptstraße 1, 85748" (or a town) to pick the right
+    one of many streets of that name; suggestions show postcode and town, and saved places keep
+    the full address with postcode.
 
 ## Known limitations (be aware of these)
 
@@ -205,7 +208,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-176 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+183 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

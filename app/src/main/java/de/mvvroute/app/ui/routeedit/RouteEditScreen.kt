@@ -146,12 +146,13 @@ fun RouteEditScreen(
                     query = viewModel.startQuery,
                     results = viewModel.startResults,
                     onQueryChanged = viewModel::onStartQueryChanged,
-                    onSelected = viewModel::selectStart,
+                    onSelected = { viewModel.selectStart(it.endpoint, it.fullAddress) },
                     onClear = viewModel::clearStart,
                     selected = viewModel.startEndpoint,
                     isSaved = viewModel.isSavedPlace(viewModel.startEndpoint),
                     suggestedName = stringResource(R.string.saved_place_default_home),
                     onSaveAsPlace = viewModel::saveAsPlace,
+                    addressOf = viewModel::fullAddressOf,
                 )
             }
             items(viewModel.legs, key = { System.identityHashCode(it) }) { leg ->
@@ -180,12 +181,13 @@ fun RouteEditScreen(
                     query = viewModel.finishQuery,
                     results = viewModel.finishResults,
                     onQueryChanged = viewModel::onFinishQueryChanged,
-                    onSelected = viewModel::selectFinish,
+                    onSelected = { viewModel.selectFinish(it.endpoint, it.fullAddress) },
                     onClear = viewModel::clearFinish,
                     selected = viewModel.finishEndpoint,
                     isSaved = viewModel.isSavedPlace(viewModel.finishEndpoint),
                     suggestedName = stringResource(R.string.saved_place_default_work),
                     onSaveAsPlace = viewModel::saveAsPlace,
+                    addressOf = viewModel::fullAddressOf,
                 )
             }
             viewModel.errorMessage?.let { message ->
@@ -451,10 +453,12 @@ private fun StopSearchRow(
                         Column {
                             Text(place.name)
                             if (place is PlanPlace.Address) {
+                                val kind = stringResource(
+                                    if (place.isSavedPlace) R.string.route_edit_saved_place_suggestion else R.string.route_edit_address_suggestion,
+                                )
                                 Text(
-                                    stringResource(
-                                        if (place.isSavedPlace) R.string.route_edit_saved_place_suggestion else R.string.route_edit_address_suggestion,
-                                    ),
+                                    // "Address · 80687 München", "Saved place · Musterstraße 12, ...".
+                                    place.detail?.let { "$kind · $it" } ?: kind,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -479,12 +483,13 @@ private fun AddressField(
     query: String,
     results: List<AddressSuggestion>,
     onQueryChanged: (String) -> Unit,
-    onSelected: (RouteEndpoint) -> Unit,
+    onSelected: (AddressSuggestion) -> Unit,
     onClear: () -> Unit,
     selected: RouteEndpoint?,
     isSaved: Boolean,
     suggestedName: String,
     onSaveAsPlace: (RouteEndpoint, String) -> Unit,
+    addressOf: (RouteEndpoint) -> String,
 ) {
     var naming by remember { mutableStateOf(false) }
     Column(modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
@@ -515,9 +520,9 @@ private fun AddressField(
                     text = {
                         Column {
                             Text(suggestion.endpoint.label)
-                            suggestion.savedPlace?.let {
+                            suggestion.detail?.let {
                                 Text(
-                                    it.address,
+                                    it,
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant,
                                 )
@@ -529,7 +534,7 @@ private fun AddressField(
                     } else {
                         null
                     },
-                    onClick = { onSelected(suggestion.endpoint) },
+                    onClick = { onSelected(suggestion) },
                 )
             }
         }
@@ -540,7 +545,7 @@ private fun AddressField(
     }
     if (naming && selected != null) {
         SavePlaceDialog(
-            address = selected.label,
+            address = addressOf(selected),
             suggestedName = suggestedName,
             onSave = { name ->
                 onSaveAsPlace(selected, name)

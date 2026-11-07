@@ -277,9 +277,21 @@ class RouteEditViewModel(
         }
     }
 
+    /** The chosen addresses in full ("..., 80687 München"), for saving them as places. */
+    private var startFullAddress: String? = null
+    private var finishFullAddress: String? = null
+
+    /** What a chosen [endpoint] would be saved as: its full address with postcode where known. */
+    fun fullAddressOf(endpoint: RouteEndpoint): String = when (endpoint) {
+        startEndpoint -> startFullAddress
+        finishEndpoint -> finishFullAddress
+        else -> null
+    } ?: endpoint.label
+
     fun onStartQueryChanged(query: String) {
         startQuery = query
         startEndpoint = null
+        startFullAddress = null
         startSearch?.cancel()
         startSearch = searchAddresses(query) { startResults = it }
     }
@@ -300,16 +312,18 @@ class RouteEditViewModel(
     fun saveAsPlace(endpoint: RouteEndpoint, name: String) {
         val repository = savedPlaceRepository ?: return
         if (name.isBlank()) return
-        viewModelScope.launch { repository.add(name, endpoint.label, endpoint.lat, endpoint.lon) }
+        val address = fullAddressOf(endpoint)
+        viewModelScope.launch { repository.add(name, address, endpoint.lat, endpoint.lon) }
     }
 
     /** True when [endpoint] is already a saved place (same spot). */
     fun isSavedPlace(endpoint: RouteEndpoint?): Boolean =
         endpoint != null && savedPlaces.any { it.lat == endpoint.lat && it.lon == endpoint.lon }
 
-    fun selectStart(endpoint: RouteEndpoint) {
+    fun selectStart(endpoint: RouteEndpoint, fullAddress: String? = null) {
         startSearch?.cancel()
         startEndpoint = endpoint
+        startFullAddress = fullAddress
         startQuery = endpoint.label
         startResults = emptyList()
     }
@@ -324,13 +338,15 @@ class RouteEditViewModel(
     fun onFinishQueryChanged(query: String) {
         finishQuery = query
         finishEndpoint = null
+        finishFullAddress = null
         finishSearch?.cancel()
         finishSearch = searchAddresses(query) { finishResults = it }
     }
 
-    fun selectFinish(endpoint: RouteEndpoint) {
+    fun selectFinish(endpoint: RouteEndpoint, fullAddress: String? = null) {
         finishSearch?.cancel()
         finishEndpoint = endpoint
+        finishFullAddress = fullAddress
         finishQuery = endpoint.label
         finishResults = emptyList()
     }
@@ -349,14 +365,14 @@ class RouteEditViewModel(
     private fun searchPlaces(query: String, previous: Job?, publish: (List<PlanPlace>) -> Unit): Job {
         previous?.cancel()
         return viewModelScope.launch {
-            val saved = stopSearchRepository.searchSavedPlaces(query).map { PlanPlace.Address(it.endpoint, isSavedPlace = true) }
+            val saved = stopSearchRepository.searchSavedPlaces(query).map { PlanPlace.Address(it.endpoint, isSavedPlace = true, detail = it.detail) }
             val stations = stopSearchRepository.search(query).map { PlanPlace.Station(it.stationId, it.name) }
             // Saved places first: typing "Home" should offer home before any station.
             publish(saved + stations)
             delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
             val addresses = stopSearchRepository.searchAddressSuggestions(query)
                 .filter { it.savedPlace == null }
-                .map { PlanPlace.Address(it.endpoint) }
+                .map { PlanPlace.Address(it.endpoint, detail = it.area, fullAddress = it.fullAddress) }
             if (addresses.isNotEmpty()) publish(saved + stations.take(MAX_STATIONS_WITH_ADDRESSES) + addresses)
         }
     }
@@ -503,8 +519,8 @@ class RouteEditViewModel(
         generaliseSharedSBahnLegs()
         // A planned address becomes the route's start or finish. Planning between stations
         // leaves any address already set alone: its walk is re-measured for the new end stop.
-        (planOrigin as? PlanPlace.Address)?.let { selectStart(it.endpoint) }
-        (planDestination as? PlanPlace.Address)?.let { selectFinish(it.endpoint) }
+        (planOrigin as? PlanPlace.Address)?.let { selectStart(it.endpoint, it.fullAddress) }
+        (planDestination as? PlanPlace.Address)?.let { selectFinish(it.endpoint, it.fullAddress) }
         if (routeName.isBlank()) {
             routeName = "${planOrigin?.name.orEmpty()} to ${planDestination?.name.orEmpty()}"
         }

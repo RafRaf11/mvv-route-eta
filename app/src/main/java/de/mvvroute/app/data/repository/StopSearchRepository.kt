@@ -21,9 +21,7 @@ class StopSearchRepository(
     suspend fun searchAddressSuggestions(query: String): List<AddressSuggestion> {
         val saved = searchSavedPlaces(query)
         val savedSpots = saved.map { it.endpoint.lat to it.endpoint.lon }.toSet()
-        val found = searchAddresses(query)
-            .filter { (it.lat to it.lon) !in savedSpots }
-            .map { AddressSuggestion(it) }
+        val found = searchAddresses(query).filter { (it.endpoint.lat to it.endpoint.lon) !in savedSpots }
         return saved + found
     }
 
@@ -33,16 +31,23 @@ class StopSearchRepository(
     }
 
     /**
-     * Street addresses and places matching [query], from MVG (the timetable has no addresses).
-     * Empty when MVG can't be reached or the query is too short to be useful.
+     * Street addresses and places matching [query], from MVG (the timetable has no addresses),
+     * each with its postcode and town. A postcode or town typed after the house number
+     * ("Hauptstraße 1, 85748") narrows the results, which MVG itself can't do. Empty when MVG
+     * can't be reached or the query is too short to be useful.
      */
-    suspend fun searchAddresses(query: String): List<RouteEndpoint> {
-        val trimmed = query.trim()
+    suspend fun searchAddresses(query: String): List<AddressSuggestion> {
         val client = mvgApiClient ?: return emptyList()
-        if (trimmed.length < MIN_ADDRESS_QUERY_LENGTH) return emptyList()
-        return runCatching { client.searchAddresses(trimmed) }.getOrNull().orEmpty()
-            .mapNotNull { it.toEndpoint() }
-            .distinctBy { it.label }
+        if (query.trim().length < MIN_ADDRESS_QUERY_LENGTH) return emptyList()
+        val parsed = AddressQuery.parse(query)
+        if (parsed.street.length < MIN_ADDRESS_QUERY_LENGTH) return emptyList()
+        return runCatching { client.searchAddresses(parsed.street, addressesOnly = parsed.isNarrowed) }.getOrNull().orEmpty()
+            .filter(parsed::accepts)
+            .mapNotNull { location ->
+                val endpoint = location.toEndpoint() ?: return@mapNotNull null
+                AddressSuggestion(endpoint, area = location.area(), fullAddress = location.fullAddress())
+            }
+            .distinctBy { it.fullAddress }
             .take(MAX_ADDRESS_RESULTS)
     }
 

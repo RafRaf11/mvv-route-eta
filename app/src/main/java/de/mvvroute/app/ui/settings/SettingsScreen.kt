@@ -199,6 +199,7 @@ private fun SavedPlacesSection(viewModel: SettingsViewModel) {
             value = viewModel.newPlaceQuery,
             onValueChange = viewModel::onNewPlaceQueryChanged,
             label = { Text(stringResource(R.string.settings_places_address_label)) },
+            supportingText = { Text(stringResource(R.string.settings_places_address_hint)) },
             singleLine = true,
             modifier = Modifier.fillMaxWidth().padding(top = 4.dp),
         )
@@ -207,8 +208,18 @@ private fun SavedPlacesSection(viewModel: SettingsViewModel) {
             onDismissRequest = { /* collapses once a selection narrows results to empty */ },
             properties = PopupProperties(focusable = false),
         ) {
-            viewModel.newPlaceResults.forEach { endpoint ->
-                DropdownMenuItem(text = { Text(endpoint.label) }, onClick = { viewModel.selectNewPlaceAddress(endpoint) })
+            viewModel.newPlaceResults.forEach { suggestion ->
+                DropdownMenuItem(
+                    text = {
+                        Column {
+                            Text(suggestion.endpoint.label)
+                            suggestion.area?.let {
+                                Text(it, style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                            }
+                        }
+                    },
+                    onClick = { viewModel.selectNewPlaceAddress(suggestion) },
+                )
             }
         }
     }

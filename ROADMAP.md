@@ -45,7 +45,7 @@ plus a debug build on every push.
 - [ ] Locate button: permission prompt, blue dot, recentre; message when no fix is available
 - [ ] Share sheet and calendar hand-off
 - [ ] Dark / light / system toggle, including status- and navigation-bar icon contrast
-- [ ] Pinning: star in the list and on the estimate screen; pinned routes sort first
+- [x] Pinning: star in the list and on the estimate screen; pinned routes sort first
 - [ ] Departure alert: permission prompt, notification on time, moves later when delayed,
       "connection changed" when a later leg is a different trip, survives a reboot
 - [x] Widget: shows the first pinned route, refresh button, rolls on after departure,
@@ -67,15 +67,16 @@ plus a debug build on every push.
 - [x] Estimate: "Leave ... by", "At ..." and door-to-door time in the summary
 - [x] Map: both address walks and markers, each walk touching the end of its line
 - [x] Estimate: walk rows above the first and below the last leg
-- [ ] Alert with a start address fires N min before *leaving home*; widget shows "Leave HH:mm"
+- [x] Widget shows "Leave HH:mm" for a route with a start address
+- [ ] Alert with a start address fires N min before *leaving home*
 - [ ] Postcodes: "Hauptstraße 1, 85748" finds the Garching one; suggestions show postcode and
       town; a newly saved place's address includes the postcode
-- [ ] Saved places: "Save as a place…" under a chosen address; typing "Home" offers it first in
+- [x] Saved places: "Save as a place…" under a chosen address; typing "Home" offers it first in
       the address fields and "Find fastest route"; Settings lists, adds and deletes them;
       existing routes survive the schema 6 -> 7 upgrade
 - [ ] Repeating alert: pick Weekdays, the toast names the first day/time; it fires on the next
       chosen day, and again the day after; the dialog shows "Repeating alert: every Mon–Fri ..."
-- [ ] Widget countdown: "Leave in mm:ss" / "Departs in mm:ss" ticks in both widgets and hides
+- [x] Widget countdown: "Leave in mm:ss" / "Departs in mm:ss" ticks in both widgets and hides
       once the time has passed
 - [ ] Alternative: "Use for this trip" replaces the legs from that change, with the banner;
       "Back to saved route", Refresh, Earlier and Later return to the saved route

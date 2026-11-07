@@ -25,8 +25,9 @@ has been worked through:
   onward connections from each change, MVG matching tests, minified release build, a pinned
   debug signing key, and no compiler warnings.
 
-- **Start and finish addresses** (not yet confirmed on a device): door-to-door estimates from a
-  street address to a street address, see "Addresses" below.
+- **Start and finish addresses** (partly confirmed on a device: the door-to-door times and the
+  walks on the map): door-to-door estimates from a street address to a street address, see
+  "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
 no freeze when expanding stops, and the overnight batch. 155 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
@@ -53,9 +54,9 @@ plus a debug build on every push.
       saving measures the walks; existing routes survive the schema 5 -> 6 upgrade
 - [ ] "Find fastest route" from an address to an address fills in the legs and both addresses;
       every planned line name matches the timetable (no "line name wasn't found" on save)
-- [ ] Estimate: "Leave ... by" counts down, "At ..." and door-to-door time; walk rows above the
-      first and below the last leg; both walks and address markers on the map, each walk
-      touching the end of its line
+- [x] Estimate: "Leave ... by", "At ..." and door-to-door time in the summary
+- [x] Map: both address walks and markers, each walk touching the end of its line
+- [ ] Estimate: walk rows above the first and below the last leg
 - [ ] Alert with a start address fires N min before *leaving home*; widget shows "Leave HH:mm"
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 

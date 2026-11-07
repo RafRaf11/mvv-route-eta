@@ -31,6 +31,9 @@ class ServiceCalendar(
     private val exceptionsByServiceAndDate: Map<Pair<String, LocalDate>, Boolean> =
         exceptions.associate { (it.serviceId to it.date) to it.added }
 
+    /** The last date anything in the timetable runs on - where the downloaded feed ends. */
+    val lastDate: LocalDate? = (rules.map { it.endDate } + exceptions.filter { it.added }.map { it.date }).maxOrNull()
+
     fun isActiveOn(serviceId: String, date: LocalDate): Boolean {
         exceptionsByServiceAndDate[serviceId to date]?.let { return it }
         val rule = rulesByService[serviceId] ?: return false

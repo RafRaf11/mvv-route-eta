@@ -165,6 +165,10 @@ optionally adjusted with live delay data.
 24. **Postcodes in address search**: type "Hauptstraße 1, 85748" (or a town) to pick the right
     one of many streets of that name; suggestions show postcode and town, and saved places keep
     the full address with postcode.
+25. **Route health and "Plan again"**: the estimate warns when a leg's line only runs for a while
+    longer or hardly runs on some days (e.g. the temporary "U" shuttle Goetheplatz - Implerstraße
+    until 26 Nov), and "Plan again" - also shown when no connection is found - re-plans the
+    route between the same start and finish.
 
 ## Known limitations (be aware of these)
 
@@ -208,7 +212,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-183 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+188 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

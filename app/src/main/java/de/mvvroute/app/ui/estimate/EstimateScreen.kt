@@ -180,7 +180,7 @@ private val LocalEstimateViewModel = androidx.compose.runtime.compositionLocalOf
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
+fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = {}) {
     val viewModel = appViewModel { container ->
         EstimateViewModel(
             routeId,
@@ -326,6 +326,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit) {
             // own scrollable region - without this, a route with several legs got the tail end of
             // its leg list clipped by the bottom of the screen with no way to reach it (only the
             // toggle/button above stayed fixed; nothing below them could scroll as a whole).
+            ServiceNoticesCard(viewModel.serviceNotices, noConnection = viewModel.displayResult is RouteEstimateResult.Failure, onPlanAgain = onPlanAgain)
             Box(modifier = Modifier.weight(1f)) {
                 when (val result = viewModel.displayResult) {
                     null -> Unit
@@ -1163,6 +1164,57 @@ private fun DepartureAlertDialog(
             androidx.compose.material3.TextButton(onClick = onDismiss) { Text(stringResource(R.string.alert_close)) }
         },
     )
+}
+
+/**
+ * "Line U (Goetheplatz – Implerstraße) runs only until 26 Nov · hardly on Sat, Fri" with a
+ * "Plan again" button - also shown, with just the button, when the route finds no connection.
+ */
+@Composable
+private fun ServiceNoticesCard(
+    notices: List<de.mvvroute.app.domain.model.LegServiceNotice>,
+    noConnection: Boolean,
+    onPlanAgain: () -> Unit,
+) {
+    if (notices.isEmpty() && !noConnection) return
+    val locale = currentLocale()
+    val dateFormat = remember(locale) { DateTimeFormatter.ofPattern("d MMM", locale) }
+    Card(
+        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+        colors = CardDefaults.cardColors(containerColor = MaterialTheme.colorScheme.tertiaryContainer),
+    ) {
+        Column(modifier = Modifier.padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp)) {
+            for (notice in notices) {
+                val what = stringResource(R.string.service_notice_leg, notice.line, notice.boardStopName, notice.alightStopName)
+                val parts = buildList {
+                    when {
+                        notice.noTrips -> add(stringResource(R.string.service_notice_no_trips))
+                        notice.endsOn != null -> add(stringResource(R.string.service_notice_ends, notice.endsOn.format(dateFormat)))
+                    }
+                    if (notice.thinDays.isNotEmpty()) {
+                        val days = notice.thinDays.joinToString(", ") { it.dayOfWeek.getDisplayName(TextStyle.SHORT, locale) }
+                        add(stringResource(R.string.service_notice_thin, days))
+                    }
+                }
+                Text(
+                    "$what ${parts.joinToString(" · ")}",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                    modifier = Modifier.padding(end = 8.dp, bottom = 4.dp),
+                )
+            }
+            if (notices.isEmpty()) {
+                Text(
+                    stringResource(R.string.service_notice_no_connection),
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onTertiaryContainer,
+                )
+            }
+            androidx.compose.material3.TextButton(onClick = onPlanAgain, modifier = Modifier.align(Alignment.End)) {
+                Text(stringResource(R.string.service_notice_plan_again))
+            }
+        }
+    }
 }
 
 /** "Following an alternative from Marienplatz" with a way back, while one is in use. */

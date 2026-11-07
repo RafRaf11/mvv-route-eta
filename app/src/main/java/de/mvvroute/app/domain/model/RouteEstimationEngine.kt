@@ -33,7 +33,7 @@ private data class ResolvedDeparture(
  * rather than re-deriving a route the way a general journey planner would.
  */
 class RouteEstimationEngine(
-    private val calendar: ServiceCalendar,
+    val calendar: ServiceCalendar,
     private val maxDaysAhead: Int = 15,
 ) {
 

@@ -242,6 +242,17 @@ class EstimationRepository(
         return estimateWithLive(engine, route, candidatesByLeg, engine.anchorFor(route, previousDeparture), useLiveData)
     }
 
+    /** Legs of [route] whose line stops running soon, or hardly runs on some days this week. */
+    suspend fun serviceNotices(route: PreferredRoute): List<de.mvvroute.app.domain.model.LegServiceNotice> {
+        val (engine, candidatesByLeg) = prepare(route)
+        return de.mvvroute.app.domain.model.RouteHealth.check(
+            route.legs,
+            candidatesByLeg,
+            engine.calendar,
+            LocalDateTime.now(MUNICH_ZONE).toLocalDate(),
+        )
+    }
+
     private suspend fun prepare(route: PreferredRoute): Pair<RouteEstimationEngine, Map<Leg, List<LegTripCandidate>>> {
         val calendar = loadServiceCalendar(cacheDao)
         val candidatesByLeg = route.legs.associateWith { leg ->

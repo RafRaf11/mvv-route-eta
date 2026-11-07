@@ -35,7 +35,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 183 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 188 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus a debug build on every push.
 
 ## 1. Still to verify on a device
@@ -83,6 +83,9 @@ plus a debug build on every push.
       duplicate; after deleting a route, Import brings it back with its pin and addresses
 - [ ] Release build (`app-release.apk`, ~4.5 MB) installs over the debug one and keeps routes;
       every screen opens (it's minified, so a missing keep rule would crash on first use)
+- [ ] Route health: "Home to Work" (with the "U" shuttle) shows "Line U (Goetheplatz –
+      Implerstraße) runs only until 26 Nov · hardly runs on ..."; "Plan again" opens the editor
+      with Home and Work filled in and the search running; saving keeps the favourite
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
@@ -279,6 +282,19 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **Backup** (`data/backup/`): JSON with a `format` name and `version`; ids and timetable
   matches are left out and rebuilt. Import adds, skipping routes with the same name and legs and
   places with the same name and coordinates. A newer `version` is refused.
+
+### Route health
+- **Temporary lines**: the MVV feed has lines that exist only for a while, e.g. "U", a
+  construction shuttle Goetheplatz - Implerstraße (Mon-Thu and Sundays until 26 Nov 2026, a few
+  trips Fri/Sat). The planner happily builds them into a route ("U6 › U › U6"), which then stops
+  working. `RouteHealth.check` (pure, tested) looks at each saved leg's stored trips against the
+  service calendar: a last trip clearly before the feed ends (within 60 days) -> "runs only
+  until 26 Nov"; a day in the coming week with under a quarter of the busiest day's trips ->
+  "hardly runs on Sat"; nothing left -> "no more trips". The estimate shows these with "Plan
+  again", which also appears when a route finds no connection.
+- **Plan again** opens the editor (`routeEdit/{id}?replan=true`) with the planner set to the
+  route's start address or first stop and finish address or last stop, and searches at once.
+  Saving keeps the route's id, so its favourite and alerts stay.
 
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform

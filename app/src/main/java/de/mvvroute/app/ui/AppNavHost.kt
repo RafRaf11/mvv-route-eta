@@ -12,7 +12,7 @@ import de.mvvroute.app.ui.routelist.RouteListScreen
 import de.mvvroute.app.ui.settings.SettingsScreen
 
 private const val ROUTE_LIST = "routeList"
-private const val ROUTE_EDIT = "routeEdit/{routeId}"
+private const val ROUTE_EDIT = "routeEdit/{routeId}?replan={replan}"
 private const val ESTIMATE = "estimate/{routeId}"
 private const val SETTINGS = "settings"
 private const val NEW_ROUTE_ARG = -1L
@@ -40,11 +40,18 @@ fun AppNavHost(routeToOpen: Long? = null, onRouteOpened: () -> Unit = {}) {
         }
         composable(
             ROUTE_EDIT,
-            arguments = listOf(navArgument("routeId") { type = NavType.LongType }),
+            arguments = listOf(
+                navArgument("routeId") { type = NavType.LongType },
+                navArgument("replan") {
+                    type = NavType.BoolType
+                    defaultValue = false
+                },
+            ),
         ) { backStackEntry ->
             val routeIdArg = backStackEntry.arguments?.getLong("routeId") ?: NEW_ROUTE_ARG
             RouteEditScreen(
                 routeId = if (routeIdArg == NEW_ROUTE_ARG) null else routeIdArg,
+                replan = backStackEntry.arguments?.getBoolean("replan") ?: false,
                 onDone = { navController.popBackStack() },
                 onBack = { navController.popBackStack() },
                 onGoToSettings = { navController.navigate(SETTINGS) },
@@ -55,7 +62,11 @@ fun AppNavHost(routeToOpen: Long? = null, onRouteOpened: () -> Unit = {}) {
             arguments = listOf(navArgument("routeId") { type = NavType.LongType }),
         ) { backStackEntry ->
             val routeId = backStackEntry.arguments?.getLong("routeId") ?: return@composable
-            EstimateScreen(routeId = routeId, onBack = { navController.popBackStack() })
+            EstimateScreen(
+                routeId = routeId,
+                onBack = { navController.popBackStack() },
+                onPlanAgain = { navController.navigate("routeEdit/$routeId?replan=true") },
+            )
         }
         composable(SETTINGS) {
             SettingsScreen(

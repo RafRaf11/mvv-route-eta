@@ -208,4 +208,7 @@
     <string name="alternatives_use">Use for this trip</string>
     <string name="alternatives_in_use">Following an alternative from %1$s, for this trip only.</string>
     <string name="alternatives_back">Back to saved route</string>
+    <string name="alternatives_save_as_route">Save as route</string>
+    <string name="alternatives_save_title">Save as a new route</string>
+    <string name="alternatives_save_text">Saves this trip, with the alternative from the change on, as a route of its own. The current route stays as it is.</string>
 </resources>

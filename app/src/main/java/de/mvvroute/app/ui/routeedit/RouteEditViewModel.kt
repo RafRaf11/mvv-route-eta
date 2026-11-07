@@ -25,6 +25,8 @@ import de.mvvroute.app.domain.model.SavedPlace
 import de.mvvroute.app.data.repository.SavedPlaceRepository
 import java.time.LocalDateTime
 import kotlinx.coroutines.Job
+import de.mvvroute.app.R
+import de.mvvroute.app.ui.Strings
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 
@@ -47,6 +49,7 @@ class RouteEditViewModel(
     private val savedPlaceRepository: SavedPlaceRepository? = null,
     /** Opened from "Plan again": fill the planner with this route's ends and search at once. */
     private val replanOnOpen: Boolean = false,
+    private val strings: Strings = Strings { id, _ -> "#$id" },
 ) : ViewModel() {
 
     var routeName by mutableStateOf("")
@@ -208,11 +211,11 @@ class RouteEditViewModel(
 
     fun save() {
         if (routeName.isBlank()) {
-            errorMessage = "Give the route a name."
+            errorMessage = strings.get(R.string.route_edit_error_name)
             return
         }
         if (legs.isEmpty()) {
-            errorMessage = "Add at least one leg."
+            errorMessage = strings.get(R.string.route_edit_error_no_legs)
             return
         }
         errorMessage = null
@@ -229,20 +232,19 @@ class RouteEditViewModel(
 
             if (startQuery.isNotBlank() && startEndpoint == null) {
                 isSaving = false
-                errorMessage = "Pick the start address from the suggestions, or clear it."
+                errorMessage = strings.get(R.string.route_edit_error_start_address)
                 return@launch
             }
             if (finishQuery.isNotBlank() && finishEndpoint == null) {
                 isSaving = false
-                errorMessage = "Pick the finish address from the suggestions, or clear it."
+                errorMessage = strings.get(R.string.route_edit_error_finish_address)
                 return@launch
             }
 
             val firstIncomplete = legs.indexOfFirst { !it.isComplete }
             if (firstIncomplete != -1) {
                 isSaving = false
-                errorMessage = "Leg ${firstIncomplete + 1}: couldn't match a stop name to a known MVV stop, " +
-                    "or the line is empty. Pick a stop from the suggestions, or check the spelling."
+                errorMessage = strings.get(R.string.route_edit_error_leg_incomplete, firstIncomplete + 1)
                 return@launch
             }
 
@@ -271,9 +273,7 @@ class RouteEditViewModel(
             if (unmatchedLines.isNotEmpty()) {
                 // The route is saved (names/stops are valid), but these line names don't match
                 // any line in the downloaded timetable, so those legs will never find a trip.
-                errorMessage = "Saved, but this line name wasn't found in the timetable: " +
-                    unmatchedLines.joinToString(", ") { "\"$it\"" } +
-                    ". Check the spelling/case (e.g. \"U3\", \"S1\", \"19\", \"100\") and save again."
+                errorMessage = strings.get(R.string.route_edit_error_unmatched_lines, unmatchedLines.joinToString(", ") { "\"$it\"" })
             } else {
                 saved = true
             }
@@ -425,11 +425,11 @@ class RouteEditViewModel(
         val origin = planOrigin
         val destination = planDestination
         if (origin == null || destination == null) {
-            planError = "Pick both a start and an end from the suggestions."
+            planError = strings.get(R.string.route_edit_plan_error_pick_both)
             return
         }
         if (origin == destination) {
-            planError = "Start and end are the same place."
+            planError = strings.get(R.string.route_edit_plan_error_same_place)
             return
         }
         planError = null
@@ -447,13 +447,11 @@ class RouteEditViewModel(
                     applyPlanOption(0)
                 }
                 RoutePlanResult.NotFound ->
-                    planError = "No route found between these places within the next 30 hours. " +
-                        "Try again closer to when you'd actually travel."
+                    planError = strings.get(R.string.route_edit_plan_error_not_found)
                 RoutePlanResult.NoTimetable ->
-                    planError = "No timetable downloaded yet - go to Settings and tap \"Update timetable\" first."
+                    planError = strings.get(R.string.route_edit_plan_error_no_timetable)
                 RoutePlanResult.Offline ->
-                    planError = "Planning from or to an address needs MVG's journey planner, which couldn't be " +
-                        "reached. Check the connection, or pick stations instead."
+                    planError = strings.get(R.string.route_edit_plan_error_offline)
             }
         }
     }
@@ -514,7 +512,7 @@ class RouteEditViewModel(
             val result = routePlanningRepository.planBetween(origin, destination, now = from, maxOptions = maxOptions)
             isPagingPlan = false
             val found = (result as? RoutePlanResult.Success)?.options.orEmpty()
-            if (!merge(found)) planError = "No further connections found in that direction."
+            if (!merge(found)) planError = strings.get(R.string.route_edit_plan_error_no_more)
         }
     }
 
@@ -540,7 +538,7 @@ class RouteEditViewModel(
         (planOrigin as? PlanPlace.Address)?.let { selectStart(it.endpoint, it.fullAddress) }
         (planDestination as? PlanPlace.Address)?.let { selectFinish(it.endpoint, it.fullAddress) }
         if (routeName.isBlank()) {
-            routeName = "${planOrigin?.name.orEmpty()} to ${planDestination?.name.orEmpty()}"
+            routeName = strings.get(R.string.route_edit_default_name, planOrigin?.name.orEmpty(), planDestination?.name.orEmpty())
         }
     }
 

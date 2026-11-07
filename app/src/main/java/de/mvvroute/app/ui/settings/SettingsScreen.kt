@@ -54,6 +54,7 @@ fun SettingsScreen(onBack: () -> Unit, onNavigateToRoutes: () -> Unit) {
             container.backupRepository,
             container.widgetUpdater,
             container.walkingPreferences,
+            container.strings,
         )
     }
     val context = LocalContext.current

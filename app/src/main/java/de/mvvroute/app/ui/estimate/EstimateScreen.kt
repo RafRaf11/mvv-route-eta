@@ -114,7 +114,9 @@ private fun Context.shareJourney(chooserTitle: String, routeName: String, estima
     val summary = buildString {
         if (routeName.isNotBlank()) appendLine(routeName)
         estimate.route.start?.let { start ->
-            door.leaveBy?.let { appendLine("Leave ${start.label} at ${it.format(timeFormatter)} (${door.startWalkMinutes} min walk)") }
+            door.leaveBy?.let {
+                appendLine(getString(R.string.share_leave, start.label, it.format(timeFormatter), door.startWalkMinutes ?: 0))
+            }
         }
         appendLine(
             "${estimate.effectiveDeparture.format(timeFormatter)} - " +
@@ -132,7 +134,7 @@ private fun Context.shareJourney(chooserTitle: String, routeName: String, estima
         estimate.route.finish?.let { finish ->
             door.atDoor?.let {
                 appendLine()
-                appendLine("${door.finishWalkMinutes} min walk -> ${finish.label} ${it.format(timeFormatter)}")
+                appendLine(getString(R.string.share_walk_to, door.finishWalkMinutes ?: 0, finish.label, it.format(timeFormatter)))
             }
         }
     }
@@ -189,6 +191,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
             container.gtfsSyncRepository,
             container.departureAlertStore,
             container.widgetUpdater,
+            container.strings,
         )
     }
     var showAlertDialog by remember { mutableStateOf(false) }

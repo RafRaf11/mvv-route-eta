@@ -9,6 +9,7 @@ import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.repository.LegStopDetail
 import de.mvvroute.app.alerts.DepartureAlert
 import de.mvvroute.app.alerts.DepartureAlertStore
+import de.mvvroute.app.R
 import de.mvvroute.app.alerts.RecurringAlerts
 import de.mvvroute.app.data.repository.MUNICH_ZONE
 import de.mvvroute.app.data.repository.LegLiveDetail
@@ -38,6 +39,7 @@ class EstimateViewModel(
     private val gtfsSyncRepository: GtfsSyncRepository,
     private val alertStore: DepartureAlertStore? = null,
     private val widgetUpdater: () -> Unit = {},
+    private val strings: de.mvvroute.app.ui.Strings = de.mvvroute.app.ui.Strings { id, _ -> "#$id" },
 ) : ViewModel() {
 
     /** The pending departure alert for this route, if any. */
@@ -131,7 +133,7 @@ class EstimateViewModel(
 
     /** A name to offer for the alternative as a route, e.g. "Home to Work via Marienplatz". */
     val suggestedAlternativeName: String
-        get() = listOfNotNull(route?.name, alternativeInUseFrom?.let { "via $it" }).joinToString(" ")
+        get() = listOfNotNull(route?.name, alternativeInUseFrom?.let { strings.get(R.string.alternatives_name_via, it) }).joinToString(" ")
 
     /**
      * Saves the trip on screen - the saved legs up to the change, then the alternative's rides -
@@ -155,12 +157,12 @@ class EstimateViewModel(
                 val saved = routeRepository.saveRoute(estimationRepository.withEndpointWalks(draft))
                 val unmatched = gtfsSyncRepository.importCandidatesFor(saved.legs)
                 savedAlternativeMessage = if (unmatched.isEmpty()) {
-                    "Saved as \"${saved.name}\" in your routes."
+                    strings.get(R.string.alternatives_saved, saved.name)
                 } else {
-                    "Saved as \"${saved.name}\", but these lines aren't in the timetable: ${unmatched.joinToString(", ")}."
+                    strings.get(R.string.alternatives_saved_unmatched, saved.name, unmatched.joinToString(", "))
                 }
             } catch (e: Exception) {
-                savedAlternativeMessage = "Couldn't save: ${e.message ?: e::class.simpleName}"
+                savedAlternativeMessage = strings.get(R.string.alternatives_save_failed, e.message ?: e::class.simpleName.orEmpty())
             } finally {
                 isSavingAlternative = false
             }

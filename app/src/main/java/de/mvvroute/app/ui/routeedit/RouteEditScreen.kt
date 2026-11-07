@@ -83,6 +83,7 @@ fun RouteEditScreen(
             endpointWalks = { route -> container.estimationRepository.withEndpointWalks(route) },
             savedPlaceRepository = container.savedPlaceRepository,
             replanOnOpen = replan,
+            strings = container.strings,
         )
     }
 

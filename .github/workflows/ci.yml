@@ -33,7 +33,7 @@ jobs:
       # (what we actually need from it) and install the specific platform/build-tools version
       # separately below, once sdkmanager is on PATH.
       - name: Set up Android SDK
-        uses: android-actions/setup-android@v3
+        uses: android-actions/setup-android@v4
         with:
           packages: "platform-tools"
 

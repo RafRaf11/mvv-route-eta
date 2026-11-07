@@ -339,11 +339,16 @@ class EstimateViewModel(
 
     private var estimateJob: Job? = null
 
+    /** Legs whose line ends soon or hardly runs on some days - shown with "Plan again". */
+    var serviceNotices by mutableStateOf<List<de.mvvroute.app.domain.model.LegServiceNotice>>(emptyList())
+        private set
+
     init {
         viewModelScope.launch {
             route = routeRepository.getRoute(routeId)
             lineColors = gtfsSyncRepository.lineColors()
             estimateNow()
+            route?.let { current -> launch { serviceNotices = runCatching { estimationRepository.serviceNotices(current) }.getOrDefault(emptyList()) } }
             route?.let { refreshEndpointWalks(it) }
         }
     }

@@ -45,6 +45,8 @@ class RouteEditViewModel(
     /** Works out the walks to and from the route's addresses before it's saved. */
     private val endpointWalks: suspend (PreferredRoute) -> PreferredRoute = { it },
     private val savedPlaceRepository: SavedPlaceRepository? = null,
+    /** Opened from "Plan again": fill the planner with this route's ends and search at once. */
+    private val replanOnOpen: Boolean = false,
 ) : ViewModel() {
 
     var routeName by mutableStateOf("")
@@ -113,6 +115,7 @@ class RouteEditViewModel(
                         },
                     )
                     for (leg in legs) loadAvailableLines(leg)
+                    if (replanOnOpen) planAgain(route)
                 }
                 isLoading = false
             }
@@ -453,6 +456,21 @@ class RouteEditViewModel(
                         "reached. Check the connection, or pick stations instead."
             }
         }
+    }
+
+    /**
+     * Plans [route]'s trip afresh: from its start address (or first stop) to its finish address
+     * (or last stop). The found legs replace the old ones once one is picked; saving keeps the
+     * route's name, favourite and alerts.
+     */
+    private fun planAgain(route: PreferredRoute) {
+        val first = route.legs.firstOrNull() ?: return
+        val last = route.legs.last()
+        val origin = route.start?.let { PlanPlace.Address(it) } ?: PlanPlace.Station(first.boardStopId, first.boardStopName)
+        val destination = route.finish?.let { PlanPlace.Address(it) } ?: PlanPlace.Station(last.alightStopId, last.alightStopName)
+        selectPlanOrigin(origin)
+        selectPlanDestination(destination)
+        findFastestRoute()
     }
 
     /** True while Earlier/Later is fetching more options. */

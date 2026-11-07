@@ -1,0 +1,89 @@
+package de.mvvroute.app.domain
+
+import de.mvvroute.app.domain.model.CalendarRule
+import de.mvvroute.app.domain.model.GtfsTime
+import de.mvvroute.app.domain.model.Leg
+import de.mvvroute.app.domain.model.LegTripCandidate
+import de.mvvroute.app.domain.model.RouteHealth
+import de.mvvroute.app.domain.model.ServiceCalendar
+import java.time.DayOfWeek
+import java.time.DayOfWeek.FRIDAY
+import java.time.DayOfWeek.MONDAY
+import java.time.DayOfWeek.SATURDAY
+import java.time.DayOfWeek.SUNDAY
+import java.time.DayOfWeek.THURSDAY
+import java.time.DayOfWeek.TUESDAY
+import java.time.DayOfWeek.WEDNESDAY
+import java.time.LocalDate
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertTrue
+import org.junit.Test
+
+/**
+ * Modelled on the real November 2026 timetable: line "U", a shuttle Goetheplatz - Implerstraße,
+ * runs all day Mon-Thu and Sundays until 26 Nov, and only a handful of trips on Fri/Sat.
+ */
+class RouteHealthTest {
+    private fun date(day: Int, month: Int = 11) = LocalDate.of(2026, month, day)
+    private val today = date(7) // a Saturday
+    private val everyDay = DayOfWeek.entries.toSet()
+
+    private val calendar = ServiceCalendar(
+        listOf(
+            CalendarRule("u-weekdays", setOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY), date(2), date(26)),
+            CalendarRule("u-sundays", setOf(SUNDAY), date(1), date(22)),
+            CalendarRule("u-frsa", setOf(FRIDAY, SATURDAY), date(6), date(21)),
+            CalendarRule("u6-daily", everyDay, date(1), date(14, 12)),
+            CalendarRule("bus-weekdays", setOf(MONDAY, TUESDAY, WEDNESDAY, THURSDAY, FRIDAY), date(1), date(14, 12)),
+        ),
+        emptyList(),
+    )
+
+    private fun trips(serviceId: String, count: Int) = (0 until count).map {
+        LegTripCandidate("$serviceId-$it", serviceId, "", GtfsTime(8 * 3600 + it * 300), GtfsTime(8 * 3600 + it * 300 + 120))
+    }
+
+    private val u6 = Leg(id = 1, boardStopId = "a", boardStopName = "Alte Heide", lineShortName = "U6", alightStopId = "g", alightStopName = "Goetheplatz")
+    private val shuttle = Leg(id = 2, boardStopId = "g", boardStopName = "Goetheplatz", lineShortName = "U", alightStopId = "i", alightStopName = "Implerstraße")
+    private val bus = Leg(id = 3, boardStopId = "k", boardStopName = "Klinikum Großhadern", lineShortName = "266", alightStopId = "m", alightStopName = "Martinsried")
+
+    private val candidates = mapOf(
+        u6 to trips("u6-daily", 100),
+        shuttle to trips("u-weekdays", 200) + trips("u-sundays", 200) + trips("u-frsa", 6),
+        bus to trips("bus-weekdays", 40),
+    )
+
+    @Test
+    fun `the shuttle is reported as ending and thin on Fridays and Saturdays`() {
+        val notices = RouteHealth.check(listOf(u6, shuttle), candidates, calendar, today)
+        val notice = notices.single()
+        assertEquals(1, notice.legIndex)
+        assertEquals("U", notice.line)
+        assertEquals(date(26), notice.endsOn)
+        assertEquals(listOf(date(7), date(13)), notice.thinDays) // today (Sat) and next Friday
+    }
+
+    @Test
+    fun `a line running every day until the timetable ends says nothing`() {
+        assertTrue(RouteHealth.check(listOf(u6), candidates, calendar, today).isEmpty())
+    }
+
+    @Test
+    fun `a bus without weekend service is thin at the weekend but doesn't end`() {
+        val notice = RouteHealth.check(listOf(bus), candidates, calendar, today).single()
+        assertNull(notice.endsOn)
+        assertEquals(listOf(date(7), date(8)), notice.thinDays)
+    }
+
+    @Test
+    fun `a leg with no trips left is said to have none`() {
+        val notice = RouteHealth.check(listOf(shuttle), candidates, calendar, date(1, 12)).single()
+        assertTrue(notice.noTrips)
+    }
+
+    @Test
+    fun `no timetable, no notices`() {
+        assertTrue(RouteHealth.check(listOf(u6), candidates, ServiceCalendar(emptyList(), emptyList()), today).isEmpty())
+    }
+}

@@ -192,6 +192,12 @@
     <string name="alternatives_failed">Couldn\'t reach MVG\'s journey planner. Try again in a moment.</string>
     <string name="alternatives_none">No other connections found.</string>
     <string name="alternatives_cancelled">cancelled</string>
+    <string name="service_notice_leg">Line %1$s (%2$s – %3$s)</string>
+    <string name="service_notice_ends">runs only until %1$s</string>
+    <string name="service_notice_no_trips">has no more trips in the timetable</string>
+    <string name="service_notice_thin">hardly runs on %1$s</string>
+    <string name="service_notice_no_connection">No connection found for this route. The timetable may have changed.</string>
+    <string name="service_notice_plan_again">Plan again</string>
     <string name="alternatives_use">Use for this trip</string>
     <string name="alternatives_in_use">Following an alternative from %1$s, for this trip only.</string>
     <string name="alternatives_back">Back to saved route</string>

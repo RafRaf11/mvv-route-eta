@@ -35,7 +35,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 183 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 188 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus a debug build on every push.
 
 ## 1. Still to verify on a device
@@ -45,7 +45,7 @@ plus a debug build on every push.
 - [ ] Locate button: permission prompt, blue dot, recentre; message when no fix is available
 - [ ] Share sheet and calendar hand-off
 - [ ] Dark / light / system toggle, including status- and navigation-bar icon contrast
-- [ ] Pinning: star in the list and on the estimate screen; pinned routes sort first
+- [x] Pinning: star in the list and on the estimate screen; pinned routes sort first
 - [ ] Departure alert: permission prompt, notification on time, moves later when delayed,
       "connection changed" when a later leg is a different trip, survives a reboot
 - [x] Widget: shows the first pinned route, refresh button, rolls on after departure,
@@ -67,15 +67,16 @@ plus a debug build on every push.
 - [x] Estimate: "Leave ... by", "At ..." and door-to-door time in the summary
 - [x] Map: both address walks and markers, each walk touching the end of its line
 - [x] Estimate: walk rows above the first and below the last leg
-- [ ] Alert with a start address fires N min before *leaving home*; widget shows "Leave HH:mm"
+- [x] Widget shows "Leave HH:mm" for a route with a start address
+- [ ] Alert with a start address fires N min before *leaving home*
 - [ ] Postcodes: "Hauptstraße 1, 85748" finds the Garching one; suggestions show postcode and
       town; a newly saved place's address includes the postcode
-- [ ] Saved places: "Save as a place…" under a chosen address; typing "Home" offers it first in
+- [x] Saved places: "Save as a place…" under a chosen address; typing "Home" offers it first in
       the address fields and "Find fastest route"; Settings lists, adds and deletes them;
       existing routes survive the schema 6 -> 7 upgrade
 - [ ] Repeating alert: pick Weekdays, the toast names the first day/time; it fires on the next
       chosen day, and again the day after; the dialog shows "Repeating alert: every Mon–Fri ..."
-- [ ] Widget countdown: "Leave in mm:ss" / "Departs in mm:ss" ticks in both widgets and hides
+- [x] Widget countdown: "Leave in mm:ss" / "Departs in mm:ss" ticks in both widgets and hides
       once the time has passed
 - [ ] Alternative: "Use for this trip" replaces the legs from that change, with the banner;
       "Back to saved route", Refresh, Earlier and Later return to the saved route
@@ -83,6 +84,9 @@ plus a debug build on every push.
       duplicate; after deleting a route, Import brings it back with its pin and addresses
 - [ ] Release build (`app-release.apk`, ~4.5 MB) installs over the debug one and keeps routes;
       every screen opens (it's minified, so a missing keep rule would crash on first use)
+- [ ] Route health: "Home to Work" (with the "U" shuttle) shows "Line U (Goetheplatz –
+      Implerstraße) runs only until 26 Nov · hardly runs on ..."; "Plan again" opens the editor
+      with Home and Work filled in and the search running; saving keeps the favourite
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
 ## 2. Open work, roughly by value
@@ -279,6 +283,19 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **Backup** (`data/backup/`): JSON with a `format` name and `version`; ids and timetable
   matches are left out and rebuilt. Import adds, skipping routes with the same name and legs and
   places with the same name and coordinates. A newer `version` is refused.
+
+### Route health
+- **Temporary lines**: the MVV feed has lines that exist only for a while, e.g. "U", a
+  construction shuttle Goetheplatz - Implerstraße (Mon-Thu and Sundays until 26 Nov 2026, a few
+  trips Fri/Sat). The planner happily builds them into a route ("U6 › U › U6"), which then stops
+  working. `RouteHealth.check` (pure, tested) looks at each saved leg's stored trips against the
+  service calendar: a last trip clearly before the feed ends (within 60 days) -> "runs only
+  until 26 Nov"; a day in the coming week with under a quarter of the busiest day's trips ->
+  "hardly runs on Sat"; nothing left -> "no more trips". The estimate shows these with "Plan
+  again", which also appears when a route finds no connection.
+- **Plan again** opens the editor (`routeEdit/{id}?replan=true`) with the planner set to the
+  route's start address or first stop and finish address or last stop, and searches at once.
+  Saving keeps the route's id, so its favourite and alerts stay.
 
 ### Other
 - **Location is read only when the locate button is tapped**, via the platform

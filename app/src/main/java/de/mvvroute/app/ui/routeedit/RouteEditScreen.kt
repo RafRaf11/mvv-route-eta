@@ -68,6 +68,7 @@ private val optionTimeFormatter = DateTimeFormatter.ofPattern("HH:mm")
 @Composable
 fun RouteEditScreen(
     routeId: Long?,
+    replan: Boolean = false,
     onDone: () -> Unit,
     onBack: () -> Unit,
     onGoToSettings: () -> Unit,
@@ -81,6 +82,7 @@ fun RouteEditScreen(
             container.routePlanningRepository,
             endpointWalks = { route -> container.estimationRepository.withEndpointWalks(route) },
             savedPlaceRepository = container.savedPlaceRepository,
+            replanOnOpen = replan,
         )
     }
 

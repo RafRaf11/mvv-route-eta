@@ -40,9 +40,9 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 
 ## 1. Still to verify on a device
 
-- [ ] Earlier / Later buttons step correctly, including across midnight
-- [ ] A saved "S-Bahn" route shows different S lines and their live delays
-- [ ] Locate button: permission prompt, blue dot, recentre; message when no fix is available
+- [x] Earlier / Later buttons step correctly, including across midnight
+- [x] A saved "S-Bahn" route shows different S lines and their live delays
+- [x] Locate button: permission prompt, blue dot, recentre; message when no fix is available
 - [ ] Share sheet hand-off
 - [x] Calendar hand-off
 - [x] Dark / light / system toggle, including status- and navigation-bar icon contrast
@@ -83,24 +83,24 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
       "Back to saved route", Refresh, Earlier and Later return to the saved route
 - [x] Backup: Export saves a .json file; Import into the same app skips everything as a
       duplicate; after deleting a route, Import brings it back with its pin and addresses
-- [ ] Release build (`app-release.apk`, ~4.5 MB) installs over the debug one and keeps routes;
+- [x] Release build (`app-release.apk`, ~4.5 MB) installs over the debug one and keeps routes;
       every screen opens (it's minified, so a missing keep rule would crash on first use)
 - [ ] Route health: "Home to Work" (with the "U" shuttle) shows "Line U (Goetheplatz –
       Implerstraße) runs only until 26 Nov · hardly runs on ..."; "Plan again" opens the editor
       with Home and Work filled in and the search running; saving keeps the favourite
 - [ ] Walking pace: Slow makes "Leave by" earlier and walks longer; widgets follow
-- [ ] "From here": after it, the estimate only offers trains reachable from your position
-- [ ] Alternative "Save as route": the new route appears in the list with the alternative's
+- [x] "From here": after it, the estimate only offers trains reachable from your position
+- [x] Alternative "Save as route": the new route appears in the list with the alternative's
       legs and the same addresses; the old route is unchanged
 - [ ] Weekday-only buses no longer show "hardly runs on Sat, Sun"
-- [ ] Language: Settings > Language > Deutsch switches every screen, the widgets and alerts;
+- [x] Language: Settings > Language > Deutsch switches every screen, the widgets and alerts;
       System follows the phone again; the phone's App languages settings show the same choice
 - [ ] German texts read naturally (spot-check estimate, editor, alerts, widgets)
 - [x] Route list: swipe right edits, swipe left deletes with Undo
-- [ ] Route list: drag ≡ to reorder within favourites / the others; the order stays
-- [ ] Long-press the app icon: a shortcut per favourite, opening that route
-- [ ] Dark map in dark mode looks right (water blue, labels readable); Settings switch turns it off
-- [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
+- [x] Route list: drag ≡ to reorder within favourites / the others; the order stays
+- [x] Long-press the app icon: a shortcut per favourite, opening that route
+- [x] Dark map in dark mode looks right (water blue, labels readable); Settings switch turns it off
+- [x] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on an emulator - now runs in CI
 
 ## 2. Open work, roughly by value
 

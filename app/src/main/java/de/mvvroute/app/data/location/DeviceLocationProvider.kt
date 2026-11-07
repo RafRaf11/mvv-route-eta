@@ -44,7 +44,13 @@ class DeviceLocationProvider(private val context: Context) {
         if (!hasPermission()) return null
         val manager = context.getSystemService(Context.LOCATION_SERVICE) as? LocationManager ?: return lastKnownLocation()
         if (android.os.Build.VERSION.SDK_INT < android.os.Build.VERSION_CODES.R) return lastKnownLocation()
-        val provider = listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        // The fused provider only exists from Android 12 (API 31); on 11 start with GPS.
+        val candidates = if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.S) {
+            listOf(LocationManager.FUSED_PROVIDER, LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        } else {
+            listOf(LocationManager.GPS_PROVIDER, LocationManager.NETWORK_PROVIDER)
+        }
+        val provider = candidates
             .firstOrNull { runCatching { manager.isProviderEnabled(it) }.getOrDefault(false) }
             ?: return lastKnownLocation()
         val fresh = kotlinx.coroutines.withTimeoutOrNull(timeoutMillis) {

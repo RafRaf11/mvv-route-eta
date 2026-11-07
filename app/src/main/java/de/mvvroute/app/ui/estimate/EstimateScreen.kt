@@ -60,6 +60,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.draw.rotate
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDecoration
 import androidx.compose.ui.unit.dp
@@ -426,7 +427,11 @@ internal fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetai
 
             RailRow(lineColor, lineAbove = true, lineBelow = true, dot = RailDot.NONE) {
                 val summary = if (stopDetail != null) {
-                    stringResource(R.string.estimate_leg_stops_and_duration, stopDetail.stopsTravelled, durationMinutes)
+                    stringResource(
+                        R.string.estimate_leg_stops_and_duration,
+                        pluralStringResource(R.plurals.estimate_leg_stops, stopDetail.stopsTravelled, stopDetail.stopsTravelled),
+                        durationMinutes,
+                    )
                 } else {
                     stringResource(R.string.estimate_leg_duration_only, durationMinutes)
                 }

@@ -142,11 +142,10 @@ internal fun DepartureAlertDialog(
     val choose: (Int) -> Unit = { lead ->
         if (de.mvvroute.app.alerts.DepartureNotifications.canPost(context)) {
             confirm(lead)
-        } else if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.TIRAMISU) {
+        } else {
+            // canPost is always true below Android 13, so this is 13+ with the permission missing.
             pendingLead = lead
             permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
-        } else {
-            confirm(lead)
         }
     }
 

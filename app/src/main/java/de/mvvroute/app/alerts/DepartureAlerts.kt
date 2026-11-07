@@ -1,5 +1,6 @@
 package de.mvvroute.app.alerts
 
+import androidx.core.content.edit
 import android.Manifest
 import android.app.AlarmManager
 import android.app.NotificationChannel
@@ -70,7 +71,7 @@ class DepartureAlertStore(private val context: Context) {
     /** The lead time last picked, offered first next time. */
     var lastLeadMinutes: Int
         get() = prefs.getInt(KEY_LAST_LEAD, 10)
-        set(value) = prefs.edit().putInt(KEY_LAST_LEAD, value).apply()
+        set(value) = prefs.edit { putInt(KEY_LAST_LEAD, value) }
 
     fun alertFor(routeId: Long): DepartureAlert? = _alerts.value.firstOrNull { it.routeId == routeId }
 
@@ -126,7 +127,7 @@ class DepartureAlertStore(private val context: Context) {
             .getOrDefault(emptyList())
 
     private fun write(alerts: List<DepartureAlert>) {
-        prefs.edit().putString(KEY_ALERTS, json.encodeToString(alerts)).apply()
+        prefs.edit { putString(KEY_ALERTS, json.encodeToString(alerts)) }
         _alerts.value = alerts
     }
 

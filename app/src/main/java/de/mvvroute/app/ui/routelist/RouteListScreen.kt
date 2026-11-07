@@ -329,6 +329,8 @@ private fun LineBadges(route: PreferredRoute, lineColors: Map<String, String>, m
  * don't depend on the swipe.
  */
 @OptIn(ExperimentalMaterial3Api::class)
+// dragHandle is a second Modifier for the ≡ handle only; `modifier` is the row's own.
+@Suppress("ModifierParameter")
 @Composable
 private fun RouteRow(
     route: PreferredRoute,

@@ -1,5 +1,6 @@
 package de.mvvroute.app.data.preferences
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -24,7 +25,7 @@ class RecentRoutePreferences(context: Context) {
 
     fun markOpened(routeId: Long) {
         val updated = (listOf(routeId) + _recentRouteIds.value.filter { it != routeId }).take(MAX_RECENTS)
-        prefs.edit().putString(KEY_RECENTS, updated.joinToString(",")).apply()
+        prefs.edit { putString(KEY_RECENTS, updated.joinToString(",")) }
         _recentRouteIds.value = updated
     }
 

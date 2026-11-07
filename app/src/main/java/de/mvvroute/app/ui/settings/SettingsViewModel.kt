@@ -80,7 +80,11 @@ class SettingsViewModel(
             val summary = repository.importJson(text)
             widgetUpdater()
             listOfNotNull(
-                strings.get(R.string.settings_backup_imported, summary.routesAdded, summary.placesAdded),
+                strings.get(
+                    R.string.settings_backup_imported,
+                    strings.quantity(R.plurals.settings_backup_routes, summary.routesAdded),
+                    strings.quantity(R.plurals.settings_backup_places, summary.placesAdded),
+                ),
                 summary.routesSkipped.takeIf { it > 0 }?.let { strings.get(R.string.settings_backup_skipped, it) },
                 summary.unmatchedLines.takeIf { it.isNotEmpty() }
                     ?.let { strings.get(R.string.settings_backup_unmatched, it.joinToString(", ")) },

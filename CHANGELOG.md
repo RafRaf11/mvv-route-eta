@@ -194,6 +194,8 @@ optionally adjusted with live delay data.
 37. **Fix**: a crash opening the route editor (state written before it existed).
 38. **Reorder, shortcuts, dark map**: drag routes by their handle; long-press the app icon for a
     shortcut to each favourite; a dark map in dark mode, switchable in Settings.
+39. **No calendar button**: the estimate screen's "Add to calendar" action is removed; Share
+    remains for sending the journey elsewhere.
 
 ## Known limitations (be aware of these)
 

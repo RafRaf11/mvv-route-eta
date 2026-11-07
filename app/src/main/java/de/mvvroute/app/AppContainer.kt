@@ -79,6 +79,13 @@ class MvvRouteApplication : Application() {
             de.mvvroute.app.widget.RouteWidgetUpdater.schedulePeriodic(this)
         }
 
+        // Long-press the app icon: a shortcut per favourite, kept in step with the routes.
+        kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Default).launch {
+            container.routeRepository.observeRoutes().collect { routes ->
+                de.mvvroute.app.shortcuts.FavouriteShortcuts.update(this@MvvRouteApplication, routes)
+            }
+        }
+
         // One pass over the timetable builds an index that makes every later trip lookup instant;
         // doing it now means saving a route or opening its stops never has to wait for it.
         kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.IO).launch {

@@ -120,14 +120,6 @@ class LiveTripTracker(private val context: Context) {
                         .setColor(if (s is TripProgress.Ride) ride else idle)
                 },
             )
-            .setProgressPoints(
-                // A dot where each ride ends: the changes and the final stop.
-                progress.stages.runningFold(0) { acc, s -> acc + TripProgress.minutesBetween(s.start, s.end).coerceAtLeast(1) }
-                    .drop(1)
-                    .zip(progress.stages)
-                    .filter { (_, s) -> s is TripProgress.Ride }
-                    .map { (at, _) -> NotificationCompat.ProgressStyle.Point(at).setColor(ride) },
-            )
             .setProgress(progress.elapsedMinutes(now))
 
         val open = PendingIntent.getActivity(

@@ -211,7 +211,7 @@ optionally adjusted with live delay data.
 
 44. **Android 17 / Live Updates**: targets Android 17 (targetSdk 37). New train button on the
     estimate screen ("Follow this trip live") posts an ongoing notification with a segmented
-    progress bar (walks and waits grey, rides blue, a dot at each change), "change to U3 at Hbf in
+    progress bar (walks and waits grey, rides blue), "change to U3 at Hbf in
     4 min"-style text and a minutes chip; Android 16+ promotes it to a Live Update (status bar
     chip, lock screen). Refreshed with live data every minute by an exact alarm, re-armed after a
     reboot, removed 2 min after arrival or via its Stop button. Logic in `TripProgress` (tested),

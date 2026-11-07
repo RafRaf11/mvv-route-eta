@@ -89,6 +89,14 @@ class RouteEditViewModel(
     var selectedPlanOption by mutableStateOf<Int?>(null)
     var lineColors by mutableStateOf<Map<String, String>>(emptyMap())
 
+    /**
+     * The saved places, to tell whether a chosen address is one already. Declared before `init`:
+     * the collector started there can deliver at once (Main.immediate), and a state declared
+     * further down wouldn't exist yet - a crash when opening the editor.
+     */
+    var savedPlaces by mutableStateOf<List<SavedPlace>>(emptyList())
+        private set
+
     init {
         savedPlaceRepository?.let { repository ->
             viewModelScope.launch { repository.observe().collect { savedPlaces = it } }
@@ -306,10 +314,6 @@ class RouteEditViewModel(
             delay(ADDRESS_SEARCH_DEBOUNCE_MILLIS)
             publish(stopSearchRepository.searchAddressSuggestions(query))
         }
-
-    /** The saved places, to tell whether a chosen address is one already. */
-    var savedPlaces by mutableStateOf<List<SavedPlace>>(emptyList())
-        private set
 
     /** Saves [endpoint] (an address picked from MVG) as a place called [name]. */
     fun saveAsPlace(endpoint: RouteEndpoint, name: String) {

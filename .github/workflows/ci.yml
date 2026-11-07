@@ -59,7 +59,7 @@ jobs:
 
       - name: Upload test and lint results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: unit-test-and-lint-results
           path: |
@@ -109,7 +109,7 @@ jobs:
 
       - name: Upload instrumented test results
         if: always()
-        uses: actions/upload-artifact@v4
+        uses: actions/upload-artifact@v7
         with:
           name: instrumented-test-results
           path: app/build/outputs/androidTest-results/

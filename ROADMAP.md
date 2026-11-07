@@ -105,6 +105,9 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Route list: drag ≡ to reorder within favourites / the others; the order stays
 - [x] Long-press the app icon: a shortcut per favourite, opening that route
 - [x] Dark map in dark mode looks right (water blue, labels readable); Settings switch turns it off
+- [ ] targetSdk 37: alerts, both widgets, location and the share sheet still work on Android 17
+- [ ] Live trip: the train button asks for notifications, shows a Live Update chip in the status
+      bar and on the lock screen, text and bar move each minute, Stop and arrival remove it
 - [x] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on an emulator - now runs in CI
 
 ## 2. Open work, roughly by value
@@ -117,11 +120,8 @@ legs when MVG says you stay on board, and UI tests on the JVM. Nothing is planne
 device checks above.
 
 Optional follow-ups, none started:
-- **targetSdk 37** (lint's last real warning): the app targets 36. Raising it changes how
-  Android treats the app, so do it on its own and check alerts, widgets and location on a phone.
 - **Split `EstimationRepository`** (~1,000 lines, one class). Add tests for it first.
-- Feature ideas: an ongoing notification while travelling ("change at Hbf in 3 min,
-  platform 2"), showing how old the downloaded timetable is, accessibility labels on line badges.
+- Feature ideas: platform numbers in the live trip notification, showing how old the downloaded timetable is, accessibility labels on line badges.
 
 ### Not buildable with the data available
 

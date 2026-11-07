@@ -272,4 +272,19 @@
     <string name="settings_dark_map_description">Darkens the map while the app is dark, so it doesn\'t glare at night.</string>
     <string name="routes_move_up">Move up</string>
     <string name="routes_move_down">Move down</string>
+    <string name="live_channel_name">Trip in progress</string>
+    <string name="live_channel_description">A live progress bar while you follow a trip</string>
+    <string name="live_follow_cd">Follow this trip live</string>
+    <string name="live_stop_cd">Stop following this trip</string>
+    <string name="live_stop">Stop</string>
+    <string name="live_started">Following the trip in your notifications</string>
+    <string name="live_permission_denied">Notifications are off, so the trip can\'t be shown</string>
+    <string name="live_walk_to_stop">Walk to %1$s · %2$s departs in %3$d min</string>
+    <string name="live_before_start">%1$s to %2$s departs in %3$d min</string>
+    <string name="live_ride_change">%1$s to %2$s · change to %3$s at %4$s in %5$d min</string>
+    <string name="live_ride_last">%1$s to %2$s · arrive at %3$s in %4$d min</string>
+    <string name="live_change">Change at %1$s · %2$s departs in %3$d min</string>
+    <string name="live_walk_to_door">Walk to %1$s · there in %2$d min</string>
+    <string name="live_arrives">Arrive %1$s</string>
+    <string name="live_minutes_chip">%1$d min</string>
 </resources>

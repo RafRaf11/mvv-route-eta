@@ -50,6 +50,7 @@ import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.mutableIntStateOf
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
@@ -169,6 +170,9 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
                                 contentDescription = stringResource(R.string.alert_set_cd),
                             )
                         }
+                    }
+                    if (successResult != null) {
+                        LiveTripButton(viewModel.route?.id, successResult.estimate)
                     }
                     // Only offer sharing once there's an actual itinerary to describe.
                     if (successResult != null) {
@@ -1020,5 +1024,40 @@ internal fun WalkFromHereCard(estimate: RouteEstimate) {
                 },
             ) { Text(stringResource(if (walk == null) R.string.walk_from_here_button else R.string.walk_update_button)) }
         }
+    }
+}
+
+/** Starts or stops following the shown connection in an ongoing Live Update notification. */
+@Composable
+private fun LiveTripButton(routeId: Long?, estimate: de.mvvroute.app.domain.model.RouteEstimate) {
+    val context = LocalContext.current
+    val tracker = (context.applicationContext as de.mvvroute.app.MvvRouteApplication).container.liveTripTracker
+    val followed by tracker.followedRouteId.collectAsState()
+    val following = routeId != null && followed == routeId
+    val started = stringResource(R.string.live_started)
+    val denied = stringResource(R.string.live_permission_denied)
+    val start = {
+        tracker.start(estimate)
+        android.widget.Toast.makeText(context, started, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    val permissionLauncher = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.RequestPermission(),
+    ) { granted ->
+        if (granted) start() else android.widget.Toast.makeText(context, denied, android.widget.Toast.LENGTH_SHORT).show()
+    }
+    IconButton(
+        onClick = {
+            when {
+                following -> tracker.stop()
+                de.mvvroute.app.alerts.DepartureNotifications.canPost(context) -> start()
+                else -> permissionLauncher.launch(android.Manifest.permission.POST_NOTIFICATIONS)
+            }
+        },
+    ) {
+        Icon(
+            painterResource(R.drawable.ic_live_trip),
+            contentDescription = stringResource(if (following) R.string.live_stop_cd else R.string.live_follow_cd),
+            tint = if (following) MaterialTheme.colorScheme.tertiary else MaterialTheme.colorScheme.primary,
+        )
     }
 }

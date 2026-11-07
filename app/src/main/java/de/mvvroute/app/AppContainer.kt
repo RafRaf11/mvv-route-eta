@@ -59,6 +59,7 @@ class AppContainer(private val application: Application) {
     val walkingPreferences = de.mvvroute.app.data.preferences.WalkingPreferences(application)
     val recentRoutePreferences = RecentRoutePreferences(application)
     val departureAlertStore = de.mvvroute.app.alerts.DepartureAlertStore(application)
+    val liveTripTracker = de.mvvroute.app.alerts.LiveTripTracker(application)
 
     /** Refreshes the home-screen widget, e.g. after the favourite changes. */
     val widgetUpdater: () -> Unit = { de.mvvroute.app.widget.RouteWidgetUpdater.requestUpdate(application) }
@@ -77,6 +78,10 @@ class MvvRouteApplication : Application() {
         container = AppContainer(this)
         // Alarms are dropped when the app is force-stopped; re-arm pending departure alerts.
         runCatching { container.departureAlertStore.rescheduleAll() }
+        // Pick up a trip being followed (the minute tick is lost on force-stop).
+        if (container.liveTripTracker.followedRouteId.value != null) {
+            sendBroadcast(android.content.Intent(this, de.mvvroute.app.alerts.LiveTripReceiver::class.java).setAction(de.mvvroute.app.alerts.LiveTripTracker.ACTION_TICK))
+        }
         // Keep the widget's background refresh scheduled while one is on the home screen.
         if (de.mvvroute.app.widget.RouteWidgetUpdater.hasWidgets(this)) {
             de.mvvroute.app.widget.RouteWidgetUpdater.schedulePeriodic(this)

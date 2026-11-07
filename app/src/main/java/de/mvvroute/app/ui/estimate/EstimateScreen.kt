@@ -639,7 +639,7 @@ internal fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, S
                     if (index > 0) {
                         Icon(
                             painter = painterResource(R.drawable.ic_walk),
-                            contentDescription = null,
+                            contentDescription = stringResource(R.string.cd_change),
                             tint = MaterialTheme.colorScheme.onPrimaryContainer,
                             modifier = Modifier.size(16.dp),
                         )

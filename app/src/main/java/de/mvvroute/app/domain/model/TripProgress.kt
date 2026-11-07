@@ -26,10 +26,19 @@ data class TripProgress(val stages: List<Stage>) {
         val alightStopName: String,
         /** The next leg's line, or null on the last leg. */
         val nextLine: String?,
+        /** Index of this leg in the estimate. */
+        val legIndex: Int = 0,
     ) : Stage
 
     /** Waiting at [stopName] for [line] to leave. */
-    data class Change(override val start: LocalDateTime, override val end: LocalDateTime, val line: String, val stopName: String) : Stage
+    data class Change(
+        override val start: LocalDateTime,
+        override val end: LocalDateTime,
+        val line: String,
+        val stopName: String,
+        /** Index of the leg being waited for. */
+        val legIndex: Int = 0,
+    ) : Stage
 
     /** Walking from the last stop to the finish address. */
     data class WalkToDoor(override val start: LocalDateTime, override val end: LocalDateTime, val placeName: String) : Stage
@@ -73,9 +82,10 @@ data class TripProgress(val stages: List<Stage>) {
                     headsign = leg.headsign,
                     alightStopName = leg.leg.alightStopName,
                     nextLine = next?.leg?.lineShortName,
+                    legIndex = i,
                 )
                 if (next != null && next.effectiveDeparture.isAfter(stages.last().end)) {
-                    stages += Change(stages.last().end, next.effectiveDeparture, next.leg.lineShortName, next.leg.boardStopName)
+                    stages += Change(stages.last().end, next.effectiveDeparture, next.leg.lineShortName, next.leg.boardStopName, i + 1)
                 }
             }
             val finish = estimate.route.finish

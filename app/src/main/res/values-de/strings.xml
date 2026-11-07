@@ -297,4 +297,11 @@
         <item quantity="one">Vor %1$d Tag heruntergeladen.</item>
         <item quantity="other">Vor %1$d Tagen heruntergeladen.</item>
     </plurals>
+    <string name="line_kind_sbahn">S-Bahn %1$s</string>
+    <string name="line_kind_ubahn">U-Bahn %1$s</string>
+    <string name="line_kind_tram">Tram %1$s</string>
+    <string name="line_kind_bus">Bus %1$s</string>
+    <string name="line_kind_other">Linie %1$s</string>
+    <string name="cd_change">dann</string>
+    <string name="live_with_platform">%1$s · Gleis %2$s</string>
 </resources>

@@ -25,8 +25,8 @@ has been worked through:
   onward connections from each change, MVG matching tests, minified release build, a pinned
   debug signing key, and no compiler warnings.
 
-- **Start and finish addresses** (partly confirmed on a device: the door-to-door times and the
-  walks on the map): door-to-door estimates from a street address to a street address, see
+- **Start and finish addresses** (confirmed on a device, apart from alerts and the widget with
+  an address): door-to-door estimates from a street address to a street address, see
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
@@ -50,13 +50,13 @@ plus a debug build on every push.
 - [x] Earlier/Later under the route planner's options
 - [x] "From here": location prompt, walking time, "leave by", walk drawn on the map
 - [x] "Find alternative onward connection" under each change
-- [ ] Addresses: start/finish fields find "Musterstraße 12" and "Beispielweg 4";
+- [x] Addresses: start/finish fields find "Musterstraße 12" and "Beispielweg 4";
       saving measures the walks; existing routes survive the schema 5 -> 6 upgrade
-- [ ] "Find fastest route" from an address to an address fills in the legs and both addresses;
+- [x] "Find fastest route" from an address to an address fills in the legs and both addresses;
       every planned line name matches the timetable (no "line name wasn't found" on save)
 - [x] Estimate: "Leave ... by", "At ..." and door-to-door time in the summary
 - [x] Map: both address walks and markers, each walk touching the end of its line
-- [ ] Estimate: walk rows above the first and below the last leg
+- [x] Estimate: walk rows above the first and below the last leg
 - [ ] Alert with a start address fires N min before *leaving home*; widget shows "Leave HH:mm"
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 

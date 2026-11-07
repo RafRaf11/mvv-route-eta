@@ -100,7 +100,7 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Route list: drag ≡ to reorder within favourites / the others; the order stays
 - [x] Long-press the app icon: a shortcut per favourite, opening that route
 - [x] Dark map in dark mode looks right (water blue, labels readable); Settings switch turns it off
-- [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
+- [x] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on an emulator - now runs in CI
 
 ## 2. Open work, roughly by value
 

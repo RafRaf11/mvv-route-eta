@@ -150,6 +150,8 @@ class EstimateViewModel(
             } finally {
                 isLoadingWalk = false
             }
+            // Only offer trains that can still be reached on foot from here.
+            if (walkFromHere != null) estimateNow()
         }
     }
 
@@ -353,7 +355,7 @@ class EstimateViewModel(
         }
     }
 
-    fun estimateNow() = runEstimate { route, live -> estimationRepository.estimateNow(route, live) }
+    fun estimateNow() = runEstimate { route, live -> estimationRepository.estimateNow(route, live, walkFromHere?.minutes) }
 
     /** The next connection after the one on screen. */
     fun showLater() {

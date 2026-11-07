@@ -199,11 +199,14 @@ class EstimationRepository(
 
     /**
      * The next connection that can be caught from now - setting off from the start address when
-     * the route has one, so a train that leaves before you could walk there isn't offered.
+     * the route has one, so a train that leaves before you could walk there isn't offered. With
+     * [walkFromHereMinutes] (the walk from the user's position), from there instead.
      */
-    suspend fun estimateNow(route: PreferredRoute, useLiveData: Boolean): RouteEstimateResult {
+    suspend fun estimateNow(route: PreferredRoute, useLiveData: Boolean, walkFromHereMinutes: Int? = null): RouteEstimateResult {
         val (engine, candidatesByLeg) = prepare(route)
-        val earliest = DoorToDoor.earliestAtFirstStop(route, LocalDateTime.now(MUNICH_ZONE))
+        val now = LocalDateTime.now(MUNICH_ZONE)
+        // A walk from where the user actually is beats the saved start address's walk.
+        val earliest = walkFromHereMinutes?.let { now.plusMinutes(it.toLong()) } ?: DoorToDoor.earliestAtFirstStop(route, now)
         return estimateWithLive(engine, route, candidatesByLeg, earliest, useLiveData)
     }
 

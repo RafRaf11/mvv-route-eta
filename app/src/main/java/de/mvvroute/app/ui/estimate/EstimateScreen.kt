@@ -1379,7 +1379,9 @@ private fun WalkFromHereCard(estimate: RouteEstimate) {
         Column(modifier = Modifier.weight(1f).padding(start = 8.dp)) {
             when {
                 walk != null -> {
-                    val leaveBy = estimate.effectiveDeparture.minusMinutes(walk.minutes.toLong())
+                    // The same rule as "leave by" for a start address: the walk plus the boarding buffer.
+                    val buffer = estimate.legEstimates.first().leg.minTransferMinutes
+                    val leaveBy = estimate.effectiveDeparture.minusMinutes((walk.minutes + buffer).toLong())
                     val minutesLeft = Duration.between(LocalDateTime.now(MUNICH_ZONE), leaveBy).toMinutes()
                     Text(
                         if (walk.fromLabel != null) {
@@ -1398,6 +1400,11 @@ private fun WalkFromHereCard(estimate: RouteEstimate) {
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = if (minutesLeft >= 0) MvvOnTime else MaterialTheme.colorScheme.error,
+                    )
+                    Text(
+                        stringResource(R.string.walk_from_here_applied),
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
                     )
                     if (!walk.routed) {
                         Text(

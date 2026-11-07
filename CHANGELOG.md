@@ -169,6 +169,16 @@ optionally adjusted with live delay data.
     longer or hardly runs on some days (e.g. the temporary "U" shuttle Goetheplatz - Implerstraße
     until 26 Nov), and "Plan again" - also shown when no connection is found - re-plans the
     route between the same start and finish.
+26. **Quieter warnings**: lines that keep running but simply don't run at weekends are no longer
+    flagged.
+27. **Walking pace**: Settings > Walking pace (Slow, Relaxed, Normal, Brisk) scales every walk.
+28. **"From here" counts**: after "From here" the estimate only offers trains you can still reach
+    on foot from your position.
+29. **Save an alternative as a route**: "Save as route" in the alternative banner keeps a better
+    detour as a route of its own.
+30. **Database tests**: the repositories are tested against a real in-memory Room database with
+    Robolectric - saved routes with addresses, address walks offline, backup round trip, an
+    estimate built from stored timetable matches, and the temporary-line warning.
 
 ## Known limitations (be aware of these)
 

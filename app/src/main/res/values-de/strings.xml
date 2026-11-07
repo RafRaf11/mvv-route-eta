@@ -249,4 +249,8 @@
     <string name="alternatives_name_via">über %1$s</string>
     <string name="share_leave">Los ab %1$s um %2$s (%3$d Min. Fußweg)</string>
     <string name="share_walk_to">%1$d Min. Fußweg -> %2$s %3$s</string>
+    <string name="settings_language_header">Sprache</string>
+    <string name="settings_language_description">„System“ folgt der Sprache deines Telefons. In den App-Spracheinstellungen des Telefons gibt es dieselbe Auswahl.</string>
+    <string name="settings_language_description_restart">„System“ folgt der Sprache deines Telefons. Widgets und Benachrichtigungen wechseln nach einem Neustart der App.</string>
+    <string name="language_system">System</string>
 </resources>

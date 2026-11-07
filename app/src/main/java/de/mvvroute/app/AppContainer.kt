@@ -64,6 +64,11 @@ class AppContainer(private val application: Application) {
 class MvvRouteApplication : Application() {
     lateinit var container: AppContainer
 
+    // Before Android 13, the language chosen in Settings is applied by wrapping the context.
+    override fun attachBaseContext(base: android.content.Context) {
+        super.attachBaseContext(de.mvvroute.app.data.preferences.AppLocale.wrap(base))
+    }
+
     override fun onCreate() {
         super.onCreate()
         container = AppContainer(this)

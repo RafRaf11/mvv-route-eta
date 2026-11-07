@@ -22,6 +22,10 @@ class MainActivity : ComponentActivity() {
         routeToOpen = intent.routeIdExtra()
     }
 
+    override fun attachBaseContext(newBase: android.content.Context) {
+        super.attachBaseContext(de.mvvroute.app.data.preferences.AppLocale.wrap(newBase))
+    }
+
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) routeToOpen = intent.routeIdExtra()

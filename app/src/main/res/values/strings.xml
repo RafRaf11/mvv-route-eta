@@ -249,4 +249,10 @@
     <string name="alternatives_name_via">via %1$s</string>
     <string name="share_leave">Leave %1$s at %2$s (%3$d min walk)</string>
     <string name="share_walk_to">%1$d min walk -> %2$s %3$s</string>
+    <string name="settings_language_header">Language</string>
+    <string name="settings_language_description">"System" follows your phone\'s language. The phone\'s app-language settings offer the same choice.</string>
+    <string name="settings_language_description_restart">"System" follows your phone\'s language. Widgets and notifications switch after the app restarts.</string>
+    <string name="language_system">System</string>
+    <string name="language_english" translatable="false">English</string>
+    <string name="language_german" translatable="false">Deutsch</string>
 </resources>

@@ -112,6 +112,9 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Settings shows "Downloaded N days ago" under the timetable
 - [ ] A timetable in its last week (or past it) shows a red note in Settings and on the estimate
       screen
+- [ ] Live trip notification shows "· platform N" for the next train (where MVG has platforms)
+- [ ] TalkBack reads line badges as "S-Bahn S1", "Bus 50"
+- [ ] Map, walks and "From here" still work after the `RouteMapRepository` split
 - [x] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on an emulator - now runs in CI
 
 ## 2. Open work, roughly by value
@@ -123,9 +126,7 @@ replacement of MVG's unofficial API, a map tile provider, a German translation a
 legs when MVG says you stay on board, and UI tests on the JVM. Nothing is planned beyond the
 device checks above.
 
-Optional follow-ups, none started:
-- **Split `EstimationRepository`** (~1,000 lines, one class). Add tests for it first.
-- Feature ideas: platform numbers in the live trip notification, accessibility labels on line badges.
+Optional follow-ups: none left; the last ones are done (CHANGELOG 44-46).
 
 ### Not buildable with the data available
 

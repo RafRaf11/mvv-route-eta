@@ -1,5 +1,6 @@
 package de.mvvroute.app.data.preferences
 
+import androidx.core.content.edit
 import android.content.Context
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -26,12 +27,12 @@ class ThemePreferences(context: Context) {
     val darkMap: StateFlow<Boolean> = _darkMap
 
     fun setDarkMap(enabled: Boolean) {
-        prefs.edit().putBoolean(KEY_DARK_MAP, enabled).apply()
+        prefs.edit { putBoolean(KEY_DARK_MAP, enabled) }
         _darkMap.value = enabled
     }
 
     fun setThemeMode(mode: ThemeMode) {
-        prefs.edit().putString(KEY_THEME_MODE, mode.name).apply()
+        prefs.edit { putString(KEY_THEME_MODE, mode.name) }
         _themeMode.value = mode
     }
 

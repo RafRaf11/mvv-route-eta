@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <!-- German translation. app_name stays as it is. -->
 
     <!-- Shared -->
@@ -41,7 +41,11 @@
     <string name="estimate_failure_message">Keine Abfahrt für Teilstrecke %1$d gefunden (%2$s ab %3$s). Vielleicht ist der Fahrplan veraltet, oder Linie bzw. Haltestelle passen nicht zum Fahrplan – siehe Einstellungen.</string>
     <string name="estimate_duration_minutes">%1$d Min.</string>
     <string name="estimate_scheduled_duration">Laut Fahrplan %1$d Min.</string>
-    <string name="estimate_leg_stops_and_duration">%1$d Halte · %2$d Min.</string>
+    <string name="estimate_leg_stops_and_duration">%1$s · %2$d Min.</string>
+    <plurals name="estimate_leg_stops">
+        <item quantity="one">%d Halt</item>
+        <item quantity="other">%d Halte</item>
+    </plurals>
     <string name="estimate_leg_duration_only">%1$d Min.</string>
     <string name="estimate_transfer_change_at">Umstieg in %1$s</string>
     <string name="estimate_transfer_walk_to">Fußweg nach %1$s</string>
@@ -159,7 +163,7 @@
     <string name="widget_choose_no_routes">Noch keine Routen. Lege in der App eine an und füge das Widget dann erneut hinzu.</string>
     <string name="widget_favourites_title">Favoriten</string>
     <string name="widget_favourites_description">Nächste Verbindung aller mit ★ markierten Routen</string>
-    <string name="widget_favourites_more">+%1$d weitere in der App</string>
+    <string name="widget_favourites_more" tools:ignore="PluralsCandidate">+%1$d weitere in der App</string>
     <string name="widget_no_favourite">Markiere eine Route mit ★, um sie hier zu sehen</string>
     <string name="widget_no_connection">Keine Verbindung gefunden</string>
     <string name="widget_leave_by">Los %1$s</string>
@@ -225,8 +229,16 @@
     <string name="route_edit_plan_error_no_more">In dieser Richtung gibt es keine weiteren Verbindungen.</string>
     <string name="route_edit_default_name">%1$s nach %2$s</string>
     <string name="settings_backup_exported">Routen und Orte wurden in der Sicherungsdatei gespeichert.</string>
-    <string name="settings_backup_imported">%1$d Route(n) und %2$d Ort(e) importiert.</string>
-    <string name="settings_backup_skipped">%1$d bereits vorhandene übersprungen.</string>
+    <string name="settings_backup_imported">%1$s und %2$s importiert.</string>
+    <plurals name="settings_backup_routes">
+        <item quantity="one">%d Route</item>
+        <item quantity="other">%d Routen</item>
+    </plurals>
+    <plurals name="settings_backup_places">
+        <item quantity="one">%d Ort</item>
+        <item quantity="other">%d Orte</item>
+    </plurals>
+    <string name="settings_backup_skipped" tools:ignore="PluralsCandidate">%1$d bereits vorhandene übersprungen.</string>
     <string name="settings_backup_unmatched">Nicht im aktuellen Fahrplan: %1$s.</string>
     <string name="settings_backup_not_a_backup">Diese Datei ist keine Sicherung dieser App.</string>
     <string name="settings_backup_newer">Diese Sicherung stammt aus einer neueren Version der App.</string>

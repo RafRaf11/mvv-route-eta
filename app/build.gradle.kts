@@ -92,6 +92,17 @@ android {
         checkDependencies = false
         // Version-bump nags are Dependabot's job, not a build failure.
         disable += setOf("GradleDependency", "NewerVersionAvailable", "AndroidGradlePluginVersion")
+        // Newer-Android attributes (widget previews, per-app language) that older versions
+        // simply ignore - intentional, not a bug.
+        disable += "UnusedAttribute"
+    }
+
+    // The in-app language switch needs both languages in every install, so app bundles must not
+    // split them out by device language.
+    bundle {
+        language {
+            enableSplit = false
+        }
     }
 
     packaging {

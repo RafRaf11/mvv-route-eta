@@ -1,5 +1,8 @@
 package de.mvvroute.app.ui.components
 
+import androidx.core.graphics.drawable.toDrawable
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.toColorInt
 import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
@@ -131,10 +134,10 @@ fun RouteMapView(
             stopMarkers.clear()
             labelsShown[0] = mapView.zoomLevelDouble >= LABEL_MIN_ZOOM
             // Walks between legs: white dots with a dark edge, the official app's footpath style.
-            val density = context.resources.displayMetrics.density
+            val density = mapView.resources.displayMetrics.density
             for (walk in mapData.walks) {
                 val geo = walk.points.map { GeoPoint(it.lat, it.lon) }
-                for ((width, color) in listOf(7f * density to Color.parseColor("#661B2333"), 4.5f * density to Color.WHITE)) {
+                for ((width, color) in listOf(7f * density to "#661B2333".toColorInt(), 4.5f * density to Color.WHITE)) {
                     mapView.overlays.add(
                         Polyline(mapView).apply {
                             setPoints(geo)
@@ -235,13 +238,13 @@ private fun stopDotIcon(context: Context): LabeledStopIcon {
     val radius = 6f * density
     val stroke = 2f * density
     val size = (radius * 2 + 2).toInt()
-    val bitmap = Bitmap.createBitmap(size, size, Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(size, size)
     val canvas = Canvas(bitmap)
     val c = size / 2f
-    canvas.drawCircle(c, c, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF1B2333") })
+    canvas.drawCircle(c, c, radius, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#FF1B2333".toColorInt() })
     canvas.drawCircle(c, c, radius - stroke, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
     return LabeledStopIcon(
-        drawable = BitmapDrawable(context.resources, bitmap).apply { setBounds(0, 0, size, size) },
+        drawable = bitmap.toDrawable(context.resources).apply { setBounds(0, 0, size, size) },
         dotAnchorX = 0.5f,
         dotAnchorY = 0.5f,
     )
@@ -280,21 +283,21 @@ private fun labeledStopIcon(context: Context, label: String): LabeledStopIcon {
     val totalWidth = maxOf(chipWidth, dotDiameter)
     val totalHeight = chipHeight + gapPx + dotDiameter
 
-    val bitmap = Bitmap.createBitmap(totalWidth.toInt().coerceAtLeast(1), totalHeight.toInt().coerceAtLeast(1), Bitmap.Config.ARGB_8888)
+    val bitmap = createBitmap(totalWidth.toInt().coerceAtLeast(1), totalHeight.toInt().coerceAtLeast(1))
     val canvas = Canvas(bitmap)
 
     val chipLeft = (totalWidth - chipWidth) / 2f
-    val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#E61B2333") }
+    val chipPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#E61B2333".toColorInt() }
     canvas.drawRoundRect(RectF(chipLeft, 0f, chipLeft + chipWidth, chipHeight), cornerRadiusPx, cornerRadiusPx, chipPaint)
     canvas.drawText(label, chipLeft + paddingXPx, chipHeight - paddingYPx - fontMetrics.descent, textPaint)
 
     val dotCenterX = totalWidth / 2f
     val dotCenterY = chipHeight + gapPx + dotRadiusPx
-    canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.parseColor("#FF1B2333") })
+    canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = "#FF1B2333".toColorInt() })
     canvas.drawCircle(dotCenterX, dotCenterY, dotRadiusPx - dotStrokePx, Paint(Paint.ANTI_ALIAS_FLAG).apply { color = Color.WHITE })
 
     return LabeledStopIcon(
-        drawable = BitmapDrawable(context.resources, bitmap).apply { setBounds(0, 0, bitmap.width, bitmap.height) },
+        drawable = bitmap.toDrawable(context.resources).apply { setBounds(0, 0, bitmap.width, bitmap.height) },
         dotAnchorX = dotCenterX / totalWidth,
         dotAnchorY = dotCenterY / totalHeight,
     )

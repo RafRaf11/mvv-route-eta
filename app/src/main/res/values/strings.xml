@@ -1,4 +1,4 @@
-<resources>
+<resources xmlns:tools="http://schemas.android.com/tools">
     <string name="app_name" translatable="false">MVV Route ETA</string>
 
     <!-- Shared -->
@@ -41,7 +41,11 @@
     <string name="estimate_failure_message">No upcoming departure found for leg %1$d (%2$s from %3$s). The timetable may be out of date, or the line/stop names don\'t match the GTFS feed - check Settings.</string>
     <string name="estimate_duration_minutes">%1$d min</string>
     <string name="estimate_scheduled_duration">Scheduled would be %1$d min</string>
-    <string name="estimate_leg_stops_and_duration">%1$d stops · %2$d min</string>
+    <string name="estimate_leg_stops_and_duration">%1$s · %2$d min</string>
+    <plurals name="estimate_leg_stops">
+        <item quantity="one">%d stop</item>
+        <item quantity="other">%d stops</item>
+    </plurals>
     <string name="estimate_leg_duration_only">%1$d min</string>
     <string name="estimate_transfer_change_at">Change at %1$s</string>
     <string name="estimate_transfer_walk_to">Walk to %1$s</string>
@@ -159,7 +163,7 @@
     <string name="widget_choose_no_routes">No routes yet. Create one in the app, then add the widget again.</string>
     <string name="widget_favourites_title">Favourites</string>
     <string name="widget_favourites_description">Next connection of every route you pinned with ★</string>
-    <string name="widget_favourites_more">+%1$d more in the app</string>
+    <string name="widget_favourites_more" tools:ignore="PluralsCandidate">+%1$d more in the app</string>
     <string name="widget_no_favourite">Pin a route with ★ to show it here</string>
     <string name="widget_no_connection">No upcoming connection found</string>
     <string name="widget_leave_by">Leave %1$s</string>
@@ -225,8 +229,16 @@
     <string name="route_edit_plan_error_no_more">No further connections found in that direction.</string>
     <string name="route_edit_default_name">%1$s to %2$s</string>
     <string name="settings_backup_exported">Saved your routes and places to the backup file.</string>
-    <string name="settings_backup_imported">Imported %1$d route(s) and %2$d place(s).</string>
-    <string name="settings_backup_skipped">Skipped %1$d you already have.</string>
+    <string name="settings_backup_imported">Imported %1$s and %2$s.</string>
+    <plurals name="settings_backup_routes">
+        <item quantity="one">%d route</item>
+        <item quantity="other">%d routes</item>
+    </plurals>
+    <plurals name="settings_backup_places">
+        <item quantity="one">%d place</item>
+        <item quantity="other">%d places</item>
+    </plurals>
+    <string name="settings_backup_skipped" tools:ignore="PluralsCandidate">Skipped %1$d you already have.</string>
     <string name="settings_backup_unmatched">Not in the current timetable: %1$s.</string>
     <string name="settings_backup_not_a_backup">That file isn\'t a backup from this app.</string>
     <string name="settings_backup_newer">That backup was made by a newer version of the app.</string>

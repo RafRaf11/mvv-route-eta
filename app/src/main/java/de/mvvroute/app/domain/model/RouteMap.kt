@@ -11,7 +11,12 @@ data class MapStop(val name: String, val point: MapPoint)
  * most accurate line that can be drawn from the data available: straight segments stop-to-stop,
  * not the real street/rail curve a full shapes-aware renderer (like the official app) shows.
  */
-data class RouteMapSegment(val lineShortName: String, val points: List<MapPoint>)
+data class RouteMapSegment(
+    val lineShortName: String,
+    val points: List<MapPoint>,
+    /** Which of the estimate's legs this draws; -1 when unknown. */
+    val legIndex: Int = -1,
+)
 
 /** Where a change between legs is walked: the dotted line on the map, the way the official app shows it. */
 data class RouteMapWalk(val points: List<MapPoint>)

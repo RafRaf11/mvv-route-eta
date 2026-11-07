@@ -17,9 +17,11 @@ import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.domain.model.DoorToDoor
 import de.mvvroute.app.domain.model.DoorToDoorTimes
 import de.mvvroute.app.domain.model.LegTransfer
+import de.mvvroute.app.domain.model.MapPoint
 import de.mvvroute.app.domain.model.MapStop
 import de.mvvroute.app.domain.model.RouteMapWalk
 import de.mvvroute.app.domain.model.PreferredRoute
+import de.mvvroute.app.domain.model.RouteEndpoint
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.RouteMapData
 import java.time.LocalDateTime
@@ -146,8 +148,53 @@ class EstimateViewModel(
             routeRepository.updateEndpoints(current.id, refreshed.start, refreshed.finish)
             route = refreshed
             if (refreshed.start?.walkMinutes != current.start?.walkMinutes) estimateNow()
+            // Re-apply the platform-measured walks (cached), which this may have overwritten.
+            endpointWalkAnchors = null
         }
-        endpointWalkPaths = estimationRepository.endpointWalkPaths(refreshed)
+        loadEndpointWalkPaths()
+    }
+
+    /** The map line ends the address walks were last drawn to, so each is only routed once. */
+    private var endpointWalkAnchors: List<MapPoint?>? = null
+
+    /**
+     * (Re)draws the address walks to meet the map's lines - called again whenever the line
+     * geometry changes, e.g. from straight hops to MVG's real path, which moves where it ends.
+     */
+    private fun loadEndpointWalkPaths() {
+        val current = route ?: return
+        if (current.start == null && current.finish == null) return
+        val map = mapData
+        val anchors = listOf(
+            map?.segments?.firstOrNull { it.legIndex == 0 }?.points?.firstOrNull(),
+            map?.segments?.lastOrNull { it.legIndex == current.legs.lastIndex }?.points?.lastOrNull(),
+        )
+        if (anchors == endpointWalkAnchors) return
+        endpointWalkAnchors = anchors
+        viewModelScope.launch {
+            val paths = estimationRepository.endpointWalkPaths(current, map)
+            if (endpointWalkAnchors != anchors) return@launch
+            endpointWalkPaths = paths.walks
+            storePlatformWalks(current, paths)
+        }
+    }
+
+    /**
+     * A walk measured from where the train or bus really stops beats the one measured at save
+     * time from the station's centre: store it, and re-estimate if the walk to the first stop
+     * changed, since that moves "leave by" and which train can be caught.
+     */
+    private suspend fun storePlatformWalks(current: PreferredRoute, paths: de.mvvroute.app.data.repository.EndpointWalkPaths) {
+        fun RouteEndpoint.with(measured: Pair<Int, Int>?, stopId: String?): RouteEndpoint {
+            if (measured == null || stopId == null) return this
+            return copy(walkMinutes = measured.first, walkMetres = measured.second, walkRouted = true, walkStopId = stopId)
+        }
+        val start = current.start?.with(paths.startMeasured, current.legs.firstOrNull()?.boardStopId)
+        val finish = current.finish?.with(paths.finishMeasured, current.legs.lastOrNull()?.alightStopId)
+        if (start == current.start && finish == current.finish) return
+        routeRepository.updateEndpoints(current.id, start, finish)
+        route = current.copy(start = start, finish = finish)
+        if (start?.walkMinutes != current.start?.walkMinutes) estimateNow()
     }
 
     fun togglePinned() {
@@ -351,10 +398,14 @@ class EstimateViewModel(
             timetableLines = quick.linePerLeg
             stopDetailsTripIds = tripIds
             mapData = quick.mapData
+            loadEndpointWalkPaths()
             isLoadingDetails = false
 
             val full = estimationRepository.mapDataFor(success.estimate)
-            if (tripIdsOf(result) == tripIds) mapData = full.mapData ?: mapData
+            if (tripIdsOf(result) == tripIds) {
+                mapData = full.mapData ?: mapData
+                loadEndpointWalkPaths()
+            }
         } finally {
             if (tripIdsOf(result) == tripIds) isLoadingDetails = false
         }

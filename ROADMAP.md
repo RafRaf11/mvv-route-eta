@@ -29,7 +29,7 @@ has been worked through:
   street address to a street address, see "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 150 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 155 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus a debug build on every push.
 
 ## 1. Still to verify on a device
@@ -54,7 +54,8 @@ plus a debug build on every push.
 - [ ] "Find fastest route" from an address to an address fills in the legs and both addresses;
       every planned line name matches the timetable (no "line name wasn't found" on save)
 - [ ] Estimate: "Leave ... by" counts down, "At ..." and door-to-door time; walk rows above the
-      first and below the last leg; both walks and address markers on the map
+      first and below the last leg; both walks and address markers on the map, each walk
+      touching the end of its line
 - [ ] Alert with a start address fires N min before *leaving home*; widget shows "Leave HH:mm"
 - [ ] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on a phone or emulator
 
@@ -189,6 +190,13 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   coordinates and `transportTypes=PEDESTRIAN`), else a straight line at 1.1 m/s. The estimate
   screen re-measures straight-line or stale walks when it opens and stores the result. MVG also
   answers walking queries with a TAXI journey; `MvgJourneys.walkFrom` takes the walking-only one.
+- **Map walks start at the drawn line, not the station** (`endpointWalkPaths`): MVG's walk
+  from a station id starts at the station's centre, which can be out in the road (Gertrud-Grunow-
+  Straße: ~35m from where bus 50 stops) and double back, so the walk hung off the line. The walk
+  is now asked for from where the first/last leg's drawn line starts/ends (the real platform once
+  the geometry is MVG's), re-routed when that point moves, and pinned to both ends by
+  `RouteGeometry.connectWalk`. Its minutes/metres replace the save-time ones (75m / 2 min there,
+  not 57m / 1 min) and sit beside the cached path as `<file>.meta`.
 - **Door-to-door maths is `DoorToDoor`** (pure, tested): leave by = first departure - walk -
   first leg's boarding buffer; at door = last arrival + walk; `estimateNow` starts the search at
   now + walk so a train you can't reach on foot isn't offered. Alerts and the widget's roll-over

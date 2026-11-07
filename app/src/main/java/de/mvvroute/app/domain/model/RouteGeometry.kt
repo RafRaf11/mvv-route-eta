@@ -100,6 +100,24 @@ object RouteGeometry {
     }
 
     /** Decodes a Google encoded polyline (precision 5), the format MVG's route planner returns. */
+    /**
+     * A walking path made to meet the line and the address it connects: the stretch before the
+     * path's closest approach to [from] is cut off (a walker router can start at a station's
+     * centre, out in the road, and double back), likewise after its closest approach to [to],
+     * and [from]/[to] become its exact ends. Without a usable path it's the straight line.
+     */
+    fun connectWalk(path: List<MapPoint>, from: MapPoint, to: MapPoint): List<MapPoint> {
+        if (path.size < 2) return listOf(from, to)
+        val startIndex = path.indices.minBy { metresBetween(path[it], from) }
+        val endIndex = (startIndex until path.size).minBy { metresBetween(path[it], to) }
+        val middle = path.subList(startIndex, endIndex + 1)
+        return buildList {
+            add(from)
+            for (point in middle) if (metresBetween(point, last()) > 0.5) add(point)
+            if (metresBetween(to, last()) > 0.5) add(to) else set(lastIndex, to)
+        }
+    }
+
     fun decodePolyline(encoded: String): List<MapPoint> {
         val points = mutableListOf<MapPoint>()
         var index = 0

@@ -4,12 +4,28 @@ import de.mvvroute.app.data.db.dao.GtfsCacheDao
 import de.mvvroute.app.data.gtfs.StationStop
 import de.mvvroute.app.data.mvg.MvgApiClient
 import de.mvvroute.app.data.mvg.MvgLocation
+import de.mvvroute.app.domain.model.AddressSuggestion
 import de.mvvroute.app.domain.model.RouteEndpoint
 
 class StopSearchRepository(
     private val dao: GtfsCacheDao,
     private val mvgApiClient: MvgApiClient? = null,
+    private val savedPlaces: SavedPlaceRepository? = null,
 ) {
+
+    /** The user's saved places matching [query] - local, so they can be shown at once. */
+    suspend fun searchSavedPlaces(query: String): List<AddressSuggestion> =
+        savedPlaces?.search(query).orEmpty().map { AddressSuggestion(it.toEndpoint(), it) }
+
+    /** Saved places first, then MVG's addresses (which needs the network). */
+    suspend fun searchAddressSuggestions(query: String): List<AddressSuggestion> {
+        val saved = searchSavedPlaces(query)
+        val savedSpots = saved.map { it.endpoint.lat to it.endpoint.lon }.toSet()
+        val found = searchAddresses(query)
+            .filter { (it.lat to it.lon) !in savedSpots }
+            .map { AddressSuggestion(it) }
+        return saved + found
+    }
 
     suspend fun search(query: String): List<StationStop> {
         if (query.isBlank()) return emptyList()

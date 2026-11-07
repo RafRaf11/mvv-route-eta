@@ -38,7 +38,7 @@ sealed interface PlanPlace {
     val name: String
 
     data class Station(val stationId: String, override val name: String) : PlanPlace
-    data class Address(val endpoint: RouteEndpoint) : PlanPlace {
+    data class Address(val endpoint: RouteEndpoint, val isSavedPlace: Boolean = false) : PlanPlace {
         override val name: String get() = endpoint.label
     }
 }

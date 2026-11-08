@@ -299,4 +299,11 @@
         <item quantity="one">Downloaded %1$d day ago.</item>
         <item quantity="other">Downloaded %1$d days ago.</item>
     </plurals>
+    <string name="line_kind_sbahn">S-Bahn %1$s</string>
+    <string name="line_kind_ubahn">U-Bahn %1$s</string>
+    <string name="line_kind_tram">Tram %1$s</string>
+    <string name="line_kind_bus">Bus %1$s</string>
+    <string name="line_kind_other">Line %1$s</string>
+    <string name="cd_change">then</string>
+    <string name="live_with_platform">%1$s · platform %2$s</string>
 </resources>

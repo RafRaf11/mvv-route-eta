@@ -221,6 +221,12 @@ optionally adjusted with live delay data.
     ago"); in its last week, and after it has run out, Settings and the estimate screen say so and
     point to "Update timetable". Logic in `TimetableAge` (tested).
 
+46. **Accessibility, platforms, code split**: line badges read as "U-Bahn U2" / "Bus 50" to
+    screen readers (`LineKind`, tested) and the walk icons in the summary as "then"; the live
+    trip notification adds the platform to head for ("· platform 2"), fetched right after
+    starting; the map and walking-path code moved out of `EstimationRepository` (~1,000 lines)
+    into `RouteMapRepository`, with `EstimationRepository` delegating so callers are unchanged.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from

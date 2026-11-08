@@ -43,6 +43,8 @@ class TripProgressTest {
         assertEquals(at(8, 47), p.end) // live arrival 08:45 + 2 min walk
         assertEquals(listOf(6, 12, 15, 9, 2), p.stageMinutes())
         assertEquals(44, p.totalMinutes)
+        assertEquals(1, (p.stages[2] as TripProgress.Change).legIndex)
+        assertEquals(1, (p.stages[3] as TripProgress.Ride).legIndex)
     }
 
     @Test

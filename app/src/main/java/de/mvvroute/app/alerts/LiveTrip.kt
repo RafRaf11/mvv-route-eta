@@ -53,6 +53,8 @@ class LiveTripTracker(private val context: Context) {
         }
         _followedRouteId.value = estimate.route.id
         show(estimate)
+        // Fetch platforms (and fresh delays) straight away rather than in a minute.
+        context.sendBroadcast(Intent(context, LiveTripReceiver::class.java).setAction(ACTION_TICK))
     }
 
     /**
@@ -88,27 +90,37 @@ class LiveTripTracker(private val context: Context) {
         val result = withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
             container.estimationRepository.estimateFor(route, useLiveData = true, departure = departure)
         } as? RouteEstimateResult.Success
-        if (result != null) show(result.estimate) else scheduleTick()
+        if (result == null) return scheduleTick()
+        // Platforms come from a second MVG lookup; the trip still shows without them.
+        val details = withTimeoutOrNull(DETAILS_TIMEOUT_MILLIS) {
+            runCatching { container.estimationRepository.liveLegDetails(result.estimate) }.getOrNull()
+        }.orEmpty()
+        show(result.estimate, details)
     }
 
-    private fun show(estimate: RouteEstimate) {
+    private fun show(estimate: RouteEstimate, details: List<de.mvvroute.app.data.repository.LegLiveDetail?> = emptyList()) {
         val progress = TripProgress.of(estimate)
         val now = LocalDateTime.now(MUNICH_ZONE)
         if (!now.isBefore(progress.end.plusMinutes(KEEP_AFTER_ARRIVAL_MINUTES))) return stop()
         if (!DepartureNotifications.canPost(context)) return stop()
         ensureChannel()
         try {
-            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, build(estimate, progress, now))
+            NotificationManagerCompat.from(context).notify(NOTIFICATION_ID, build(estimate, progress, now, details))
         } catch (e: SecurityException) {
             return stop()
         }
         scheduleTick()
     }
 
-    private fun build(estimate: RouteEstimate, progress: TripProgress, now: LocalDateTime): android.app.Notification {
+    private fun build(
+        estimate: RouteEstimate,
+        progress: TripProgress,
+        now: LocalDateTime,
+        details: List<de.mvvroute.app.data.repository.LegLiveDetail?>,
+    ): android.app.Notification {
         val stage = progress.stageAt(now)
         val minutesLeft = stage?.let { TripProgress.minutesBetween(now, it.end).coerceAtLeast(0) } ?: 0
-        val text = stage?.let { describe(it, now, estimate) } ?: context.getString(R.string.live_arrives, progress.end.format(timeFormat))
+        val text = stage?.let { withPlatform(describe(it, now, estimate), it, now, details) } ?: context.getString(R.string.live_arrives, progress.end.format(timeFormat))
 
         val ride = context.getColor(R.color.live_ride)
         val idle = context.getColor(R.color.live_idle)
@@ -152,6 +164,24 @@ class LiveTripTracker(private val context: Context) {
             .setContentIntent(open)
             .addAction(0, context.getString(R.string.live_stop), stopAction)
             .build()
+    }
+
+    /** Adds "· Platform 2" for the platform the rider heads for next, where MVG knows it. */
+    private fun withPlatform(
+        text: String,
+        stage: TripProgress.Stage,
+        now: LocalDateTime,
+        details: List<de.mvvroute.app.data.repository.LegLiveDetail?>,
+    ): String {
+        val legIndex = when {
+            stage is TripProgress.WalkToStop -> 0
+            stage is TripProgress.Ride && now.isBefore(stage.start) -> stage.legIndex
+            stage is TripProgress.Ride && stage.nextLine != null -> stage.legIndex + 1
+            stage is TripProgress.Change -> stage.legIndex
+            else -> return text
+        }
+        val platform = details.getOrNull(legIndex)?.boardPlatform ?: return text
+        return context.getString(R.string.live_with_platform, text, platform)
     }
 
     private fun describe(stage: TripProgress.Stage, now: LocalDateTime, estimate: RouteEstimate): String {
@@ -220,7 +250,8 @@ class LiveTripTracker(private val context: Context) {
         private const val KEY_DEPARTURE = "departure"
         private const val NONE = -1L
         private const val TICK_MILLIS = 60_000L
-        private const val CHECK_TIMEOUT_MILLIS = 8_000L
+        private const val CHECK_TIMEOUT_MILLIS = 6_000L
+        private const val DETAILS_TIMEOUT_MILLIS = 3_000L
         private const val KEEP_AFTER_ARRIVAL_MINUTES = 2L
         private val timeFormat = DateTimeFormatter.ofPattern("HH:mm")
     }

@@ -112,9 +112,10 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Settings shows "Downloaded N days ago" under the timetable
 - [ ] A timetable in its last week (or past it) shows a red note in Settings and on the estimate
       screen
-- [ ] Live trip notification shows "· platform N" for the next train (where MVG has platforms)
+- [x] Live trip notification shows "· platform N" for the next train (where MVG has platforms)
 - [ ] TalkBack reads line badges as "S-Bahn S1", "Bus 50"
-- [ ] Map, walks and "From here" still work after the `RouteMapRepository` split
+- [x] "From here" still works after the `RouteMapRepository` split
+- [ ] Map lines and address walks still drawn after the split
 - [x] `./gradlew :app:connectedDebugAndroidTest` (the migration test) on an emulator - now runs in CI
 
 ## 2. Open work, roughly by value

@@ -45,6 +45,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Delete
 import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.MoreVert
+import androidx.compose.material3.DropdownMenu
+import androidx.compose.material3.DropdownMenuItem
 import androidx.compose.material3.Card
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.FloatingActionButton
@@ -83,6 +86,8 @@ fun RouteListScreen(
             container.routeRepository,
             container.gtfsSyncRepository,
             container.recentRoutePreferences,
+            container.estimationRepository,
+            container.strings,
             onFavouritesChanged = container.widgetUpdater,
         )
     }
@@ -91,6 +96,8 @@ fun RouteListScreen(
     val hasTimetable by viewModel.hasTimetable.collectAsState()
     val lineColors by viewModel.lineColors.collectAsState()
     val pendingDeletion by viewModel.pendingDeletion.collectAsState()
+    val wayBackMessage by viewModel.wayBackMessage.collectAsState()
+    val isCreatingWayBack by viewModel.isCreatingWayBack.collectAsState()
     val snackbarHostState = remember { SnackbarHostState() }
     val deletedFormat = stringResource(R.string.routes_deleted)
     val undoLabel = stringResource(R.string.routes_undo)
@@ -106,6 +113,13 @@ fun RouteListScreen(
             duration = SnackbarDuration.Short,
         )
         if (result == SnackbarResult.ActionPerformed) viewModel.undoDelete()
+    }
+
+    // "Saved 'Home to Work - way back'", or why it couldn't be done.
+    LaunchedEffect(wayBackMessage) {
+        val message = wayBackMessage ?: return@LaunchedEffect
+        snackbarHostState.showSnackbar(message)
+        viewModel.clearWayBackMessage()
     }
 
     // Dragging: the list shown is a local copy that the drag rearranges; it's saved when the
@@ -251,6 +265,8 @@ fun RouteListScreen(
                             onEdit = { onEditRoute(route.id) },
                             onDelete = { viewModel.requestDelete(route) },
                             onTogglePinned = { viewModel.togglePinned(route) },
+                            onCreateWayBack = { viewModel.createWayBack(route) },
+                            wayBackEnabled = !isCreatingWayBack && route.legs.isNotEmpty(),
                             onMoveUp = { moveStep(route, -1) },
                             onMoveDown = { moveStep(route, 1) },
                             dragHandle = Modifier.testTag("drag-${route.id}").pointerInput(route.id) {
@@ -339,6 +355,8 @@ private fun RouteRow(
     onEdit: () -> Unit,
     onDelete: () -> Unit,
     onTogglePinned: () -> Unit,
+    onCreateWayBack: () -> Unit,
+    wayBackEnabled: Boolean,
     onMoveUp: () -> Unit,
     onMoveDown: () -> Unit,
     dragHandle: Modifier,
@@ -350,6 +368,8 @@ private fun RouteRow(
     val state = rememberSwipeToDismissBoxState()
     val editLabel = stringResource(R.string.routes_edit_cd)
     val deleteLabel = stringResource(R.string.routes_delete_cd)
+    val wayBackLabel = stringResource(R.string.routes_way_back)
+    var menuOpen by remember { mutableStateOf(false) }
     SwipeToDismissBox(
         state = state,
         backgroundContent = { SwipeBackground(state.dismissDirection) },
@@ -368,6 +388,7 @@ private fun RouteRow(
             customActions = listOf(
                 CustomAccessibilityAction(editLabel) { onEdit(); true },
                 CustomAccessibilityAction(deleteLabel) { onDelete(); true },
+                CustomAccessibilityAction(wayBackLabel) { onCreateWayBack(); true },
                 CustomAccessibilityAction(moveUpLabel) { onMoveUp(); true },
                 CustomAccessibilityAction(moveDownLabel) { onMoveDown(); true },
             )
@@ -392,12 +413,40 @@ private fun RouteRow(
                 }
             },
             trailingContent = {
-                IconButton(onClick = onTogglePinned) {
-                    Icon(
-                        painterResource(if (route.pinned) R.drawable.ic_star else R.drawable.ic_star_border),
-                        contentDescription = stringResource(if (route.pinned) R.string.routes_unpin_cd else R.string.routes_pin_cd),
-                        tint = if (route.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
-                    )
+                // Edit and delete are also a swipe away, but a swipe is invisible until you try
+                // it - and "the way back" has no gesture of its own, so everything lives here too.
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    IconButton(onClick = onTogglePinned) {
+                        Icon(
+                            painterResource(if (route.pinned) R.drawable.ic_star else R.drawable.ic_star_border),
+                            contentDescription = stringResource(if (route.pinned) R.string.routes_unpin_cd else R.string.routes_pin_cd),
+                            tint = if (route.pinned) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant,
+                        )
+                    }
+                    Box {
+                        IconButton(onClick = { menuOpen = true }) {
+                            Icon(
+                                Icons.Filled.MoreVert,
+                                contentDescription = stringResource(R.string.routes_more_cd, route.name),
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                            )
+                        }
+                        DropdownMenu(expanded = menuOpen, onDismissRequest = { menuOpen = false }) {
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.routes_menu_edit)) },
+                                onClick = { menuOpen = false; onEdit() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(wayBackLabel) },
+                                enabled = wayBackEnabled,
+                                onClick = { menuOpen = false; onCreateWayBack() },
+                            )
+                            DropdownMenuItem(
+                                text = { Text(stringResource(R.string.routes_menu_delete)) },
+                                onClick = { menuOpen = false; onDelete() },
+                            )
+                        }
+                    }
                 }
             },
             modifier = Modifier.fillMaxWidth().clickable(onClick = onClick),

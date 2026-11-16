@@ -112,6 +112,9 @@ class EstimateViewModel(
         val applied = de.mvvroute.app.data.repository.AlternativePlan.apply(current, state.legIndex, option) ?: return
         estimateJob?.cancel()
         alternatives = null
+        // The alternative is a different trip, so any arrival deadline no longer describes it.
+        arriveBy = null
+        arriveByOutcome = null
         estimateJob = viewModelScope.launch {
             val success = RouteEstimateResult.Success(applied)
             showResult(success)
@@ -410,6 +413,27 @@ class EstimateViewModel(
 
     fun estimateNow() = runEstimate { route, live -> estimationRepository.estimateNow(route, live, walkFromHere?.minutes) }
 
+    /** The arrival deadline in force, or null when the screen is showing "the next one". */
+    var arriveBy by mutableStateOf<LocalDateTime?>(null)
+        private set
+
+    /** How the connection on screen does against [arriveBy]; null until it has been worked out. */
+    var arriveByOutcome by mutableStateOf<ArriveByOutcome?>(null)
+        private set
+
+    /** Whether the connection on screen makes the deadline, and by how much. */
+    data class ArriveByOutcome(val makesIt: Boolean, val slackMinutes: Long)
+
+    /** The latest connection that still arrives by [target]. */
+    fun planArrivingBy(target: LocalDateTime) = runEstimate(arriveByTarget = target) { route, live ->
+        val outcome = estimationRepository.estimateArrivingBy(route, live, target)
+        arriveByOutcome = ArriveByOutcome(outcome.makesIt, outcome.slackMinutes)
+        outcome.result
+    }
+
+    /** Drops the deadline and goes back to the next connection from now. */
+    fun clearArriveBy() = estimateNow()
+
     /** The next connection after the one on screen. */
     fun showLater() {
         val reference = currentDeparture() ?: return
@@ -434,7 +458,10 @@ class EstimateViewModel(
      * instant), then each leg's stops with a quick map, then live delays and the real line
      * geometry - the two slow, network-bound parts - side by side.
      */
-    private fun runEstimate(estimate: suspend (PreferredRoute, Boolean) -> RouteEstimateResult?) {
+    private fun runEstimate(
+        arriveByTarget: LocalDateTime? = null,
+        estimate: suspend (PreferredRoute, Boolean) -> RouteEstimateResult?,
+    ) {
         val currentRoute = route ?: return
         // A new search supersedes whatever is still in flight, so a slow detail load from the
         // previous one can't land late and overwrite the new result's map and stops.
@@ -442,6 +469,10 @@ class EstimateViewModel(
         alternativeInUseFrom = null
         alternativeStopDetails = null
         savedAlternativeMessage = null
+        // Every other way of changing the connection (Now, Earlier, Later, a picked alternative)
+        // means the rider is no longer planning around a deadline, so it is dropped here.
+        arriveBy = arriveByTarget
+        arriveByOutcome = null
         estimateJob = viewModelScope.launch {
             isLoading = true
             noEarlierConnection = false

@@ -164,6 +164,18 @@ data class RouteMapResult(
     val linePerLeg: List<String?> = emptyList(),
 )
 
+/** How far ahead "arrive by" will look before giving up - about a day of a frequent line. */
+private const val MAX_ARRIVE_BY_SCANS = 120
+
+/** The connection picked for an arrival deadline, and how it does against it. */
+data class ArriveByResult(
+    val result: RouteEstimateResult,
+    /** True when the connection arrives at or before the deadline. */
+    val makesIt: Boolean,
+    /** Minutes between arriving and the deadline; negative when it arrives late. */
+    val slackMinutes: Long,
+)
+
 class EstimationRepository(
     private val candidateDao: LegTripCandidateDao,
     private val cacheDao: GtfsCacheDao,
@@ -172,6 +184,11 @@ class EstimationRepository(
     private val importer: GtfsImporter = GtfsImporter(),
     private val roadRoutingClient: OsrmRoutingClient = OsrmRoutingClient(),
     private val overpassRouteClient: OverpassRouteClient = OverpassRouteClient(),
+    /**
+     * Where observed delays are recorded, when the app has a database for them. Null in tests
+     * and in any caller that only wants estimates, and then nothing is recorded.
+     */
+    private val delayHistory: DelayHistoryRepository? = null,
 ) {
     /**
      * Line alignments never change, so one lookup per line/stop-span is enough for the session.
@@ -232,6 +249,58 @@ class EstimationRepository(
         val previousDeparture = engine.previousFirstDeparture(route, candidatesByLeg, reference) ?: return null
         return estimateWithLive(engine, route, candidatesByLeg, engine.anchorFor(route, previousDeparture), useLiveData)
     }
+
+    /**
+     * The latest connection that still gets the rider to the destination by [arriveBy] - at the
+     * finish address when the route has one, otherwise at the last stop.
+     *
+     * The timetable is scanned forwards from the first connection that can be caught, and the
+     * last one that still arrives in time is taken. Each leg's chosen trip only ever moves later
+     * as the start moves later, so the first connection that overshoots the deadline ends the
+     * scan. When nothing arrives in time the earliest connection is returned instead, with
+     * [ArriveByResult.makesIt] false, so the screen can show how late it would be rather than
+     * nothing at all.
+     */
+    suspend fun estimateArrivingBy(
+        route: PreferredRoute,
+        useLiveData: Boolean,
+        arriveBy: LocalDateTime,
+        /** The moment to count as "now"; only passed by tests. */
+        now: LocalDateTime = LocalDateTime.now(MUNICH_ZONE),
+    ): ArriveByResult {
+        val (engine, candidatesByLeg) = prepare(route)
+        val earliest = DoorToDoor.earliestAtFirstStop(route, now)
+        val noLive = LiveDelayLookup { _, _, _ -> null }
+
+        var anchor = earliest
+        var latestInTime: RouteEstimate? = null
+        var firstPossible: RouteEstimate? = null
+        var scans = 0
+        while (scans < MAX_ARRIVE_BY_SCANS) {
+            scans++
+            val estimate = (engine.estimate(route, candidatesByLeg, anchor, noLive) as? RouteEstimateResult.Success)
+                ?.estimate ?: break
+            if (firstPossible == null) firstPossible = estimate
+            if (doorArrival(estimate).isAfter(arriveBy)) break
+            latestInTime = estimate
+            // A minute past this departure, so the same connection can't be found again.
+            anchor = engine.anchorFor(route, estimate.scheduledDeparture.plusMinutes(1))
+        }
+
+        val chosen = latestInTime ?: firstPossible
+        val finalAnchor = chosen?.let { engine.anchorFor(route, it.scheduledDeparture) } ?: earliest
+        val result = estimateWithLive(engine, route, candidatesByLeg, finalAnchor, useLiveData)
+        val arrival = (result as? RouteEstimateResult.Success)?.estimate?.let(::doorArrival)
+        return ArriveByResult(
+            result = result,
+            makesIt = arrival != null && !arrival.isAfter(arriveBy),
+            slackMinutes = arrival?.let { Duration.between(it, arriveBy).toMinutes() } ?: 0L,
+        )
+    }
+
+    /** When the rider is actually where they were going: at the door with a finish address. */
+    private fun doorArrival(estimate: RouteEstimate): LocalDateTime =
+        DoorToDoor.times(estimate).atDoor ?: estimate.effectiveArrival
 
     /** Legs of [route] whose line stops running soon, or hardly runs on some days this week. */
     suspend fun serviceNotices(route: PreferredRoute): List<de.mvvroute.app.domain.model.LegServiceNotice> {
@@ -299,7 +368,12 @@ class EstimationRepository(
                 )
             }
         }
-        return engine.estimate(route, candidatesByLeg, anchor, LiveDelayLookup(::liveDelayFor))
+        val live = engine.estimate(route, candidatesByLeg, anchor, LiveDelayLookup(::liveDelayFor))
+        (live as? RouteEstimateResult.Success)?.estimate?.let { estimate ->
+            // A by-product of data already fetched; a failure here must never fail the estimate.
+            runCatching { delayHistory?.record(estimate, LocalDateTime.now(MUNICH_ZONE)) }
+        }
+        return live
     }
 
     /**

@@ -33,12 +33,17 @@ has been worked through:
   onward connections from each change, MVG matching tests, minified release build, a pinned
   debug signing key, and no compiler warnings.
 
+- **The way back, arrive by, delay history** (not yet confirmed on a device): a route can be
+  reversed into a new one from its menu in the list; "Arrive by..." finds the latest connection
+  that still gets there by a given time; and how late departures really were is recorded locally
+  and summarised per route and per leg. See "The way back, arrive by and delay history" below.
+
 - **Start and finish addresses** (confirmed on a device, apart from alerts and the widget with
   an address): door-to-door estimates from a street address to a street address, see
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 233 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 255 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus lint, the debug and release builds, and (on an emulator) the migration test on every push.
 
 - **Tooling and code health** (Nov 2026, build 1.1.120 confirmed on a device): README, version
@@ -55,6 +60,10 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Share sheet hand-off
 - [x] Dark / light / system toggle, including status- and navigation-bar icon contrast
 - [x] Pinning: star in the list and on the estimate screen; pinned routes sort first
+- [ ] "Create the way back" produces a route that really works in the other direction,
+      including the changes and the start/finish addresses
+- [ ] "Arrive by" picks a connection that arrives in time, and says so clearly when none does
+- [ ] Delay history fills up over a few days and the numbers look believable
 - [ ] Departure alert: permission prompt, notification on time, moves later when delayed,
       "connection changed" when a later leg is a different trip, survives a reboot
 - [x] Widget: shows the first pinned route, refresh button, rolls on after departure,
@@ -153,6 +162,10 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   child table would be correct and useless: the list is short and is only ever read and written
   with its leg. Line names contain no comma, so nothing is escaped; blanks are dropped on the
   way in and out, in `encodeExtraLines`/`decodeExtraLines`.
+- **The delay history is its own table**, `leg_delay_observations` (schema 9), keyed unique on
+  (`legId`, `scheduledDepartureEpochMillis`) so the same departure seen again replaces its row
+  instead of being counted twice, and cascading from `legs` so deleting a route forgets its
+  history. Written only as a by-product of live data an estimate had already fetched.
 - **Recents live in SharedPreferences** (`RecentRoutePreferences`) - chosen before migrations
   existed. Fine to leave; new state can now go in Room.
 
@@ -170,6 +183,39 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   filtering would hide one of the leg's own lines from the answer.
 - An unrecognised line is reported per line, not per leg, so a typo in a second line still leaves
   the leg working on its first.
+
+### The way back, arrive by and delay history
+- **Reversing shifts the change buffers by one leg.** `Leg.minTransferMinutes` is the time
+  needed at the stop the leg *boards* at, so it describes the change before it. Turn the route
+  round and every change lands on the other of its two legs. `RouteReversal` does this; the
+  first leg of the way back keeps the original first leg's buffer, which is the only one that
+  isn't about a change at all ("time allowed to reach the first stop"). `RouteReversalTest`
+  pins this down - it is the one part of reversing that isn't obvious.
+- **The stored address walks survive reversing untouched.** A walk is keyed to a stop
+  (`RouteEndpoint.walkStopId`); the old finish walk's stop is the new route's first board stop,
+  and vice versa, so swapping start and finish keeps both valid. They are re-measured anyway,
+  because a walk saved as a straight-line guess is worth routing properly.
+- **Arrive-by scans forwards and stops at the first overshoot.** The estimation engine takes,
+  per leg, the earliest reachable trip, so a later start never produces an earlier arrival:
+  the first connection that misses the deadline means every later one does too. Without that
+  property this would need a backwards scan. The deadline is measured at the finish address
+  when the route has one, walk included, since that is where the rider actually has to be.
+  When nothing arrives in time the earliest connection is returned with `makesIt = false`,
+  rather than nothing - "you can't make it, and here is how late you'd be" is the useful answer.
+- **The delay history is a by-product, never a new request.** `DelayHistoryRepository.record`
+  is called from the live pass of `estimateWithLive`, inside `runCatching` so a failure can
+  never fail an estimate. Only departures within `DELAY_RECORD_WINDOW_MINUTES` (30) of now are
+  recorded: further ahead a live delay is still a forecast and would be rewritten several times
+  before the train left, so it would measure how early the app was opened rather than how
+  punctual the line is. Legs with no live data are skipped - "nothing known" is not an
+  observation. Nothing is sent anywhere, and `DelayHistoryRepository` is passed to
+  `EstimationRepository` as a nullable: left out (as in tests) nothing is recorded.
+- **Cancellations are counted, not averaged.** A train that never ran wasn't infinitely late,
+  so `DelayStats` keeps cancellations out of the delay figures and reports them separately.
+  `DelayHistory.forRoute` summarises per travelling day over the legs seen that day rather than
+  pooling every leg's observations, so a long route can't look punctual by having many fine
+  legs; `DelayHistory.byLeg` is the per-leg view. Below `MIN_OBSERVATIONS_FOR_STATS` (3) the
+  screen says so instead of dressing a couple of departures up as a percentage.
 
 ### Timetable files
 - **`StopTimesIndex`** stores each trip's byte ranges in `stop_times.txt` as `stop_times.idx`,

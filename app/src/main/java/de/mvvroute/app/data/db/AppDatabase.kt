@@ -5,12 +5,14 @@ import androidx.room.Database
 import androidx.room.Room
 import androidx.room.RoomDatabase
 import de.mvvroute.app.data.db.dao.GtfsCacheDao
+import de.mvvroute.app.data.db.dao.LegDelayObservationDao
 import de.mvvroute.app.data.db.dao.LegTripCandidateDao
 import de.mvvroute.app.data.db.dao.PreferredRouteDao
 import de.mvvroute.app.data.db.dao.SavedPlaceDao
 import de.mvvroute.app.data.db.entities.CalendarExceptionEntity
 import de.mvvroute.app.data.db.entities.CalendarRuleEntity
 import de.mvvroute.app.data.db.entities.FeedMetaEntity
+import de.mvvroute.app.data.db.entities.LegDelayObservationEntity
 import de.mvvroute.app.data.db.entities.LegEntity
 import de.mvvroute.app.data.db.entities.LegTripCandidateEntity
 import de.mvvroute.app.data.db.entities.LineColorEntity
@@ -24,6 +26,7 @@ import de.mvvroute.app.data.db.entities.StationStopEntity
         PreferredRouteEntity::class,
         LegEntity::class,
         LegTripCandidateEntity::class,
+        LegDelayObservationEntity::class,
         CalendarRuleEntity::class,
         CalendarExceptionEntity::class,
         StationStopEntity::class,
@@ -40,10 +43,11 @@ abstract class AppDatabase : RoomDatabase() {
     abstract fun legTripCandidateDao(): LegTripCandidateDao
     abstract fun gtfsCacheDao(): GtfsCacheDao
     abstract fun savedPlaceDao(): SavedPlaceDao
+    abstract fun legDelayObservationDao(): LegDelayObservationDao
 
     companion object {
         /** Bump with every schema change, together with a migration in [ALL_MIGRATIONS]. */
-        const val SCHEMA_VERSION = 8
+        const val SCHEMA_VERSION = 9
 
         @Volatile private var instance: AppDatabase? = null
 

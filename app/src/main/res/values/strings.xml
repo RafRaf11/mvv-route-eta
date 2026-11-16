@@ -311,4 +311,46 @@
     <string name="line_kind_other">Line %1$s</string>
     <string name="cd_change">then</string>
     <string name="live_with_platform">%1$s · platform %2$s</string>
+
+    <!-- The way back -->
+    <string name="routes_way_back">Create the way back</string>
+    <string name="routes_menu_edit">Edit</string>
+    <string name="routes_menu_delete">Delete</string>
+    <string name="routes_more_cd">More actions for %1$s</string>
+    <string name="routes_way_back_name">%1$s – way back</string>
+    <string name="routes_way_back_saved">Saved \u201C%1$s\u201D</string>
+    <string name="routes_way_back_saved_unmatched">Saved \u201C%1$s\u201D, but no timetable was found for: %2$s</string>
+    <string name="routes_way_back_failed">Couldn\'t create the way back: %1$s</string>
+
+    <!-- Arrive by -->
+    <string name="cancel">Cancel</string>
+    <string name="estimate_arrive_by">Arrive by\u2026</string>
+    <string name="estimate_arrive_by_title">Arrive by</string>
+    <string name="estimate_arrive_by_today">Today</string>
+    <string name="estimate_arrive_by_tomorrow">Tomorrow</string>
+    <string name="estimate_arrive_by_set">Plan</string>
+    <string name="estimate_arrive_by_clear_cd">Drop the arrival deadline</string>
+    <string name="estimate_arrive_by_spare">Be there by %1$s · %2$d min to spare</string>
+    <string name="estimate_arrive_by_exact">Be there by %1$s · just in time</string>
+    <string name="estimate_arrive_by_late">Be there by %1$s · arrives %2$d min too late</string>
+    <string name="estimate_arrive_by_none">Be there by %1$s · no connection found</string>
+    <string name="estimate_arrive_by_door">Counted at the finish address, walk included.</string>
+
+    <!-- Delay history -->
+    <string name="estimate_delay_history">Delay history</string>
+    <string name="delays_title">Delay history</string>
+    <string name="delays_empty">Nothing recorded yet. Whenever you look at this route around the time it leaves, the app notes how late the departure really was.</string>
+    <string name="delays_thin">Only %1$d departures so far – too few to read much into.</string>
+    <string name="delays_route_header">This route</string>
+    <string name="delays_leg_header">Per leg</string>
+    <string name="delays_observations">%1$d departures seen</string>
+    <string name="delays_punctual">%1$d%% on time (within %2$d min)</string>
+    <string name="delays_average">%1$s min late on average</string>
+    <string name="delays_worst">Worst %1$d min</string>
+    <string name="delays_cancelled">%1$d cancelled</string>
+    <string name="delays_last_seen">Last seen %1$s</string>
+    <string name="delays_clear">Clear history</string>
+    <string name="delays_cleared">Delay history cleared</string>
+    <string name="delays_privacy">Recorded on this phone only, from live data the app had already fetched. Nothing is sent anywhere.</string>
+    <string name="estimate_arrive_by_pending">Be there by %1$s\u2026</string>
 </resources>

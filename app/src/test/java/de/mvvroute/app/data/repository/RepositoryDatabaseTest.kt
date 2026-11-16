@@ -183,6 +183,161 @@ class RepositoryDatabaseTest {
         assertTrue(estimation.serviceNotices(route).isEmpty())
     }
 
+    /** The timetable the arrive-by tests scan: both legs every 10 minutes, all day. */
+    private suspend fun tenMinuteService(): PreferredRoute {
+        val today = LocalDate.now(MUNICH_ZONE)
+        db.gtfsCacheDao().insertCalendarRules(
+            listOf(CalendarRuleEntity("daily", true, true, true, true, true, true, true, today.minusDays(5).toEpochDay(), today.plusDays(90).toEpochDay())),
+        )
+        val route = routes.saveRoute(PreferredRoute(name = "Laim to Garching", legs = legs))
+        fun trips(legId: Long, firstMinute: Int, rideMinutes: Int) = (0 until 97).map { i ->
+            val depart = (firstMinute + i * 10) * 60
+            LegTripCandidateEntity(legId = legId, tripId = "t$legId-$i", serviceId = "daily", headsign = "", boardDepartureSeconds = depart, alightArrivalSeconds = depart + rideMinutes * 60)
+        }
+        db.legTripCandidateDao().insertAll(trips(route.legs[0].id, 6 * 60, 11))
+        db.legTripCandidateDao().insertAll(trips(route.legs[1].id, 6 * 60 + 5, 33))
+        return route
+    }
+
+    @Test
+    fun `arrive by picks the last connection that still gets there in time`() = runBlocking {
+        val today = LocalDate.now(MUNICH_ZONE)
+        val route = tenMinuteService()
+
+        val outcome = estimation.estimateArrivingBy(
+            route,
+            useLiveData = false,
+            arriveBy = today.atTime(11, 0),
+            now = today.atTime(9, 0),
+        )
+        val estimate = (outcome.result as RouteEstimateResult.Success).estimate
+
+        // 10:10 -> 10:21, change, 10:25 U6 -> 10:58. The 10:20 would only land at 11:08.
+        assertEquals(today.atTime(10, 10), estimate.scheduledDeparture)
+        assertEquals(today.atTime(10, 58), estimate.scheduledArrival)
+        assertTrue(outcome.makesIt)
+        assertEquals(2L, outcome.slackMinutes)
+    }
+
+    @Test
+    fun `arrive by still shows the earliest connection when none of them make it`() = runBlocking {
+        val today = LocalDate.now(MUNICH_ZONE)
+        val route = tenMinuteService()
+
+        val outcome = estimation.estimateArrivingBy(
+            route,
+            useLiveData = false,
+            arriveBy = today.atTime(9, 30),
+            now = today.atTime(9, 0),
+        )
+        val estimate = (outcome.result as RouteEstimateResult.Success).estimate
+
+        assertEquals(today.atTime(9, 10), estimate.scheduledDeparture)
+        assertFalse(outcome.makesIt)
+        // 09:58 against a 09:30 deadline.
+        assertEquals(-28L, outcome.slackMinutes)
+    }
+
+    @Test
+    fun `arrive by counts the walk to the finish address`() = runBlocking {
+        val today = LocalDate.now(MUNICH_ZONE)
+        val route = tenMinuteService()
+        // A 10-minute walk from the last stop: 10:58 at the platform is 11:08 at the door, so
+        // the connection that was good enough without an address no longer is.
+        val withFinish = route.copy(finish = work.copy(walkMinutes = 10, walkStopId = garching))
+
+        val outcome = estimation.estimateArrivingBy(
+            withFinish,
+            useLiveData = false,
+            arriveBy = today.atTime(11, 0),
+            now = today.atTime(9, 0),
+        )
+        val estimate = (outcome.result as RouteEstimateResult.Success).estimate
+
+        assertEquals(today.atTime(10, 0), estimate.scheduledDeparture)
+        assertEquals(today.atTime(10, 48), estimate.scheduledArrival)
+        assertTrue(outcome.makesIt)
+        // 10:48 + 10 minutes on foot = 10:58, two minutes before the deadline.
+        assertEquals(2L, outcome.slackMinutes)
+    }
+
+    @Test
+    fun `observed delays are recorded once per departure and read back per leg`() = runBlocking {
+        val today = LocalDate.now(MUNICH_ZONE)
+        val route = tenMinuteService()
+        val history = DelayHistoryRepository(db.legDelayObservationDao())
+        val now = today.atTime(10, 0)
+
+        fun legEstimate(leg: de.mvvroute.app.domain.model.Leg, minute: Int, delay: Int?, cancelledAt: List<LocalDateTime> = emptyList()) =
+            de.mvvroute.app.domain.model.LegEstimate(
+                leg = leg,
+                tripId = "t",
+                headsign = "",
+                scheduledDeparture = today.atTime(minute / 60, minute % 60),
+                scheduledArrival = today.atTime(minute / 60, minute % 60).plusMinutes(11),
+                liveDelayMinutes = delay,
+                liveDeparture = null,
+                liveArrival = null,
+                cancelledDeparturesSkipped = cancelledAt,
+                tripLineShortName = "S3",
+            )
+
+        val estimate = de.mvvroute.app.domain.model.RouteEstimate(
+            route,
+            listOf(
+                legEstimate(route.legs[0], 10 * 60, 4, listOf(today.atTime(9, 50))),
+                // Over an hour away and without live data: neither is an observation.
+                legEstimate(route.legs[1], 12 * 60, null),
+            ),
+        )
+        history.record(estimate, now)
+        // Seeing the same departure again must not count it twice.
+        history.record(estimate, now.plusMinutes(1))
+
+        val observations = history.observationsFor(routes.getRoute(route.id)!!)
+        assertEquals(2, observations.size)
+        val delayed = observations.single { !it.cancelled }
+        assertEquals(route.legs[0].id, delayed.legId)
+        assertEquals(4, delayed.delayMinutes)
+        // The chosen trip's own line, which is what a multi-line leg actually ran.
+        assertEquals("S3", delayed.line)
+        assertEquals(today.atTime(10, 0), delayed.scheduledDeparture)
+        // The skipped cancellation is worth remembering too.
+        assertEquals(today.atTime(9, 50), observations.single { it.cancelled }.scheduledDeparture)
+
+        history.clear()
+        assertEquals(emptyList<de.mvvroute.app.domain.model.DelayObservation>(), history.observationsFor(routes.getRoute(route.id)!!))
+    }
+
+    @Test
+    fun `deleting a route forgets its delay history`() = runBlocking {
+        val today = LocalDate.now(MUNICH_ZONE)
+        val route = tenMinuteService()
+        val history = DelayHistoryRepository(db.legDelayObservationDao())
+        history.record(
+            de.mvvroute.app.domain.model.RouteEstimate(
+                route,
+                listOf(
+                    de.mvvroute.app.domain.model.LegEstimate(
+                        leg = route.legs[0],
+                        tripId = "t",
+                        headsign = "",
+                        scheduledDeparture = today.atTime(10, 0),
+                        scheduledArrival = today.atTime(10, 11),
+                        liveDelayMinutes = 1,
+                        liveDeparture = null,
+                        liveArrival = null,
+                    ),
+                ),
+            ),
+            today.atTime(10, 0),
+        )
+        assertEquals(1, history.count())
+
+        routes.deleteRoute(routes.getRoute(route.id)!!)
+        assertEquals(0, history.count())
+    }
+
     @Test
     fun `a leg whose service ends soon is reported`() = runBlocking {
         val today = LocalDate.now(MUNICH_ZONE)

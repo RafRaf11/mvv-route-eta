@@ -49,22 +49,22 @@ class MvgMatchingTest {
 
     @Test
     fun `an any-S-Bahn leg takes the part leaving at the scheduled minute`() {
-        val s6 = MvgMatching.matchPart(connections, "S-Bahn", marienplatz, laim, at(23, 27), zone, requireSameDeparture = true)
+        val s6 = MvgMatching.matchPart(connections, listOf("S-Bahn"), marienplatz, laim, at(23, 27), zone, requireSameDeparture = true)
         assertEquals("S6", s6?.line?.label)
-        val s2 = MvgMatching.matchPart(connections, "S-Bahn", marienplatz, laim, at(23, 24), zone, requireSameDeparture = true)
+        val s2 = MvgMatching.matchPart(connections, listOf("S-Bahn"), marienplatz, laim, at(23, 24), zone, requireSameDeparture = true)
         assertEquals("S2", s2?.line?.label)
     }
 
     @Test
     fun `a specific line never matches another line's part`() {
-        assertNull(MvgMatching.matchPart(connections, "S6", marienplatz, laim, at(23, 24), zone, requireSameDeparture = true))
+        assertNull(MvgMatching.matchPart(connections, listOf("S6"), marienplatz, laim, at(23, 24), zone, requireSameDeparture = true))
         // Without the exact-departure requirement (map paths), the same line at another time is fine.
-        assertNotNull(MvgMatching.matchPart(connections, "S6", marienplatz, laim, at(23, 24), zone, requireSameDeparture = false))
+        assertNotNull(MvgMatching.matchPart(connections, listOf("S6"), marienplatz, laim, at(23, 24), zone, requireSameDeparture = false))
     }
 
     @Test
     fun `a part between other stations doesn't match`() {
-        assertNull(MvgMatching.matchPart(connections, "S-Bahn", marienplatz, "de:09162:1", at(23, 24), zone, requireSameDeparture = false))
+        assertNull(MvgMatching.matchPart(connections, listOf("S-Bahn"), marienplatz, "de:09162:1", at(23, 24), zone, requireSameDeparture = false))
     }
 
     @Test
@@ -74,14 +74,14 @@ class MvgMatchingTest {
             departure("U6", "Fröttmaning", at(23, 9), delay = 1),
         )
         // The timetable says "München-Pasing"; MVG says "Pasing". Still the same train.
-        val match = MvgMatching.matchDeparture(board, "S6", "München-Pasing", at(23, 7), zone)
+        val match = MvgMatching.matchDeparture(board, listOf("S6"), "München-Pasing", at(23, 7), zone)
         assertEquals(3, match?.delayInMinutes)
     }
 
     @Test
     fun `departures more than two minutes away don't count as the same train`() {
         val board = listOf(departure("U6", "Garching", at(23, 12)))
-        assertNull(MvgMatching.matchDeparture(board, "U6", "", at(23, 9), zone))
+        assertNull(MvgMatching.matchDeparture(board, listOf("U6"), "", at(23, 9), zone))
     }
 
     @Test
@@ -90,14 +90,37 @@ class MvgMatchingTest {
             departure("S8", "Herrsching", at(23, 4), delay = 5),
             departure("S8", "Flughafen München", at(23, 4), delay = 0),
         )
-        val match = MvgMatching.matchDeparture(board, "S8", "München Flughafen Terminal", at(23, 4), zone)
+        val match = MvgMatching.matchDeparture(board, listOf("S8"), "München Flughafen Terminal", at(23, 4), zone)
         assertEquals("Flughafen München", match?.destination)
     }
 
     @Test
     fun `cancelled departures are still matched, so the caller can skip them`() {
         val board = listOf(departure("U6", "Klinikum Großhadern", at(23, 9), cancelled = true))
-        assertTrue(MvgMatching.matchDeparture(board, "U6", "", at(23, 9), zone)!!.cancelled)
+        assertTrue(MvgMatching.matchDeparture(board, listOf("U6"), "", at(23, 9), zone)!!.cancelled)
+    }
+
+    @Test
+    fun `a leg that accepts two lines matches either of them`() {
+        val board = listOf(
+            departure("150", "Freimann", at(23, 7), delay = 2),
+            departure("50", "Freimann", at(23, 15), delay = 4),
+        )
+        val lines = listOf("50", "150")
+        assertEquals(2, MvgMatching.matchDeparture(board, lines, "Freimann", at(23, 7), zone)?.delayInMinutes)
+        assertEquals(4, MvgMatching.matchDeparture(board, lines, "Freimann", at(23, 15), zone)?.delayInMinutes)
+        // A line the leg doesn't name is still not its train.
+        assertNull(MvgMatching.matchDeparture(listOf(departure("51", "Freimann", at(23, 7))), lines, "Freimann", at(23, 7), zone))
+    }
+
+    @Test
+    fun `the mode filter only applies while every accepted line is the same mode`() {
+        assertEquals("UBAHN", MvgMatching.transportTypeFor(listOf("U3", "U6"), null))
+        assertEquals("SBAHN", MvgMatching.transportTypeFor(listOf("S-Bahn", "S1"), null))
+        // Two buses: no mode is implied by the names, so nothing is filtered either way.
+        assertNull(MvgMatching.transportTypeFor(listOf("50", "150"), null))
+        // Mixed modes must not filter, or the planner would hide one of the leg's own lines.
+        assertNull(MvgMatching.transportTypeFor(listOf("U3", "S1"), null))
     }
 
     @Test

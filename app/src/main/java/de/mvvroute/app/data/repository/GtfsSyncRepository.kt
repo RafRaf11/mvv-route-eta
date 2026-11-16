@@ -143,6 +143,7 @@ class GtfsSyncRepository(
                         headsign = it.headsign,
                         boardDepartureSeconds = it.boardDeparture.secondsSinceServiceDayStart,
                         alightArrivalSeconds = it.alightArrival.secondsSinceServiceDayStart,
+                        lineShortName = it.lineShortName,
                     )
                 },
             )
@@ -161,6 +162,7 @@ class GtfsSyncRepository(
                 alightStopId = entity.alightStopId,
                 alightStopName = entity.alightStopName,
                 minTransferMinutes = entity.minTransferMinutes,
+                extraLines = decodeExtraLines(entity.extraLines),
             )
         }
         importCandidatesFor(legs)

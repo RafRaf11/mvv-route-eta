@@ -50,7 +50,7 @@ object WidgetRows {
         return WidgetRouteRow(
             routeId = route.id,
             name = route.name,
-            lines = legs.joinToString("  ›  ") { if (isAnySBahn(it.leg.lineShortName)) "S" else it.leg.lineShortName },
+            lines = legs.joinToString("  ›  ") { if (isAnySBahn(it.line)) "S" else it.line },
             leaveBy = door.leaveBy?.format(timeFormat),
             departureTime = first.scheduledDeparture.format(timeFormat),
             departureDelay = first.liveDelayMinutes,

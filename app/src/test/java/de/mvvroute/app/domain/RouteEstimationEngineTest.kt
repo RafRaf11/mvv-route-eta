@@ -33,12 +33,57 @@ private fun leg(board: String, line: String, alight: String, minTransferMinutes:
     minTransferMinutes = minTransferMinutes,
 )
 
-private fun candidate(departure: String, arrival: String, headsign: String = "", serviceId: String = "always", tripId: String = "t-$departure") =
-    LegTripCandidate(tripId, serviceId, headsign, GtfsTime.parse(departure), GtfsTime.parse(arrival))
+private fun candidate(
+    departure: String,
+    arrival: String,
+    headsign: String = "",
+    serviceId: String = "always",
+    tripId: String = "t-$departure",
+    line: String = "",
+) = LegTripCandidate(tripId, serviceId, headsign, GtfsTime.parse(departure), GtfsTime.parse(arrival), line)
 
 private val noLiveData = LiveDelayLookup { _, _, _ -> null }
 
 class RouteEstimationEngineTest {
+
+    @Test
+    fun `a leg on two lines takes whichever leaves first and reports that line`() = runTest {
+        // Bus 50 and 150 over a shared stretch: the leg accepts both, so the 150 at 08:05 wins
+        // over the 50 at 08:12, and the estimate has to say 150 and not the leg's main line.
+        val leg = leg("A", "50", "B").copy(extraLines = listOf("150"))
+        val candidates = listOf(
+            candidate("08:12:00", "08:25:00", tripId = "t-50", line = "50"),
+            candidate("08:05:00", "08:18:00", tripId = "t-150", line = "150"),
+        )
+        val engine = RouteEstimationEngine(alwaysActiveCalendar())
+
+        val result = engine.estimate(
+            PreferredRoute(name = "r", legs = listOf(leg)),
+            mapOf(leg to candidates),
+            now = LocalDateTime.of(2026, 11, 2, 8, 0),
+            liveDelayLookup = noLiveData,
+        )
+
+        val legEstimate = (result as RouteEstimateResult.Success).estimate.legEstimates.single()
+        assertEquals(LocalDateTime.of(2026, 11, 2, 8, 5), legEstimate.scheduledDeparture)
+        assertEquals("150", legEstimate.line)
+    }
+
+    @Test
+    fun `a candidate with no line of its own still shows the leg's line`() = runTest {
+        // Rows imported before schema 8 carry no line name; the leg's own is the right answer.
+        val leg = leg("A", "U3", "B")
+        val engine = RouteEstimationEngine(alwaysActiveCalendar())
+
+        val result = engine.estimate(
+            PreferredRoute(name = "r", legs = listOf(leg)),
+            mapOf(leg to listOf(candidate("08:10:00", "08:20:00"))),
+            now = LocalDateTime.of(2026, 11, 2, 8, 0),
+            liveDelayLookup = noLiveData,
+        )
+
+        assertEquals("U3", (result as RouteEstimateResult.Success).estimate.legEstimates.single().line)
+    }
 
     @Test
     fun `single leg picks earliest departure at or after now`() = runTest {

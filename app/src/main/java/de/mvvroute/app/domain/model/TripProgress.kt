@@ -78,14 +78,14 @@ data class TripProgress(val stages: List<Stage>) {
                 stages += Ride(
                     start = rideStart,
                     end = maxOf(leg.effectiveArrival, rideStart),
-                    line = leg.leg.lineShortName,
+                    line = leg.line,
                     headsign = leg.headsign,
                     alightStopName = leg.leg.alightStopName,
-                    nextLine = next?.leg?.lineShortName,
+                    nextLine = next?.line,
                     legIndex = i,
                 )
                 if (next != null && next.effectiveDeparture.isAfter(stages.last().end)) {
-                    stages += Change(stages.last().end, next.effectiveDeparture, next.leg.lineShortName, next.leg.boardStopName, i + 1)
+                    stages += Change(stages.last().end, next.effectiveDeparture, next.line, next.leg.boardStopName, i + 1)
                 }
             }
             val finish = estimate.route.finish

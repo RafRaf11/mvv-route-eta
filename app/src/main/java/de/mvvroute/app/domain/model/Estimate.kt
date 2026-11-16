@@ -15,7 +15,17 @@ data class LegEstimate(
     val liveArrival: LocalDateTime?,
     /** Earlier departures of this leg that live data says are cancelled, so this one was taken instead. */
     val cancelledDeparturesSkipped: List<LocalDateTime> = emptyList(),
+    /**
+     * The line the chosen trip actually runs, when the timetable knows it. It only differs from
+     * the leg's own line on a leg that accepts several - "whichever S-Bahn comes first", or bus
+     * 50 and 150 over a shared stretch - and then this is the one to show and to announce.
+     * Blank means "nothing more specific than the leg"; read it through [line].
+     */
+    val tripLineShortName: String = "",
 ) {
+    /** The line to show for this leg: the chosen trip's, falling back to the leg's own. */
+    val line: String get() = tripLineShortName.ifBlank { leg.lineShortName }
+
     /** The best known arrival: live if we have it, otherwise the scheduled one. */
     val effectiveArrival: LocalDateTime get() = liveArrival ?: scheduledArrival
     val effectiveDeparture: LocalDateTime get() = liveDeparture ?: scheduledDeparture

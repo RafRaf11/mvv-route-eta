@@ -193,7 +193,7 @@ class LiveTripTracker(private val context: Context) {
                 TripProgress.minutesBetween(now, stage.start).coerceAtLeast(0),
             )
             stage is TripProgress.WalkToStop -> context.getString(
-                R.string.live_walk_to_stop, stage.stopName, first.leg.lineShortName, minutes,
+                R.string.live_walk_to_stop, stage.stopName, first.line, minutes,
             )
             stage is TripProgress.Ride && stage.nextLine != null -> context.getString(
                 R.string.live_ride_change, stage.line, stage.headsign, stage.nextLine, stage.alightStopName, minutes,

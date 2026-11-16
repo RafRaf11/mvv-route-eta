@@ -31,13 +31,30 @@ object MvgMatching {
         mvgLabel == legLine || (isAnySBahn(legLine) && isNumberedSBahn(mvgLabel))
 
     /**
+     * Whether an MVG line label is any of the lines a leg will accept. A leg naming bus 50 and
+     * 150 over a shared stretch takes whichever turns up, so live data for either is its own.
+     */
+    fun sameLine(legLines: List<String>, mvgLabel: String): Boolean =
+        legLines.any { sameLine(it, mvgLabel) }
+
+    /**
+     * The journey-planner mode filter for a leg's lines: only applied when every line it accepts
+     * is the same mode. A leg mixing, say, a tram and a bus leaves modes unrestricted rather
+     * than filtering one of its own lines out of the answer.
+     */
+    fun transportTypeFor(lines: List<String>, gtfsRouteType: Int?): String? {
+        val types = lines.map { transportTypeFor(it, gtfsRouteType) }.distinct()
+        return types.singleOrNull()
+    }
+
+    /**
      * The departure-board entry for a leg's departure: same line, planned within
      * [TIME_TOLERANCE_MINUTES]. Closest time wins; the destination only breaks ties, since the
      * timetable and MVG name places differently ("München-Pasing" / "Pasing").
      */
     fun matchDeparture(
         departures: List<MvgDeparture>,
-        legLine: String,
+        legLines: List<String>,
         headsign: String,
         scheduledDeparture: LocalDateTime,
         zone: ZoneId,
@@ -45,7 +62,7 @@ object MvgMatching {
         val target = scheduledDeparture.atZone(zone).toInstant().toEpochMilli()
         return departures
             .asSequence()
-            .filter { sameLine(legLine, it.label) }
+            .filter { sameLine(legLines, it.label) }
             .map { it to abs(it.plannedDepartureTime - target) }
             .filter { (_, diff) -> diff <= TIME_TOLERANCE_MINUTES * 60_000L }
             .minWithOrNull(
@@ -64,13 +81,13 @@ object MvgMatching {
     }
 
     /**
-     * The journey part that rides [legLine] exactly from [boardStopId] to [alightStopId],
+     * The journey part that rides one of [legLines] exactly from [boardStopId] to [alightStopId],
      * preferring the one planned to leave at [scheduledDeparture] - the same trip the estimate
      * chose. With [requireSameDeparture], only that departure counts.
      */
     fun matchPart(
         connections: List<MvgConnection>,
-        legLine: String,
+        legLines: List<String>,
         boardStopId: String,
         alightStopId: String,
         scheduledDeparture: LocalDateTime,
@@ -78,7 +95,7 @@ object MvgMatching {
         requireSameDeparture: Boolean,
     ): MvgConnectionPart? {
         val candidates = connections.flatMap { it.parts }.filter { part ->
-            sameLine(legLine, part.line?.label.orEmpty()) &&
+            sameLine(legLines, part.line?.label.orEmpty()) &&
                 part.from?.stationGlobalId == boardStopId &&
                 part.to?.stationGlobalId == alightStopId
         }

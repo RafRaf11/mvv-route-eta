@@ -3,7 +3,8 @@
 An Android app (Kotlin, Jetpack Compose) that gives a reliable arrival time for a route **you
 already know** through Munich's MVV network, instead of recomputing its own route each time.
 Define a route once as a list of legs (board stop → line → alight stop, optionally from and to a
-street address) and get a door-to-door estimate with live delays.
+street address) and get a door-to-door estimate with live delays. A leg can name more than one
+line where two of them run the same stretch, and the estimate then takes whichever leaves first.
 
 Features include favourites, departure alerts (one-off and repeating), two home-screen widgets,
 an itinerary map, alternative onward connections, saved places, backup export/import and an

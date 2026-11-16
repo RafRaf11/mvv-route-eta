@@ -14,6 +14,9 @@ has been worked through:
   a leg's stops read a few kilobytes instead of ~260MB. The estimate screen shows timetable times
   and stops first, then live delays; every leg's live departures are fetched in parallel.
 - **"S-Bahn" line** (`ANY_SBAHN`): any S line between two stations, for the Stammstrecke.
+- **Several lines per leg** (`Leg.extraLines`, not yet confirmed on a device): a leg can name
+  more than one line for the same hop (bus 50 and 150 over a shared stretch) and the estimate
+  takes whichever leaves first, naming the line it actually picked. See "Lines per leg" below.
 - **Map**: real line paths and walking paths from MVG's route planner, stop dots snapped onto the
   lines, station names only when zoomed in, standard OSM tiles.
 - **Look**: blue/slate palette sampled from the official app; new launcher icon.
@@ -35,7 +38,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 219 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 233 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus lint, the debug and release builds, and (on an emulator) the migration test on every push.
 
 - **Tooling and code health** (Nov 2026, build 1.1.120 confirmed on a device): README, version
@@ -88,6 +91,10 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
       "Back to saved route", Refresh, Earlier and Later return to the saved route
 - [x] Backup: Export saves a .json file; Import into the same app skips everything as a
       duplicate; after deleting a route, Import brings it back with its pin and addresses
+- [ ] Several lines per leg: "Also take another line" on the Gertrud-Grunow-Straße -> Alte Heide
+      leg offers 150 next to 50; both badges show in the route list; the estimate takes whichever
+      leaves first and names that line (badge, map colour, widget, alert and "share" text);
+      existing routes survive the schema 7 -> 8 upgrade
 - [x] Release build (`app-release.apk`, ~4.5 MB) installs over the debug one and keeps routes;
       every screen opens (it's minified, so a missing keep rule would crash on first use)
 - [ ] Route health: "Home to Work" (with the "U" shuttle) shows "Line U (Goetheplatz –
@@ -142,8 +149,27 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   build until the migration exists; the instrumented `MigrationTest` checks the result against
   Room's expected schema. Only versions below `FIRST_MIGRATED_VERSION` (4, pre-release
   development) and downgrades are still wiped.
+- **A leg's further lines are one column**, `legs.extraLines`, comma-separated (schema 8). A
+  child table would be correct and useless: the list is short and is only ever read and written
+  with its leg. Line names contain no comma, so nothing is escaped; blanks are dropped on the
+  way in and out, in `encodeExtraLines`/`decodeExtraLines`.
 - **Recents live in SharedPreferences** (`RecentRoutePreferences`) - chosen before migrations
   existed. Fine to leave; new state can now go in Room.
+
+### Lines per leg
+- `Leg.lines` (main line first, then `extraLines`) is what the import, the live matching and the
+  badges work from; `Leg.lineShortName` stays the leg's name and its fallback. Read a leg's lines
+  through `lines`, never by touching `extraLines` directly.
+- The import collects candidate trips for every one of a leg's lines and stores the line each
+  trip runs in `leg_trip_candidates.lineShortName`. `LegEstimate.line` is that line, falling back
+  to the leg's own - rows imported before schema 8 have it blank. Show `LegEstimate.line` on
+  anything about a chosen departure, and `Leg.lineLabel` ("50/150") or `LegLineBadges` where no
+  trip has been picked yet.
+- `MvgMatching.transportTypeFor(lines, ...)` only filters the journey planner by mode when every
+  line a leg accepts is the same mode. Mixing, say, a tram and a bus leaves it unfiltered, since
+  filtering would hide one of the leg's own lines from the answer.
+- An unrecognised line is reported per line, not per leg, so a typo in a second line still leaves
+  the leg working on its first.
 
 ### Timetable files
 - **`StopTimesIndex`** stores each trip's byte ranges in `stop_times.txt` as `stop_times.idx`,

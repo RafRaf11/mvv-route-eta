@@ -33,7 +33,7 @@ has been worked through:
   onward connections from each change, MVG matching tests, minified release build, a pinned
   debug signing key, and no compiler warnings.
 
-- **The way back, arrive by, delay history** (not yet confirmed on a device): a route can be
+- **The way back, arrive by, delay history** (confirmed on a device): a route can be
   reversed into a new one from its menu in the list; "Arrive by..." finds the latest connection
   that still gets there by a given time; and how late departures really were is recorded locally
   and summarised per route and per leg. See "The way back, arrive by and delay history" below.
@@ -60,10 +60,10 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Share sheet hand-off
 - [x] Dark / light / system toggle, including status- and navigation-bar icon contrast
 - [x] Pinning: star in the list and on the estimate screen; pinned routes sort first
-- [ ] "Create the way back" produces a route that really works in the other direction,
+- [x] "Create the way back" produces a route that really works in the other direction,
       including the changes and the start/finish addresses
-- [ ] "Arrive by" picks a connection that arrives in time, and says so clearly when none does
-- [ ] Delay history fills up over a few days and the numbers look believable
+- [x] "Arrive by" picks a connection that arrives in time, and says so clearly when none does
+- [x] Delay history fills up over a few days and the numbers look believable
 - [ ] Departure alert: permission prompt, notification on time, moves later when delayed,
       "connection changed" when a later leg is a different trip, survives a reboot
 - [x] Widget: shows the first pinned route, refresh button, rolls on after departure,

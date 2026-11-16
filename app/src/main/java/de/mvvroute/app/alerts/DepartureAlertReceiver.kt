@@ -130,7 +130,7 @@ class DepartureAlertReceiver : BroadcastReceiver() {
         val last = legs.last()
         val departs = context.getString(
             R.string.alert_departs,
-            first.leg.lineShortName,
+            first.line,
             timeWithDelay(first.scheduledDeparture, first.liveDelayMinutes),
             first.leg.boardStopName,
         )

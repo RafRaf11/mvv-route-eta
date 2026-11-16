@@ -52,6 +52,12 @@ data class LegEntity(
     val alightStopId: String,
     val alightStopName: String,
     val minTransferMinutes: Int,
+    /**
+     * The leg's further acceptable lines, added in schema 8 (MIGRATION_7_8). Stored as one
+     * comma-separated string rather than a child table: it is a short list read and written
+     * only with its leg, so a join would buy nothing. Empty for a normal single-line leg.
+     */
+    @ColumnInfo(defaultValue = "") val extraLines: String = "",
 )
 
 /** The targeted GTFS import's result for one leg: every scheduled trip that serves it. */
@@ -75,4 +81,10 @@ data class LegTripCandidateEntity(
     val headsign: String,
     val boardDepartureSeconds: Int,
     val alightArrivalSeconds: Int,
+    /**
+     * Which of the leg's lines this trip actually runs, added in schema 8 (MIGRATION_7_8). A
+     * leg that accepts both bus 50 and 150 has candidates from each, and the estimate has to be
+     * able to say which one it picked. Empty for rows imported before schema 8.
+     */
+    @ColumnInfo(defaultValue = "") val lineShortName: String = "",
 )

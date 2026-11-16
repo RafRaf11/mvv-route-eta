@@ -124,6 +124,11 @@
     <string name="route_edit_transfer_label">Min. minutes to make this connection (optional)</string>
     <string name="route_edit_line_label">Line (e.g. U3, S1, 19, 100)</string>
     <string name="route_edit_line_hint">Pick a board stop first to see which lines actually serve it</string>
+    <string name="route_edit_add_extra_line">Also take another line</string>
+    <string name="route_edit_extra_line_label">Another line for this leg</string>
+    <string name="route_edit_extra_line_hint">For a stretch two lines share, so whichever comes first counts</string>
+    <string name="route_edit_extra_line_remove_cd">Remove line %1$s</string>
+    <string name="route_edit_extra_line_cancel_cd">Don\'t add another line</string>
     <string name="routes_pin_cd">Pin as favourite</string>
     <string name="routes_unpin_cd">Unpin favourite</string>
     <string name="alerts_channel_name">Departure alerts</string>

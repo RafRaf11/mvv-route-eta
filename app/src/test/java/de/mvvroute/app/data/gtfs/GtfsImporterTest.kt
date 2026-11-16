@@ -124,6 +124,45 @@ class GtfsImporterTest {
     }
 
     @Test
+    fun `a leg naming two lines collects the trips of both, each tagged with its own line`() = runTest {
+        // R1 (U3) runs STA->STB at 08:00, R4 (X1) runs STA->...->STB at 09:00: the same hop,
+        // so a leg that will take either should end up with both trips to choose from.
+        val leg = Leg(
+            boardStopId = "STA",
+            boardStopName = "Station A",
+            lineShortName = "U3",
+            alightStopId = "STB",
+            alightStopName = "Station B",
+            extraLines = listOf("X1"),
+        )
+
+        val result = importer.importLegCandidates(gtfsDir, listOf(leg))
+
+        val candidates = result.candidatesByLeg[leg].orEmpty()
+        assertEquals(setOf("T1", "T4"), candidates.map { it.tripId }.toSet())
+        assertEquals("U3", candidates.single { it.tripId == "T1" }.lineShortName)
+        assertEquals("X1", candidates.single { it.tripId == "T4" }.lineShortName)
+        assertTrue(result.unmatchedLines.isEmpty())
+    }
+
+    @Test
+    fun `only the unknown one of a leg's lines is reported, so a typo doesn't condemn the leg`() = runTest {
+        val leg = Leg(
+            boardStopId = "STA",
+            boardStopName = "Station A",
+            lineShortName = "U3",
+            alightStopId = "STB",
+            alightStopName = "Station B",
+            extraLines = listOf("X9"),
+        )
+
+        val result = importer.importLegCandidates(gtfsDir, listOf(leg))
+
+        assertEquals(listOf("T1"), result.candidatesByLeg[leg].orEmpty().map { it.tripId })
+        assertEquals(setOf("X9"), result.unmatchedLines)
+    }
+
+    @Test
     fun `an unknown line short name is reported as unmatched`() = runTest {
         val leg = Leg(boardStopId = "STA", boardStopName = "Station A", lineShortName = "U9", alightStopId = "STB", alightStopName = "Station B")
 

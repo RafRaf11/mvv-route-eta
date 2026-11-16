@@ -85,6 +85,7 @@ class RouteEstimationEngine(
                 liveDeparture = liveDeparture,
                 liveArrival = liveArrival,
                 cancelledDeparturesSkipped = skippedCancelled,
+                tripLineShortName = resolved.candidate.lineShortName,
             )
 
             lowerBound = liveArrival ?: resolved.arrival

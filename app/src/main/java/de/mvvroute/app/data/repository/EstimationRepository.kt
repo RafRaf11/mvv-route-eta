@@ -254,6 +254,7 @@ class EstimationRepository(
                     headsign = it.headsign,
                     boardDeparture = GtfsTime(it.boardDepartureSeconds),
                     alightArrival = GtfsTime(it.alightArrivalSeconds),
+                    lineShortName = it.lineShortName,
                 )
             }
         }
@@ -289,7 +290,7 @@ class EstimationRepository(
             departuresFor(legEstimate.leg.boardStopId, legEstimate.scheduledDeparture)
             fetchScope.launch {
                 maps.mvgPartFor(
-                    line = legEstimate.leg.lineShortName,
+                    lines = legEstimate.leg.lines,
                     routeType = null,
                     boardStopId = legEstimate.leg.boardStopId,
                     alightStopId = legEstimate.leg.alightStopId,
@@ -314,7 +315,7 @@ class EstimationRepository(
         if (match != null && match.realtime) return LiveStatus(match.delayInMinutes ?: 0)
 
         val part = maps.mvgPartFor(
-            line = leg.lineShortName,
+            lines = leg.lines,
             routeType = null,
             boardStopId = leg.boardStopId,
             alightStopId = leg.alightStopId,
@@ -352,7 +353,7 @@ class EstimationRepository(
         leg: Leg,
         headsign: String,
         scheduledDeparture: LocalDateTime,
-    ): MvgDeparture? = MvgMatching.matchDeparture(departures, leg.lineShortName, headsign, scheduledDeparture, MUNICH_ZONE)
+    ): MvgDeparture? = MvgMatching.matchDeparture(departures, leg.lines, headsign, scheduledDeparture, MUNICH_ZONE)
 
     /**
      * The gaps between consecutive legs - where you change, and whether there's time to do it.
@@ -402,7 +403,7 @@ class EstimationRepository(
             async {
                 val leg = legEstimate.leg
                 val part = maps.mvgPartFor(
-                    line = leg.lineShortName,
+                    lines = leg.lines,
                     routeType = null,
                     boardStopId = leg.boardStopId,
                     alightStopId = leg.alightStopId,

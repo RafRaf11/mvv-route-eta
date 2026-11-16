@@ -40,7 +40,7 @@ import androidx.compose.ui.unit.dp
 import de.mvvroute.app.MvvRouteApplication
 import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.PreferredRoute
-import de.mvvroute.app.ui.components.LineBadge
+import de.mvvroute.app.ui.components.LegLineBadges
 import de.mvvroute.app.ui.theme.MvvRouteTheme
 
 /**
@@ -186,7 +186,7 @@ private fun RouteChooser(
                             horizontalArrangement = Arrangement.spacedBy(6.dp),
                             modifier = Modifier.padding(top = 6.dp),
                         ) {
-                            for (leg in route.legs) LineBadge(leg.lineShortName, lineColors)
+                            for (leg in route.legs) LegLineBadges(leg, lineColors)
                         }
                     }
                 }

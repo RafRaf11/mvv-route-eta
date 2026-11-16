@@ -15,7 +15,6 @@ import de.mvvroute.app.domain.model.RouteEstimate
 import de.mvvroute.app.domain.model.RouteMapData
 import de.mvvroute.app.domain.model.RouteMapSegment
 import de.mvvroute.app.data.gtfs.isAnySBahn
-import de.mvvroute.app.data.gtfs.isNumberedSBahn
 import de.mvvroute.app.data.mvg.MvgJourneys
 import de.mvvroute.app.data.mvg.MvgPlace
 import de.mvvroute.app.domain.model.RouteEndpoint
@@ -297,12 +296,12 @@ class RouteMapRepository(
     }
 
     /**
-     * The part of an MVG journey that rides [line] from [boardStopId] to [alightStopId],
+     * The part of an MVG journey that rides one of [lines] from [boardStopId] to [alightStopId],
      * preferring the one leaving at [scheduledDeparture] - i.e. the same trip the estimate chose.
      * With [requireSameDeparture], only that exact departure counts.
      */
     internal suspend fun mvgPartFor(
-        line: String,
+        lines: List<String>,
         routeType: Int?,
         boardStopId: String,
         alightStopId: String,
@@ -310,9 +309,9 @@ class RouteMapRepository(
         requireSameDeparture: Boolean,
     ): de.mvvroute.app.data.mvg.MvgConnectionPart? {
         val departureUtc = scheduledDeparture.minusMinutes(2).atZone(MUNICH_ZONE).toInstant().toString()
-        val transportTypes = listOfNotNull(MvgMatching.transportTypeFor(line, routeType))
+        val transportTypes = listOfNotNull(MvgMatching.transportTypeFor(lines, routeType))
         val connections = mvgRoutes(boardStopId, alightStopId, departureUtc, transportTypes) ?: return null
-        return MvgMatching.matchPart(connections, line, boardStopId, alightStopId, scheduledDeparture, MUNICH_ZONE, requireSameDeparture)
+        return MvgMatching.matchPart(connections, lines, boardStopId, alightStopId, scheduledDeparture, MUNICH_ZONE, requireSameDeparture)
     }
 
     private data class ResolvedStops(
@@ -385,9 +384,11 @@ class RouteMapRepository(
             if (stopPoints.size < 2) continue
 
             val info = routeInfoByTrip[legEstimate.tripId]
-            // An "any S-Bahn" leg is drawn with the line the chosen train actually is.
-            val drawnLine = info?.lineShortName?.takeIf { it.isNotBlank() && isAnySBahn(leg.lineShortName) }
-                ?: leg.lineShortName
+            // A leg that accepts more than one line - "any S-Bahn", or bus 50 and 150 over the
+            // same stretch - is drawn in the colours of the line the chosen trip actually runs.
+            val acceptsSeveral = leg.hasAlternativeLines || isAnySBahn(leg.lineShortName)
+            val drawnLine = info?.lineShortName?.takeIf { it.isNotBlank() && acceptsSeveral }
+                ?: legEstimate.line
             pendingSegments += PendingSegment(
                 legIndex = legIndex,
                 lineShortName = drawnLine,
@@ -422,7 +423,7 @@ class RouteMapRepository(
      */
     private suspend fun mvgPathFor(pending: PendingSegment): List<MapPoint>? =
         mvgPartFor(
-            line = pending.lineShortName,
+            lines = listOf(pending.lineShortName),
             routeType = pending.routeType,
             boardStopId = pending.boardStopId,
             alightStopId = pending.alightStopId,
@@ -468,8 +469,7 @@ class RouteMapRepository(
     private suspend fun mvgWalkFor(arriving: PendingSegment, departing: PendingSegment): List<MapPoint>? {
         fun matches(part: de.mvvroute.app.data.mvg.MvgConnectionPart, pending: PendingSegment): Boolean {
             val label = part.line?.label.orEmpty()
-            val sameLine = label == pending.lineShortName ||
-                (isAnySBahn(pending.lineShortName) && isNumberedSBahn(label))
+            val sameLine = MvgMatching.sameLine(pending.lineShortName, label)
             return sameLine && part.from?.stationGlobalId == pending.boardStopId &&
                 part.to?.stationGlobalId == pending.alightStopId
         }

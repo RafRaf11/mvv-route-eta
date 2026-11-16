@@ -38,6 +38,7 @@ object AlternativePlan {
                 liveDelayMinutes = ride.departureDelayMinutes,
                 liveDeparture = ride.departureDelayMinutes?.let { ride.departure.plusMinutes(it.toLong()) },
                 liveArrival = ride.arrivalDelayMinutes?.let { ride.arrival.plusMinutes(it.toLong()) },
+                tripLineShortName = ride.line,
             )
         }
         return estimate.copy(legEstimates = kept + replaced)

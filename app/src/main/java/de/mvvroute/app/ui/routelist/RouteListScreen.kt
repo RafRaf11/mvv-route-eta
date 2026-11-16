@@ -67,7 +67,7 @@ import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.ui.appViewModel
 import de.mvvroute.app.ui.components.BottomTab
-import de.mvvroute.app.ui.components.LineBadge
+import de.mvvroute.app.ui.components.LegLineBadges
 import de.mvvroute.app.ui.components.MvvBottomNavBar
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -319,7 +319,7 @@ private fun LineBadges(route: PreferredRoute, lineColors: Map<String, String>, m
         verticalArrangement = Arrangement.spacedBy(6.dp),
         modifier = modifier,
     ) {
-        for (leg in route.legs) LineBadge(leg.lineShortName, lineColors)
+        for (leg in route.legs) LegLineBadges(leg, lineColors)
     }
 }
 

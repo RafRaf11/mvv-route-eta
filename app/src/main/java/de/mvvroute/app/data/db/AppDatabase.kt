@@ -43,7 +43,7 @@ abstract class AppDatabase : RoomDatabase() {
 
     companion object {
         /** Bump with every schema change, together with a migration in [ALL_MIGRATIONS]. */
-        const val SCHEMA_VERSION = 7
+        const val SCHEMA_VERSION = 8
 
         @Volatile private var instance: AppDatabase? = null
 

@@ -122,6 +122,7 @@ class RouteEditViewModel(
                                 alightStopId = leg.alightStopId,
                                 alightStopName = leg.alightStopName,
                                 minTransferMinutes = leg.minTransferMinutes,
+                                extraLines = leg.extraLines,
                             )
                         },
                     )
@@ -210,6 +211,43 @@ class RouteEditViewModel(
         leg.lineResults = emptyList()
     }
 
+    /**
+     * Opens the "also take" field. Lines already on the leg are left out of the suggestions, so
+     * the list only ever offers something that would actually change the leg.
+     */
+    fun startAddingExtraLine(leg: LegDraft) {
+        leg.extraLineQuery = ""
+        leg.extraLineResults = extraLineSuggestions(leg, "")
+    }
+
+    fun onExtraLineQueryChanged(leg: LegDraft, text: String) {
+        leg.extraLineQuery = text
+        leg.extraLineResults = extraLineSuggestions(leg, text)
+    }
+
+    /** Takes the typed or tapped line, unless it is blank or the leg already has it. */
+    fun commitExtraLine(leg: LegDraft, line: String) {
+        val trimmed = line.trim()
+        if (trimmed.isNotEmpty() && leg.allLines.none { it.equals(trimmed, ignoreCase = true) }) {
+            leg.extraLines.add(trimmed)
+        }
+        cancelAddingExtraLine(leg)
+    }
+
+    fun cancelAddingExtraLine(leg: LegDraft) {
+        leg.extraLineQuery = null
+        leg.extraLineResults = emptyList()
+    }
+
+    fun removeExtraLine(leg: LegDraft, line: String) {
+        leg.extraLines.remove(line)
+    }
+
+    private fun extraLineSuggestions(leg: LegDraft, text: String): List<String> =
+        leg.availableLines
+            .filter { candidate -> leg.allLines.none { it.equals(candidate, ignoreCase = true) } }
+            .filter { text.isBlank() || it.contains(text.trim(), ignoreCase = true) }
+
     fun selectAlightStop(leg: LegDraft, stop: StationStop) {
         leg.alightStopId = stop.stationId
         leg.alightStopName = stop.name
@@ -267,6 +305,8 @@ class RouteEditViewModel(
                         alightStopId = d.alightStopId,
                         alightStopName = d.alightStopName,
                         minTransferMinutes = d.minTransferMinutes,
+                        // Drop a repeat of the main line, and anything left half-typed.
+                        extraLines = d.allLines.drop(1),
                     )
                 },
                 start = startEndpoint,
@@ -530,6 +570,7 @@ class RouteEditViewModel(
                     boardStopId = leg.boardStopId,
                     boardStopName = leg.boardStopName,
                     lineShortName = leg.lineShortName,
+                    extraLines = leg.extraLines.toList(),
                     alightStopId = leg.alightStopId,
                     alightStopName = leg.alightStopName,
                 )

@@ -18,7 +18,7 @@ class RouteBackupTest {
         pinned = true,
         legs = listOf(
             Leg(id = 30, boardStopId = "de:09162:9", boardStopName = "Laim", lineShortName = "S-Bahn", alightStopId = "de:09162:2", alightStopName = "Marienplatz", minTransferMinutes = 2),
-            Leg(id = 31, boardStopId = "de:09162:2", boardStopName = "Marienplatz", lineShortName = "U6", alightStopId = "de:09162:1490", alightStopName = "Garching"),
+            Leg(id = 31, boardStopId = "de:09162:2", boardStopName = "Marienplatz", lineShortName = "U6", alightStopId = "de:09162:1490", alightStopName = "Garching", extraLines = listOf("U3")),
         ),
         start = RouteEndpoint("Home", 48.1455, 11.5018, walkMinutes = 4, walkMetres = 259, walkRouted = true, walkStopId = "de:09162:9"),
     )
@@ -40,6 +40,17 @@ class RouteBackupTest {
         val copy = route.copy(id = 99, legs = route.legs.map { it.copy(id = it.id + 100) })
         assertTrue(RouteBackup.sameRoute(route, copy))
         assertFalse(RouteBackup.sameRoute(route, copy.copy(name = "Other")))
+    }
+
+    @Test
+    fun `a backup written before multi-line legs still reads, with no further lines`() {
+        val text = """
+            {"format":"mvv-route-eta-backup","version":1,"routes":[{"name":"Old","legs":[
+            {"boardStopId":"a","boardStopName":"A","lineShortName":"50","alightStopId":"b","alightStopName":"B"}]}]}
+        """.trimIndent()
+        val leg = RouteBackup.decode(text).routes.single().toDomain().legs.single()
+        assertEquals(emptyList<String>(), leg.extraLines)
+        assertEquals(listOf("50"), leg.lines)
     }
 
     @Test

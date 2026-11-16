@@ -102,6 +102,18 @@ class RepositoryDatabaseTest {
     }
 
     @Test
+    fun `a leg's further lines survive the round trip, order kept and blanks dropped`() = runBlocking {
+        val multi = legs[1].copy(lineShortName = "50", extraLines = listOf("150", " ", "X50"))
+        val saved = routes.saveRoute(PreferredRoute(name = "Shared stretch", legs = listOf(legs[0], multi)))
+
+        val read = routes.getRoute(saved.id)!!
+        assertEquals(emptyList<String>(), read.legs[0].extraLines)
+        assertEquals(listOf("150", "X50"), read.legs[1].extraLines)
+        assertEquals(listOf("50", "150", "X50"), read.legs[1].lines)
+        assertEquals("50/150/X50", read.legs[1].lineLabel)
+    }
+
+    @Test
     fun `without MVG the address walks fall back to straight lines and are stored`() = runBlocking {
         val withWalks = estimation.withEndpointWalks(PreferredRoute(name = "r", legs = legs, start = home, finish = work))
         val start = withWalks.start!!

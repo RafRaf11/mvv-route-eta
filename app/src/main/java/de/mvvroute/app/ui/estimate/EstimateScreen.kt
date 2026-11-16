@@ -293,7 +293,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
                         stringResource(
                             R.string.estimate_failure_message,
                             result.failure.legIndex + 1,
-                            result.failure.leg.lineShortName,
+                            result.failure.leg.lineLabel,
                             result.failure.leg.boardStopName,
                         ),
                         color = MaterialTheme.colorScheme.error,
@@ -377,7 +377,7 @@ internal fun LazyListScope.estimateSuccessItems(
  */
 @Composable
 internal fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetail: LegStopDetail?, liveDetail: LegLiveDetail? = null) {
-    val lineColor = resolveLineColor(leg.leg.lineShortName, lineColors)
+    val lineColor = resolveLineColor(leg.line, lineColors)
     val durationMinutes = Duration.between(leg.effectiveDeparture, leg.effectiveArrival).toMinutes()
     val intermediateStops = stopDetail?.intermediateStops.orEmpty()
     var expanded by remember { mutableStateOf(false) }
@@ -401,7 +401,7 @@ internal fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetai
             for (cancelled in leg.cancelledDeparturesSkipped) {
                 RailRow(lineColor, lineAbove = true, lineBelow = true, dot = RailDot.NONE) {
                     Text(
-                        stringResource(R.string.estimate_leg_cancelled, leg.leg.lineShortName, cancelled.format(timeFormatter)),
+                        stringResource(R.string.estimate_leg_cancelled, leg.line, cancelled.format(timeFormatter)),
                         style = MaterialTheme.typography.bodySmall,
                         fontWeight = FontWeight.Bold,
                         color = MaterialTheme.colorScheme.error,
@@ -419,7 +419,7 @@ internal fun LegRow(leg: LegEstimate, lineColors: Map<String, String>, stopDetai
                         .border(BorderStroke(1.dp, MaterialTheme.colorScheme.outline), RoundedCornerShape(8.dp))
                         .padding(8.dp),
                 ) {
-                    LineBadge(leg.leg.lineShortName, lineColors)
+                    LineBadge(leg.line, lineColors)
                     Text(
                         leg.headsign.ifBlank { leg.leg.alightStopName },
                         style = MaterialTheme.typography.bodyMedium,
@@ -541,7 +541,7 @@ internal fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, S
     // boarding delay) plus the walk.
     val atDoor = door.finishWalkMinutes?.let { arrival.plusMinutes(it.toLong()) }
     val minutesUntilLeaving = door.leaveBy?.let { Duration.between(now, it).toMinutes() }
-    val cancellations = estimate.legEstimates.flatMap { leg -> leg.cancelledDeparturesSkipped.map { leg.leg.lineShortName to it } }
+    val cancellations = estimate.legEstimates.flatMap { leg -> leg.cancelledDeparturesSkipped.map { leg.line to it } }
 
     Card(
         modifier = Modifier.fillMaxWidth().padding(vertical = 8.dp),
@@ -644,7 +644,7 @@ internal fun RouteSummaryCard(estimate: RouteEstimate, lineColors: Map<String, S
                             modifier = Modifier.size(16.dp),
                         )
                     }
-                    LineBadge(legEstimate.leg.lineShortName, lineColors)
+                    LineBadge(legEstimate.line, lineColors)
                 }
             }
         }

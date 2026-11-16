@@ -59,6 +59,7 @@ class PreferredRouteRepository(private val dao: PreferredRouteDao) {
                 alightStopId = leg.alightStopId,
                 alightStopName = leg.alightStopName,
                 minTransferMinutes = leg.minTransferMinutes,
+                extraLines = encodeExtraLines(leg.extraLines),
             )
         }
         val newIds = dao.replaceLegs(routeId, legEntities)
@@ -140,4 +141,16 @@ private fun LegEntity.toDomain(): Leg = Leg(
     alightStopId = alightStopId,
     alightStopName = alightStopName,
     minTransferMinutes = minTransferMinutes,
+    extraLines = decodeExtraLines(extraLines),
 )
+
+/**
+ * A leg's further lines as one column. Commas separate them and a line name never contains one,
+ * so no escaping is needed; blanks are dropped on the way in and out so a stray separator in a
+ * hand-edited or migrated row cannot produce an empty line name.
+ */
+internal fun encodeExtraLines(lines: List<String>): String =
+    lines.map { it.trim() }.filter { it.isNotEmpty() }.joinToString(",")
+
+internal fun decodeExtraLines(stored: String): List<String> =
+    stored.split(',').map { it.trim() }.filter { it.isNotEmpty() }

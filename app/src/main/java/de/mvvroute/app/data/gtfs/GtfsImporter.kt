@@ -230,11 +230,13 @@ class GtfsImporter {
 
         // 2) route_short_name -> route_id(s), from the small routes.txt.
         val routeIdsByShortName = HashMap<String, MutableList<String>>()
+        val shortNameByRouteId = HashMap<String, String>()
         reader(gtfsDir, "routes.txt").use { table ->
             table.forEachRow { row ->
                 val shortName = row["route_short_name"].orEmpty()
                 val routeId = row["route_id"].orEmpty()
                 routeIdsByShortName.getOrPut(shortName) { mutableListOf() }.add(routeId)
+                shortNameByRouteId[routeId] = shortName
             }
         }
 
@@ -250,16 +252,20 @@ class GtfsImporter {
 
         // "Any S-Bahn" covers every numbered S line; which of them actually serve both stops is
         // settled below by the trips themselves.
-        fun routeIdsFor(leg: Leg): Set<String>? =
-            if (isAnySBahn(leg.lineShortName)) {
+        fun routeIdsForLine(line: String): Set<String> =
+            if (isAnySBahn(line)) {
                 routeIdsByShortName.filterKeys { isNumberedSBahn(it) }.values.flatten().toSet()
             } else {
-                canonicalLineName(leg.lineShortName)?.let { routeIdsByShortName[it].orEmpty().toSet() }
+                canonicalLineName(line)?.let { routeIdsByShortName[it].orEmpty().toSet() }.orEmpty()
             }
 
-        val routeIdsByLeg = legs.associateWith { routeIdsFor(it) }
-        val unmatchedLines = legs.filter { routeIdsByLeg[it].isNullOrEmpty() }.map { it.lineShortName }.toSet()
-        val candidateRouteIds = routeIdsByLeg.values.filterNotNull().flatten().toSet()
+        // A leg may name several lines that serve the same hop (bus 50 and 150 over the same
+        // stretch), and then every one of their trips is a candidate; the estimate takes
+        // whichever leaves first. A line nobody recognises is reported on its own, so naming a
+        // second line with a typo doesn't make the whole leg look broken.
+        val routeIdsByLeg = legs.associateWith { leg -> leg.lines.flatMap(::routeIdsForLine).toSet() }
+        val unmatchedLines = legs.flatMap { leg -> leg.lines.filter { routeIdsForLine(it).isEmpty() } }.toSet()
+        val candidateRouteIds = routeIdsByLeg.values.flatten().toSet()
         val interestingStationIds = legs.flatMap { listOf(it.boardStopId, it.alightStopId) }.toSet()
 
         // 3) trips.txt, filtered down to trips on a candidate route - small compared to stop_times.
@@ -315,6 +321,7 @@ class GtfsImporter {
                                 headsign = meta.headsign,
                                 boardDeparture = boardEvent.departure,
                                 alightArrival = alightEvent.arrival,
+                                lineShortName = shortNameByRouteId[meta.routeId].orEmpty(),
                             ),
                         )
                     }

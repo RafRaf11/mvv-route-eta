@@ -44,6 +44,8 @@ data class BackupLeg(
     val alightStopId: String,
     val alightStopName: String,
     val minTransferMinutes: Int = 0,
+    /** Defaulted, so a backup written before multi-line legs still reads. */
+    val extraLines: List<String> = emptyList(),
 )
 
 @Serializable
@@ -80,7 +82,15 @@ object RouteBackup {
                         name = route.name,
                         pinned = route.pinned,
                         legs = route.legs.map {
-                            BackupLeg(it.boardStopId, it.boardStopName, it.lineShortName, it.alightStopId, it.alightStopName, it.minTransferMinutes)
+                            BackupLeg(
+                                it.boardStopId,
+                                it.boardStopName,
+                                it.lineShortName,
+                                it.alightStopId,
+                                it.alightStopName,
+                                it.minTransferMinutes,
+                                it.extraLines,
+                            )
                         },
                         start = route.start?.toBackup(),
                         finish = route.finish?.toBackup(),
@@ -102,7 +112,7 @@ object RouteBackup {
     fun BackupRoute.toDomain(): PreferredRoute = PreferredRoute(
         name = name,
         pinned = pinned,
-        legs = legs.map { Leg(boardStopId = it.boardStopId, boardStopName = it.boardStopName, lineShortName = it.lineShortName, alightStopId = it.alightStopId, alightStopName = it.alightStopName, minTransferMinutes = it.minTransferMinutes) },
+        legs = legs.map { Leg(boardStopId = it.boardStopId, boardStopName = it.boardStopName, lineShortName = it.lineShortName, alightStopId = it.alightStopId, alightStopName = it.alightStopName, minTransferMinutes = it.minTransferMinutes, extraLines = it.extraLines) },
         start = start?.toDomain(),
         finish = finish?.toDomain(),
     )

@@ -51,7 +51,7 @@ object RouteHealth {
                 .takeWhile { !it.isBefore(today) }
                 .firstOrNull { date -> services.any { calendar.isActiveOn(it, date) } }
 
-            val notice = LegServiceNotice(index, leg.lineShortName, leg.boardStopName, leg.alightStopName)
+            val notice = LegServiceNotice(index, leg.lineLabel, leg.boardStopName, leg.alightStopName)
             if (lastActive == null) return@mapIndexedNotNull notice.copy(noTrips = true)
 
             // Only an end clearly before the timetable's own end means the line stops; the feed

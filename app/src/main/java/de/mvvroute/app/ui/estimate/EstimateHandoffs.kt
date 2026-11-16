@@ -120,7 +120,7 @@ internal fun Context.shareJourney(chooserTitle: String, routeName: String, estim
         )
         for (leg in estimate.legEstimates) {
             appendLine()
-            appendLine("${leg.leg.lineShortName} -> ${leg.headsign.ifBlank { leg.leg.alightStopName }}")
+            appendLine("${leg.line} -> ${leg.headsign.ifBlank { leg.leg.alightStopName }}")
             appendLine(
                 "  ${leg.leg.boardStopName} ${leg.effectiveDeparture.format(timeFormatter)}" +
                     " -> ${leg.leg.alightStopName} ${leg.effectiveArrival.format(timeFormatter)}",

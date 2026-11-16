@@ -124,6 +124,11 @@
     <string name="route_edit_transfer_label">Mindestzeit für diesen Anschluss in Min. (optional)</string>
     <string name="route_edit_line_label">Linie (z. B. U3, S1, 19, 100)</string>
     <string name="route_edit_line_hint">Wähle erst die Einstiegshaltestelle, um zu sehen, welche Linien dort halten</string>
+    <string name="route_edit_add_extra_line">Auch eine andere Linie nehmen</string>
+    <string name="route_edit_extra_line_label">Weitere Linie für diesen Abschnitt</string>
+    <string name="route_edit_extra_line_hint">Für einen gemeinsamen Abschnitt – es zählt, was zuerst kommt</string>
+    <string name="route_edit_extra_line_remove_cd">Linie %1$s entfernen</string>
+    <string name="route_edit_extra_line_cancel_cd">Keine weitere Linie hinzufügen</string>
     <string name="routes_pin_cd">Als Favorit markieren</string>
     <string name="routes_unpin_cd">Favorit entfernen</string>
     <string name="alerts_channel_name">Abfahrtserinnerungen</string>

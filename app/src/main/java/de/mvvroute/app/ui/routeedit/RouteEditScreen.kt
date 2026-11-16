@@ -15,6 +15,7 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.automirrored.filled.ArrowBack
 import androidx.compose.material.icons.filled.Clear
@@ -29,6 +30,7 @@ import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.IconButton
+import androidx.compose.material3.InputChip
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
@@ -46,6 +48,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.unit.dp
 import de.mvvroute.app.R
@@ -168,6 +171,11 @@ fun RouteEditScreen(
                     onAlightSelected = { viewModel.selectAlightStop(leg, it) },
                     onLineChanged = { viewModel.onLineQueryChanged(leg, it) },
                     onLineSelected = { viewModel.selectLine(leg, it) },
+                    onAddExtraLine = { viewModel.startAddingExtraLine(leg) },
+                    onExtraLineChanged = { viewModel.onExtraLineQueryChanged(leg, it) },
+                    onExtraLineCommitted = { viewModel.commitExtraLine(leg, it) },
+                    onExtraLineCancelled = { viewModel.cancelAddingExtraLine(leg) },
+                    onExtraLineRemoved = { viewModel.removeExtraLine(leg, it) },
                     onTransferChanged = { leg.minTransferMinutes = it.toIntOrNull() ?: 0 },
                     onRemove = { viewModel.removeLeg(leg) },
                 )
@@ -594,6 +602,11 @@ private fun LegEditor(
     onAlightSelected: (StationStop) -> Unit,
     onLineChanged: (String) -> Unit,
     onLineSelected: (String) -> Unit,
+    onAddExtraLine: () -> Unit,
+    onExtraLineChanged: (String) -> Unit,
+    onExtraLineCommitted: (String) -> Unit,
+    onExtraLineCancelled: () -> Unit,
+    onExtraLineRemoved: (String) -> Unit,
     onTransferChanged: (String) -> Unit,
     onRemove: () -> Unit,
 ) {
@@ -630,6 +643,15 @@ private fun LegEditor(
                 onSelected = onLineSelected,
             )
 
+            ExtraLinesSection(
+                leg = leg,
+                onAdd = onAddExtraLine,
+                onQueryChanged = onExtraLineChanged,
+                onCommitted = onExtraLineCommitted,
+                onCancelled = onExtraLineCancelled,
+                onRemoved = onExtraLineRemoved,
+            )
+
             StopAutocompleteField(
                 label = stringResource(R.string.route_edit_alight_label),
                 query = leg.alightQuery,
@@ -645,6 +667,81 @@ private fun LegEditor(
                 keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(keyboardType = KeyboardType.Number),
                 modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
             )
+        }
+    }
+}
+
+/**
+ * The "also take" part of a leg: any further lines that serve the same hop, each removable, and
+ * a field to add one more. Hidden behind a text button until it is wanted, because most legs
+ * have exactly one line and the row would otherwise be clutter on every single leg.
+ */
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+private fun ExtraLinesSection(
+    leg: LegDraft,
+    onAdd: () -> Unit,
+    onQueryChanged: (String) -> Unit,
+    onCommitted: (String) -> Unit,
+    onCancelled: () -> Unit,
+    onRemoved: (String) -> Unit,
+) {
+    val query = leg.extraLineQuery
+    Column(modifier = Modifier.fillMaxWidth()) {
+        if (leg.extraLines.isNotEmpty()) {
+            Row(
+                horizontalArrangement = Arrangement.spacedBy(6.dp),
+                modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+            ) {
+                for (line in leg.extraLines.toList()) {
+                    InputChip(
+                        selected = false,
+                        onClick = { onRemoved(line) },
+                        label = { Text(line) },
+                        trailingIcon = {
+                            Icon(
+                                Icons.Filled.Clear,
+                                contentDescription = stringResource(R.string.route_edit_extra_line_remove_cd, line),
+                            )
+                        },
+                    )
+                }
+            }
+        }
+        if (query == null) {
+            TextButton(onClick = onAdd, modifier = Modifier.padding(top = 4.dp)) {
+                Text(stringResource(R.string.route_edit_add_extra_line))
+            }
+        } else {
+            Column(modifier = Modifier.fillMaxWidth().padding(top = 8.dp)) {
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = onQueryChanged,
+                    label = { Text(stringResource(R.string.route_edit_extra_line_label)) },
+                    supportingText = { Text(stringResource(R.string.route_edit_extra_line_hint)) },
+                    singleLine = true,
+                    keyboardOptions = androidx.compose.foundation.text.KeyboardOptions(imeAction = ImeAction.Done),
+                    keyboardActions = KeyboardActions(onDone = { onCommitted(query) }),
+                    trailingIcon = {
+                        IconButton(onClick = onCancelled) {
+                            Icon(
+                                Icons.Filled.Clear,
+                                contentDescription = stringResource(R.string.route_edit_extra_line_cancel_cd),
+                            )
+                        }
+                    },
+                    modifier = Modifier.fillMaxWidth(),
+                )
+                DropdownMenu(
+                    expanded = leg.extraLineResults.isNotEmpty(),
+                    onDismissRequest = { /* collapses once a selection narrows results to empty */ },
+                    properties = androidx.compose.ui.window.PopupProperties(focusable = false),
+                ) {
+                    leg.extraLineResults.forEach { line ->
+                        DropdownMenuItem(text = { Text(line) }, onClick = { onCommitted(line) })
+                    }
+                }
+            }
         }
     }
 }

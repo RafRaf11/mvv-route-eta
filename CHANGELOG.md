@@ -226,6 +226,18 @@ optionally adjusted with live delay data.
     trip notification adds the platform to head for ("· platform 2"), fetched right after
     starting; the map and walking-path code moved out of `EstimationRepository` (~1,000 lines)
     into `RouteMapRepository`, with `EstimationRepository` delegating so callers are unchanged.
+47. **A leg can accept several lines**: where two lines run the same stretch - bus 50 and 150
+    between Gertrud-Grunow-Straße and Alte Heide, say - the leg can name both and the estimate
+    takes whichever leaves first. The route editor has an "Also take another line" field per leg
+    (suggesting only lines that serve the board stop and aren't on the leg already), and the
+    extra lines show as removable chips. `Leg.extraLines` is stored as one comma-separated
+    column (schema 8); the GTFS import gathers candidate trips for every named line and records
+    which line each trip runs (`leg_trip_candidates.lineShortName`), so the estimate, the badges,
+    the map colour, the widget and the departure alert all name the line actually being caught
+    (`LegEstimate.line`), not the leg's first one. Live matching accepts a departure on any of
+    the leg's lines, and the planner's mode filter is only applied when they are all the same
+    mode. This generalises what "any S-Bahn" already did for the Stammstrecke. A line nobody
+    recognises is reported on its own, so a typo in a second line doesn't condemn the leg.
 
 ## Known limitations (be aware of these)
 

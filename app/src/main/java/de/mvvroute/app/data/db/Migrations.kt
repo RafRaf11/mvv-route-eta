@@ -64,5 +64,17 @@ val MIGRATION_6_7 = object : Migration(6, 7) {
     }
 }
 
+/**
+ * 7 -> 8: a leg can accept several lines for the same hop, and a candidate trip records which
+ * line it runs. Existing legs keep exactly their one line; existing candidates get an empty
+ * line name, which reads as "whatever the leg says" until the next GTFS sync refills them.
+ */
+val MIGRATION_7_8 = object : Migration(7, 8) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL("ALTER TABLE legs ADD COLUMN extraLines TEXT NOT NULL DEFAULT ''")
+        db.execSQL("ALTER TABLE leg_trip_candidates ADD COLUMN lineShortName TEXT NOT NULL DEFAULT ''")
+    }
+}
+
 // Declared last: top-level vals initialise in file order, so this must follow every migration.
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)

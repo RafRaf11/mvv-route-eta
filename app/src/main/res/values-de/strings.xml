@@ -352,4 +352,7 @@
     <string name="delays_privacy">Nur auf diesem Telefon gespeichert, aus Echtzeitdaten, die die App ohnehin geladen hat. Es wird nichts übertragen.</string>
     <string name="estimate_arrive_by_pending">Da sein bis %1$s\u2026</string>
     <string name="estimate_refresh_cd">Zeiten dieser Verbindung aktualisieren</string>
+    <string name="live_walk_to_stop_late">Zu Fuß nach %1$s · %2$s fährt in %3$d Min. (%4$d Min. Verspätung)</string>
+    <string name="live_before_start_late">%1$s Richtung %2$s fährt in %3$d Min. (%4$d Min. Verspätung)</string>
+    <string name="live_arrives_updated">An %1$s · aktualisiert %2$s</string>
 </resources>

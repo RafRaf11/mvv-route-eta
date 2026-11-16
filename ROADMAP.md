@@ -43,7 +43,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 255 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 260 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus lint, the debug and release builds, and (on an emulator) the migration test on every push.
 
 - **Tooling and code health** (Nov 2026, build 1.1.120 confirmed on a device): README, version
@@ -124,8 +124,10 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Dark map in dark mode looks right (water blue, labels readable); Settings switch turns it off
 - [ ] targetSdk 37: alerts, both widgets, location and the share sheet still work on Android 17
 - [ ] Live trip: the train button asks for notifications, the notification's text and bar move
-      each minute, Stop and arrival remove it. On a Galaxy S23 (One UI 9, Android 17) it shows as
+      every 10 seconds and keep moving with the screen off, the "updated" time stays current,
+      Stop and arrival remove it. On a Galaxy S23 (One UI 9, Android 17) it shows as
       a normal notification but is not promoted: the app never appears under Live notifications
+- [ ] Refresh on the estimate screen updates the connection shown without jumping to a later one
 - [x] Settings shows "Downloaded N days ago" under the timetable
 - [ ] A timetable in its last week (or past it) shows a red note in Settings and on the estimate
       screen
@@ -224,7 +226,34 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   built in the background at app start (`GtfsSyncRepository.warmUp`); any lookup before that
   waits for it. If it can't be built, lookups fall back to a full streaming pass.
 
+### Following a trip
+- **It is a foreground service** (`LiveTripService`), not alarms. Alarms were tried first and
+  failed twice over on a real phone: `setExactAndAllowWhileIdle` is rate-limited once the device
+  is in Doze, so a pocketed phone saw a "live" notification up to ten minutes stale; and each
+  tick only armed the next one once it had finished, so one tick whose process was killed
+  mid-flight (a `goAsync` broadcast only holds the process for a few seconds) stopped the trip
+  updating for good. Don't go back to alarms for this.
+- **The tick is 10 seconds, the network is not.** The loop only rebuilds the notification;
+  `EstimationRepository`'s own 30-second cache decides when MVG is actually re-asked, so the
+  countdown is smooth without polling an unofficial API six times a minute. Changing
+  `LiveTripService.TICK_MILLIS` changes only the redraw rate.
+- **`specialUse` is the foreground-service type.** Nothing in the official list describes
+  following a journey you are already on. The app is sideloaded, so Play's review of that type
+  doesn't apply; if it is ever published, this needs revisiting.
+- **A reboot or app update drops the followed trip.** A foreground service may not be started
+  from `BOOT_COMPLETED` or `MY_PACKAGE_REPLACED`, and a notification that cannot update itself
+  is worse than none. By the time a phone has restarted the trip is over anyway.
+- **The countdown alone is ambiguous**, so the notification also carries the delay in minutes
+  and the time it was last refreshed. A departure that keeps slipping holds "in 1 min" for
+  minutes on end and looks exactly like a frozen notification - the bug report that led here.
+
 ### Live data
+- **"Now" re-plans, "Refresh" doesn't.** `estimateNow` moves the lower bound to the present, so
+  a delay that has grown since the screen was drawn can push it to a later connection - right
+  while you are still choosing, wrong once you are on your way to a train you mean to catch.
+  `EstimateViewModel.refresh` re-runs `estimateFor` on the departure already shown, after
+  `invalidateLiveCaches()` so the 30-second reuse that normally serves Earlier/Later doesn't
+  answer an explicit refresh with what it already had.
 - **Live delays come from two sources** (`EstimationRepository.estimateWithLive`): a timetable
   pass first finds each leg's likely departure, then every leg's sources are requested at once,
   aimed at that leg's own time. (1) The stop's departure board, with `offsetInMinutes` bucketed

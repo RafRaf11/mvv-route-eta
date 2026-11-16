@@ -269,6 +269,30 @@ optionally adjusted with live delay data.
       its legs, not by pooling every leg, so a four-leg route can't look punctual just because
       three of its legs were fine.
 
+49. **Refresh, and a live trip that is actually live.** Two fixes to the same complaint - the
+    times on screen not keeping up:
+    - **Refresh** on the estimate screen re-estimates the connection already shown instead of
+      re-planning from the present, which is what "Now" does and why a delay that had grown
+      since the screen was drawn pushed it on to a later connection. It also drops the
+      30-second live caches first, so the button really re-asks MVG rather than handing back
+      what was already fetched. `DoorToDoor.arrivalAtDestination` now holds the "where the
+      rider has to be" rule in one place, shared by the arrive-by search and the refreshed
+      deadline banner.
+    - **"Follow this trip" runs as a foreground service** (`LiveTripService`) instead of a
+      chain of alarms, ticking every 10 seconds. The alarms had two failure modes on a real
+      phone: `setExactAndAllowWhileIdle` is rate-limited once the device enters Doze, so the
+      "live" notification could be ten minutes stale in a pocket, and because each tick only
+      armed the next one at the end, a single tick whose process was killed mid-flight ended
+      the chain for good - leaving a notification frozen at whatever it last said. A foreground
+      service has neither problem. The tick only redraws; MVG is re-asked when the repository's
+      own 30-second cache expires, so 10 seconds costs at most one fetch per stop per half
+      minute. A reboot or app update now drops a followed trip rather than trying to resurrect
+      it, since a foreground service may not be started from those broadcasts.
+    - The notification **spells the delay out** ("departs in 1 min (5 late)") and carries the
+      time it was last updated. A departure that keeps slipping holds its countdown at "in 1
+      min" for minutes on end, which from the outside is indistinguishable from a notification
+      that has stopped updating - which is exactly the doubt that sends you to the app to check.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from
@@ -310,7 +334,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-255 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+260 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

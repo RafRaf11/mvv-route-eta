@@ -354,4 +354,7 @@
     <string name="delays_privacy">Recorded on this phone only, from live data the app had already fetched. Nothing is sent anywhere.</string>
     <string name="estimate_arrive_by_pending">Be there by %1$s\u2026</string>
     <string name="estimate_refresh_cd">Update the times for this connection</string>
+    <string name="live_walk_to_stop_late">Walk to %1$s · %2$s departs in %3$d min (%4$d late)</string>
+    <string name="live_before_start_late">%1$s to %2$s departs in %3$d min (%4$d late)</string>
+    <string name="live_arrives_updated">Arrive %1$s · updated %2$s</string>
 </resources>

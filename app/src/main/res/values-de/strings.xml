@@ -351,4 +351,5 @@
     <string name="delays_cleared">Verlauf gelöscht</string>
     <string name="delays_privacy">Nur auf diesem Telefon gespeichert, aus Echtzeitdaten, die die App ohnehin geladen hat. Es wird nichts übertragen.</string>
     <string name="estimate_arrive_by_pending">Da sein bis %1$s\u2026</string>
+    <string name="estimate_refresh_cd">Zeiten dieser Verbindung aktualisieren</string>
 </resources>

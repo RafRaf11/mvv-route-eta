@@ -353,4 +353,5 @@
     <string name="delays_cleared">Delay history cleared</string>
     <string name="delays_privacy">Recorded on this phone only, from live data the app had already fetched. Nothing is sent anywhere.</string>
     <string name="estimate_arrive_by_pending">Be there by %1$s\u2026</string>
+    <string name="estimate_refresh_cd">Update the times for this connection</string>
 </resources>

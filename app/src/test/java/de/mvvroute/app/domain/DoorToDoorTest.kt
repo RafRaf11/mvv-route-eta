@@ -50,6 +50,22 @@ class DoorToDoorTest {
     }
 
     @Test
+    fun `the destination is the door when there is a finish address, and the last stop otherwise`() {
+        val withAddress = estimate(PreferredRoute(name = "Work", legs = legs, start = home, finish = office))
+        // 08:43 at Gertrud-Grunow-Straße plus the 2-minute walk.
+        assertEquals(at(8, 45), DoorToDoor.arrivalAtDestination(withAddress))
+
+        val withoutAddress = estimate(PreferredRoute(name = "Work", legs = legs))
+        assertEquals(at(8, 43), DoorToDoor.arrivalAtDestination(withoutAddress))
+    }
+
+    @Test
+    fun `a live delay on the last leg moves the destination arrival`() {
+        val delayed = estimate(PreferredRoute(name = "Work", legs = legs, finish = office), lastDelay = 5)
+        assertEquals(at(8, 50), DoorToDoor.arrivalAtDestination(delayed))
+    }
+
+    @Test
     fun `without addresses there are no door times and setting off is the first departure`() {
         val plain = estimate(PreferredRoute(name = "Work", legs = legs))
         val times = DoorToDoor.times(plain)

@@ -66,6 +66,16 @@ object DoorToDoor {
         )
     }
 
+    /**
+     * Where the rider actually has to be: at the finish address when the route has one (walk
+     * included), otherwise at the last stop. Live times where they are known.
+     *
+     * This is the yardstick for any deadline, so both the arrive-by search and the screen that
+     * reports how it did must read it from here rather than each deciding for itself.
+     */
+    fun arrivalAtDestination(estimate: RouteEstimate): LocalDateTime =
+        times(estimate).atDoor ?: estimate.effectiveArrival
+
     /** When the rider has to set off: [DoorToDoorTimes.leaveBy] with a start address, else the first departure. */
     fun setOffTime(estimate: RouteEstimate): LocalDateTime = times(estimate).leaveBy ?: estimate.effectiveDeparture
 

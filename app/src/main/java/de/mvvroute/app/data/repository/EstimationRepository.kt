@@ -216,6 +216,20 @@ class EstimationRepository(
     }
 
     /**
+     * Drops the short-lived live caches, so the next estimate really asks MVG again.
+     *
+     * Live departures are normally reused for [DEPARTURES_CACHE_MILLIS] so that Earlier/Later
+     * and the automatic live pass don't refetch the same board several times. An explicit
+     * refresh is the one case where that is wrong: the rider is asking precisely because they
+     * think the times have moved since, and handing back the cached answer would look like the
+     * button did nothing.
+     */
+    fun invalidateLiveCaches() {
+        departuresCache.clear()
+        maps.invalidateLiveCaches()
+    }
+
+    /**
      * The connection whose first leg leaves at [departure] (or the next one after it), with live
      * data - used to re-check a connection an alert was set for.
      */
@@ -281,7 +295,7 @@ class EstimationRepository(
             val estimate = (engine.estimate(route, candidatesByLeg, anchor, noLive) as? RouteEstimateResult.Success)
                 ?.estimate ?: break
             if (firstPossible == null) firstPossible = estimate
-            if (doorArrival(estimate).isAfter(arriveBy)) break
+            if (DoorToDoor.arrivalAtDestination(estimate).isAfter(arriveBy)) break
             latestInTime = estimate
             // A minute past this departure, so the same connection can't be found again.
             anchor = engine.anchorFor(route, estimate.scheduledDeparture.plusMinutes(1))
@@ -290,17 +304,13 @@ class EstimationRepository(
         val chosen = latestInTime ?: firstPossible
         val finalAnchor = chosen?.let { engine.anchorFor(route, it.scheduledDeparture) } ?: earliest
         val result = estimateWithLive(engine, route, candidatesByLeg, finalAnchor, useLiveData)
-        val arrival = (result as? RouteEstimateResult.Success)?.estimate?.let(::doorArrival)
+        val arrival = (result as? RouteEstimateResult.Success)?.estimate?.let(DoorToDoor::arrivalAtDestination)
         return ArriveByResult(
             result = result,
             makesIt = arrival != null && !arrival.isAfter(arriveBy),
             slackMinutes = arrival?.let { Duration.between(it, arriveBy).toMinutes() } ?: 0L,
         )
     }
-
-    /** When the rider is actually where they were going: at the door with a finish address. */
-    private fun doorArrival(estimate: RouteEstimate): LocalDateTime =
-        DoorToDoor.times(estimate).atDoor ?: estimate.effectiveArrival
 
     /** Legs of [route] whose line stops running soon, or hardly runs on some days this week. */
     suspend fun serviceNotices(route: PreferredRoute): List<de.mvvroute.app.domain.model.LegServiceNotice> {

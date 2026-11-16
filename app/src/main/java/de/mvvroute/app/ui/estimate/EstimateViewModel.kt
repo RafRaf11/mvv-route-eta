@@ -434,6 +434,39 @@ class EstimateViewModel(
     /** Drops the deadline and goes back to the next connection from now. */
     fun clearArriveBy() = estimateNow()
 
+    /**
+     * The connection already on screen, re-estimated with fresh live data.
+     *
+     * Deliberately not the same as "Now": a delay that has grown since the screen was drawn
+     * usually means the walk or the boarding buffer no longer fits, so "Now" moves on to a later
+     * connection - correct when you are still deciding, useless when you are already on your way
+     * to a train you intend to catch. This keeps the connection and only updates its times.
+     *
+     * Any arrival deadline is kept, since the trip it was chosen for hasn't changed.
+     */
+    fun refresh() {
+        val reference = currentDeparture() ?: return estimateNow()
+        val deadline = arriveBy
+        // Asked for explicitly, so the cached live departures are exactly what we don't want.
+        estimationRepository.invalidateLiveCaches()
+        runEstimate(arriveByTarget = deadline) { route, live ->
+            val refreshed = estimationRepository.estimateFor(route, live, reference)
+            if (deadline != null) arriveByOutcome = outcomeAgainst(refreshed, deadline)
+            refreshed
+        }
+    }
+
+    /** How [result] does against [deadline], by the same yardstick the arrive-by search used. */
+    private fun outcomeAgainst(result: RouteEstimateResult?, deadline: LocalDateTime): ArriveByOutcome {
+        val estimate = (result as? RouteEstimateResult.Success)?.estimate
+            ?: return ArriveByOutcome(makesIt = false, slackMinutes = 0)
+        val arrival = DoorToDoor.arrivalAtDestination(estimate)
+        return ArriveByOutcome(
+            makesIt = !arrival.isAfter(deadline),
+            slackMinutes = java.time.Duration.between(arrival, deadline).toMinutes(),
+        )
+    }
+
     /** The next connection after the one on screen. */
     fun showLater() {
         val reference = currentDeparture() ?: return

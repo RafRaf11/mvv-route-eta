@@ -91,7 +91,7 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
       "Back to saved route", Refresh, Earlier and Later return to the saved route
 - [x] Backup: Export saves a .json file; Import into the same app skips everything as a
       duplicate; after deleting a route, Import brings it back with its pin and addresses
-- [ ] Several lines per leg: "Also take another line" on the Gertrud-Grunow-Straße -> Alte Heide
+- [x] Several lines per leg: "Also take another line" on the Gertrud-Grunow-Straße -> Alte Heide
       leg offers 150 next to 50; both badges show in the route list; the estimate takes whichever
       leaves first and names that line (badge, map colour, widget, alert and "share" text);
       existing routes survive the schema 7 -> 8 upgrade

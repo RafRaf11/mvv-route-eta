@@ -293,6 +293,14 @@ optionally adjusted with live delay data.
       min" for minutes on end, which from the outside is indistinguishable from a notification
       that has stopped updating - which is exactly the doubt that sends you to the app to check.
 
+50. **Tapping an alternative picks it.** The whole row in "Onward from ..." is the button now,
+    rather than a separate "Use for this trip" link underneath it: the list is read by scanning
+    times and lines, and having to come back down to a link to act on the one you just chose was
+    a step for nothing. The label stays, because without it a tappable row reads as a list entry,
+    but it is no longer a click target of its own and carries the row's accessibility click
+    label instead. A cancelled connection, or one the planner returned no rides for, stays
+    inert - there would be nothing to put on screen in its place.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from
@@ -334,7 +342,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-260 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+264 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

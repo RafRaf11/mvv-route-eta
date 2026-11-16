@@ -174,6 +174,73 @@ internal fun AlternativeInUseBanner() {
     }
 }
 
+/**
+ * One alternative, as a single tap target.
+ *
+ * The whole row is the button: a list of connections is read by scanning the times and lines,
+ * and having to come back down to a separate "Use for this trip" link to act on the one you
+ * just picked is a step for nothing. The label stays as the affordance - without it a tappable
+ * row looks like a list entry - but it is no longer a click target of its own.
+ *
+ * A cancelled connection, or one the planner gave no rides for, isn't offered: there would be
+ * nothing to put on screen in its place.
+ */
+@Composable
+private fun AlternativeOptionRow(
+    option: de.mvvroute.app.data.repository.AlternativeConnection,
+    lineColors: Map<String, String>,
+    onUse: (de.mvvroute.app.data.repository.AlternativeConnection) -> Unit,
+) {
+    val usable = option.rides.isNotEmpty() && !option.cancelled
+    val useLabel = stringResource(R.string.alternatives_use)
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .then(
+                if (usable) {
+                    Modifier.clickable(onClickLabel = useLabel) { onUse(option) }
+                } else {
+                    Modifier
+                },
+            )
+            .padding(vertical = 6.dp),
+    ) {
+        Text(
+            buildAnnotatedString {
+                append(timeWithDelay(option.departure, option.departureDelayMinutes))
+                append(" – ")
+                append(timeWithDelay(option.arrival, option.arrivalDelayMinutes))
+            },
+            style = MaterialTheme.typography.titleSmall,
+        )
+        Row(
+            horizontalArrangement = Arrangement.spacedBy(6.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            modifier = Modifier.padding(top = 4.dp),
+        ) {
+            if (option.lines.isEmpty()) {
+                Icon(painterResource(R.drawable.ic_walk), contentDescription = null, modifier = Modifier.size(18.dp))
+            }
+            for (line in option.lines) LineBadge(line, lineColors)
+            if (option.cancelled) {
+                Text(
+                    stringResource(R.string.alternatives_cancelled),
+                    style = MaterialTheme.typography.bodySmall,
+                    color = MaterialTheme.colorScheme.error,
+                )
+            }
+        }
+        if (usable) {
+            Text(
+                useLabel,
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.padding(top = 4.dp),
+            )
+        }
+    }
+}
+
 /** Other ways on to the destination from a change point, earliest arrival first. */
 @Composable
 internal fun AlternativesDialog(
@@ -195,39 +262,7 @@ internal fun AlternativesDialog(
                 state.options.isEmpty() -> Text(stringResource(R.string.alternatives_none))
                 else -> Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
                     for (option in state.options.take(6)) {
-                        Column(modifier = Modifier.fillMaxWidth().padding(vertical = 6.dp)) {
-                            Text(
-                                buildAnnotatedString {
-                                    append(timeWithDelay(option.departure, option.departureDelayMinutes))
-                                    append(" – ")
-                                    append(timeWithDelay(option.arrival, option.arrivalDelayMinutes))
-                                },
-                                style = MaterialTheme.typography.titleSmall,
-                            )
-                            Row(
-                                horizontalArrangement = Arrangement.spacedBy(6.dp),
-                                verticalAlignment = Alignment.CenterVertically,
-                                modifier = Modifier.padding(top = 4.dp),
-                            ) {
-                                if (option.lines.isEmpty()) {
-                                    Icon(painterResource(R.drawable.ic_walk), contentDescription = null, modifier = Modifier.size(18.dp))
-                                }
-                                for (line in option.lines) LineBadge(line, lineColors)
-                                if (option.cancelled) {
-                                    Text(
-                                        stringResource(R.string.alternatives_cancelled),
-                                        style = MaterialTheme.typography.bodySmall,
-                                        color = MaterialTheme.colorScheme.error,
-                                    )
-                                }
-                            }
-                            if (option.rides.isNotEmpty() && !option.cancelled) {
-                                androidx.compose.material3.TextButton(
-                                    onClick = { onUse(option) },
-                                    contentPadding = PaddingValues(0.dp),
-                                ) { Text(stringResource(R.string.alternatives_use)) }
-                            }
-                        }
+                        AlternativeOptionRow(option, lineColors, onUse)
                     }
                 }
             }

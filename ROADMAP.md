@@ -43,7 +43,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 260 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 264 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus lint, the debug and release builds, and (on an emulator) the migration test on every push.
 
 - **Tooling and code health** (Nov 2026, build 1.1.120 confirmed on a device): README, version
@@ -128,6 +128,7 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
       Stop and arrival remove it. On a Galaxy S23 (One UI 9, Android 17) it shows as
       a normal notification but is not promoted: the app never appears under Live notifications
 - [ ] Refresh on the estimate screen updates the connection shown without jumping to a later one
+- [ ] Tapping an alternative connection anywhere on its row switches the trip to it
 - [x] Settings shows "Downloaded N days ago" under the timetable
 - [ ] A timetable in its last week (or past it) shows a red note in Settings and on the estimate
       screen

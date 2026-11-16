@@ -6,6 +6,7 @@ import androidx.navigation.compose.NavHost
 import androidx.navigation.compose.composable
 import androidx.navigation.compose.rememberNavController
 import androidx.navigation.navArgument
+import de.mvvroute.app.ui.delays.DelayHistoryScreen
 import de.mvvroute.app.ui.estimate.EstimateScreen
 import de.mvvroute.app.ui.routeedit.RouteEditScreen
 import de.mvvroute.app.ui.routelist.RouteListScreen
@@ -14,6 +15,7 @@ import de.mvvroute.app.ui.settings.SettingsScreen
 private const val ROUTE_LIST = "routeList"
 private const val ROUTE_EDIT = "routeEdit/{routeId}?replan={replan}"
 private const val ESTIMATE = "estimate/{routeId}"
+private const val DELAY_HISTORY = "delayHistory/{routeId}"
 private const val SETTINGS = "settings"
 private const val NEW_ROUTE_ARG = -1L
 
@@ -66,7 +68,15 @@ fun AppNavHost(routeToOpen: Long? = null, onRouteOpened: () -> Unit = {}) {
                 routeId = routeId,
                 onBack = { navController.popBackStack() },
                 onPlanAgain = { navController.navigate("routeEdit/$routeId?replan=true") },
+                onOpenDelayHistory = { navController.navigate("delayHistory/$routeId") },
             )
+        }
+        composable(
+            DELAY_HISTORY,
+            arguments = listOf(navArgument("routeId") { type = NavType.LongType }),
+        ) { backStackEntry ->
+            val routeId = backStackEntry.arguments?.getLong("routeId") ?: return@composable
+            DelayHistoryScreen(routeId = routeId, onBack = { navController.popBackStack() })
         }
         composable(SETTINGS) {
             SettingsScreen(

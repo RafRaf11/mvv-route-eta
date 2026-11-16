@@ -309,4 +309,46 @@
     <string name="line_kind_other">Linie %1$s</string>
     <string name="cd_change">dann</string>
     <string name="live_with_platform">%1$s · Gleis %2$s</string>
+
+    <!-- Der Rückweg -->
+    <string name="routes_way_back">Rückweg anlegen</string>
+    <string name="routes_menu_edit">Bearbeiten</string>
+    <string name="routes_menu_delete">Löschen</string>
+    <string name="routes_more_cd">Weitere Aktionen für %1$s</string>
+    <string name="routes_way_back_name">%1$s – Rückweg</string>
+    <string name="routes_way_back_saved">\u201E%1$s\u201C gespeichert</string>
+    <string name="routes_way_back_saved_unmatched">\u201E%1$s\u201C gespeichert, aber kein Fahrplan gefunden für: %2$s</string>
+    <string name="routes_way_back_failed">Rückweg konnte nicht angelegt werden: %1$s</string>
+
+    <!-- Ankunft bis -->
+    <string name="cancel">Abbrechen</string>
+    <string name="estimate_arrive_by">Ankunft bis\u2026</string>
+    <string name="estimate_arrive_by_title">Ankunft bis</string>
+    <string name="estimate_arrive_by_today">Heute</string>
+    <string name="estimate_arrive_by_tomorrow">Morgen</string>
+    <string name="estimate_arrive_by_set">Planen</string>
+    <string name="estimate_arrive_by_clear_cd">Ankunftszeit aufheben</string>
+    <string name="estimate_arrive_by_spare">Da sein bis %1$s · %2$d min Puffer</string>
+    <string name="estimate_arrive_by_exact">Da sein bis %1$s · genau rechtzeitig</string>
+    <string name="estimate_arrive_by_late">Da sein bis %1$s · %2$d min zu spät</string>
+    <string name="estimate_arrive_by_none">Da sein bis %1$s · keine Verbindung gefunden</string>
+    <string name="estimate_arrive_by_door">Gilt für die Zieladresse, Fußweg eingerechnet.</string>
+
+    <!-- Verspätungshistorie -->
+    <string name="estimate_delay_history">Verspätungshistorie</string>
+    <string name="delays_title">Verspätungshistorie</string>
+    <string name="delays_empty">Noch nichts erfasst. Wenn du diese Strecke um die Abfahrtszeit herum ansiehst, merkt sich die App, wie spät die Abfahrt wirklich war.</string>
+    <string name="delays_thin">Erst %1$d Abfahrten – zu wenig für eine Aussage.</string>
+    <string name="delays_route_header">Diese Strecke</string>
+    <string name="delays_leg_header">Je Abschnitt</string>
+    <string name="delays_observations">%1$d Abfahrten erfasst</string>
+    <string name="delays_punctual">%1$d%% pünktlich (bis %2$d min)</string>
+    <string name="delays_average">Ø %1$s min Verspätung</string>
+    <string name="delays_worst">Maximal %1$d min</string>
+    <string name="delays_cancelled">%1$d Ausfälle</string>
+    <string name="delays_last_seen">Zuletzt %1$s</string>
+    <string name="delays_clear">Verlauf löschen</string>
+    <string name="delays_cleared">Verlauf gelöscht</string>
+    <string name="delays_privacy">Nur auf diesem Telefon gespeichert, aus Echtzeitdaten, die die App ohnehin geladen hat. Es wird nichts übertragen.</string>
+    <string name="estimate_arrive_by_pending">Da sein bis %1$s\u2026</string>
 </resources>

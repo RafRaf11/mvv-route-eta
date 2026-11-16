@@ -238,6 +238,36 @@ optionally adjusted with live delay data.
     the leg's lines, and the planner's mode filter is only applied when they are all the same
     mode. This generalises what "any S-Bahn" already did for the Stammstrecke. A line nobody
     recognises is reported on its own, so a typo in a second line doesn't condemn the leg.
+48. **The way back, arriving by a time, and a delay history.** Three things a daily commute
+    wants once the route itself works:
+    - **The way back** (`RouteReversal`): a route's menu in the list has "Create the way back",
+      which saves the same legs in the opposite order as a new route - stops swapped, lines
+      kept, start and finish addresses exchanged. The change buffers move with the changes they
+      belong to: a buffer is the time to make the connection at the leg it is stored on, so
+      reversing shifts every one of them by a leg (the first leg of the way back keeps the
+      original first leg's allowance, which plays the same "time to reach the first stop" role).
+      The stored address walks still fit without being re-measured, because they are keyed to
+      stops that come out the same way round - the walks are routed again anyway, since a
+      straight-line guess is worth improving while we are there. The new route then imports its
+      own GTFS trips, exactly as a hand-built one does. The list rows also gained an overflow
+      menu (edit / way back / delete) so the swipe gestures are no longer the only way in.
+    - **Arrive by** (`EstimationRepository.estimateArrivingBy`): "Arrive by…" under
+      Earlier/Now/Later takes a time (today or tomorrow) and shows the *latest* connection that
+      still gets there, with the slack left over - or, when nothing makes it, the earliest one
+      with how late it would be. The deadline counts at the finish address when the route has
+      one, walk included. The timetable is scanned forwards from the first catchable connection
+      and the first overshoot ends the scan, which is sound because the engine's per-leg choice
+      only ever moves later as the start does.
+    - **Delay history** (`DelayHistoryRepository`, schema 9): whenever an estimate is looked at
+      within half an hour of its departure, how late that departure actually was is written to
+      `leg_delay_observations` - from live data the app had already fetched, never an extra
+      request, and never leaving the phone. "Delay history" at the foot of the estimate screen
+      shows punctuality, average and worst delay and cancellations, for the route and per leg.
+      A departure seen twice replaces its own row rather than counting twice (unique index on
+      leg + departure), cancellations are counted but kept out of the delay averages, and rows
+      older than 120 days are dropped. The route's own figures are taken per travelling day over
+      its legs, not by pooling every leg, so a four-leg route can't look punctual just because
+      three of its legs were fine.
 
 ## Known limitations (be aware of these)
 
@@ -280,7 +310,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-219 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+255 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

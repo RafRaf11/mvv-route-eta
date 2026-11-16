@@ -76,5 +76,32 @@ val MIGRATION_7_8 = object : Migration(7, 8) {
     }
 }
 
+/**
+ * 8 -> 9: the recorded delay history. Starts empty; every row is written from live data the app
+ * had already fetched, and the table is dropped with its leg.
+ */
+val MIGRATION_8_9 = object : Migration(8, 9) {
+    override fun migrate(db: SupportSQLiteDatabase) {
+        db.execSQL(
+            "CREATE TABLE IF NOT EXISTS `leg_delay_observations` (" +
+                "`id` INTEGER PRIMARY KEY AUTOINCREMENT NOT NULL, `legId` INTEGER NOT NULL, " +
+                "`lineShortName` TEXT NOT NULL, `scheduledDepartureEpochMillis` INTEGER NOT NULL, " +
+                "`delayMinutes` INTEGER NOT NULL, `cancelled` INTEGER NOT NULL, " +
+                "`observedAtEpochMillis` INTEGER NOT NULL, " +
+                "FOREIGN KEY(`legId`) REFERENCES `legs`(`id`) ON UPDATE NO ACTION ON DELETE CASCADE)",
+        )
+        db.execSQL("CREATE INDEX IF NOT EXISTS `index_leg_delay_observations_legId` ON `leg_delay_observations` (`legId`)")
+        db.execSQL(
+            "CREATE UNIQUE INDEX IF NOT EXISTS " +
+                "`index_leg_delay_observations_legId_scheduledDepartureEpochMillis` " +
+                "ON `leg_delay_observations` (`legId`, `scheduledDepartureEpochMillis`)",
+        )
+        db.execSQL(
+            "CREATE INDEX IF NOT EXISTS `index_leg_delay_observations_observedAtEpochMillis` " +
+                "ON `leg_delay_observations` (`observedAtEpochMillis`)",
+        )
+    }
+}
+
 // Declared last: top-level vals initialise in file order, so this must follow every migration.
-val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8)
+val ALL_MIGRATIONS: Array<Migration> = arrayOf(MIGRATION_4_5, MIGRATION_5_6, MIGRATION_6_7, MIGRATION_7_8, MIGRATION_8_9)

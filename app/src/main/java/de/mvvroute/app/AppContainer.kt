@@ -30,6 +30,7 @@ class AppContainer(private val application: Application) {
     val routeRepository = PreferredRouteRepository(db.preferredRouteDao())
     val savedPlaceRepository = de.mvvroute.app.data.repository.SavedPlaceRepository(db.savedPlaceDao())
     val stopSearchRepository = StopSearchRepository(db.gtfsCacheDao(), mvgApiClient, savedPlaceRepository)
+    val delayHistoryRepository = de.mvvroute.app.data.repository.DelayHistoryRepository(db.legDelayObservationDao())
     val estimationRepository = EstimationRepository(
         candidateDao = db.legTripCandidateDao(),
         cacheDao = db.gtfsCacheDao(),
@@ -37,6 +38,7 @@ class AppContainer(private val application: Application) {
         mvgApiClient = mvgApiClient,
         roadRoutingClient = OsrmRoutingClient(httpClient),
         overpassRouteClient = OverpassRouteClient(httpClient),
+        delayHistory = delayHistoryRepository,
     )
     val gtfsSyncRepository = GtfsSyncRepository(
         gtfsRootDir = gtfsRootDir,

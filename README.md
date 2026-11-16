@@ -6,6 +6,11 @@ Define a route once as a list of legs (board stop → line → alight stop, opti
 street address) and get a door-to-door estimate with live delays. A leg can name more than one
 line where two of them run the same stretch, and the estimate then takes whichever leaves first.
 
+A saved route can be turned round into the way back in one tap, and "Arrive by" finds the latest
+connection that still gets you there by a given time. The app also quietly records how late each
+departure really was - on the phone, from live data it had already fetched - and shows the
+resulting punctuality per route and per leg.
+
 Features include favourites, departure alerts (one-off and repeating), two home-screen widgets,
 an itinerary map, alternative onward connections, saved places, backup export/import and an
 English/German UI.

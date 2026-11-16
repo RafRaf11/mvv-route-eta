@@ -3,9 +3,12 @@ package de.mvvroute.app.ui.routelist
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
 import de.mvvroute.app.data.preferences.RecentRoutePreferences
+import de.mvvroute.app.R
+import de.mvvroute.app.data.repository.EstimationRepository
 import de.mvvroute.app.data.repository.GtfsSyncRepository
 import de.mvvroute.app.data.repository.PreferredRouteRepository
 import de.mvvroute.app.domain.model.PreferredRoute
+import de.mvvroute.app.domain.model.RouteReversal
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.StateFlow
@@ -22,9 +25,54 @@ class RouteListViewModel(
     private val routeRepository: PreferredRouteRepository,
     private val gtfsSyncRepository: GtfsSyncRepository,
     private val recentRoutePreferences: RecentRoutePreferences,
+    private val estimationRepository: EstimationRepository,
+    private val strings: de.mvvroute.app.ui.Strings = de.mvvroute.app.ui.Strings { id, _ -> "#$id" },
     /** Called after a pin changes, so the home-screen widget can follow the new favourite. */
     private val onFavouritesChanged: () -> Unit = {},
 ) : ViewModel() {
+
+    /** What came of the last "create the way back", for the snackbar. */
+    private val _wayBackMessage = MutableStateFlow<String?>(null)
+    val wayBackMessage: StateFlow<String?> = _wayBackMessage
+
+    /** Set while a way-back route is being built, so the menu entry can't be tapped twice. */
+    private val _isCreatingWayBack = MutableStateFlow(false)
+    val isCreatingWayBack: StateFlow<Boolean> = _isCreatingWayBack
+
+    fun clearWayBackMessage() {
+        _wayBackMessage.value = null
+    }
+
+    /**
+     * Saves [route] travelled the other way as a new route.
+     *
+     * The address walks are measured again rather than copied: they are stored per stop, and
+     * although the stops themselves come out the same way round, a walk that was only ever a
+     * straight-line guess is worth routing properly while we are here. The new route then needs
+     * its own GTFS trips, which is the slow part - the same import a hand-built route does.
+     */
+    fun createWayBack(route: PreferredRoute) {
+        if (route.legs.isEmpty() || _isCreatingWayBack.value) return
+        _isCreatingWayBack.value = true
+        viewModelScope.launch {
+            try {
+                val draft = RouteReversal.reverse(route, strings.get(R.string.routes_way_back_name, route.name))
+                val saved = routeRepository.saveRoute(estimationRepository.withEndpointWalks(draft))
+                val unmatched = gtfsSyncRepository.importCandidatesFor(saved.legs)
+                _wayBackMessage.value = if (unmatched.isEmpty()) {
+                    strings.get(R.string.routes_way_back_saved, saved.name)
+                } else {
+                    strings.get(R.string.routes_way_back_saved_unmatched, saved.name, unmatched.joinToString(", "))
+                }
+            } catch (e: kotlinx.coroutines.CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _wayBackMessage.value = strings.get(R.string.routes_way_back_failed, e.message ?: e::class.simpleName.orEmpty())
+            } finally {
+                _isCreatingWayBack.value = false
+            }
+        }
+    }
 
     /** A route swiped away that can still be brought back with "Undo"; hidden from the lists. */
     private val _pendingDeletion = MutableStateFlow<PreferredRoute?>(null)

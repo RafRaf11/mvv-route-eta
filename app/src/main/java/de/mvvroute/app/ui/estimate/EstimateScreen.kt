@@ -115,7 +115,12 @@ internal val LocalEstimateViewModel = androidx.compose.runtime.compositionLocalO
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = {}) {
+fun EstimateScreen(
+    routeId: Long,
+    onBack: () -> Unit,
+    onPlanAgain: () -> Unit = {},
+    onOpenDelayHistory: () -> Unit = {},
+) {
     val viewModel = appViewModel { container ->
         EstimateViewModel(
             routeId,
@@ -128,6 +133,7 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
         )
     }
     var showAlertDialog by remember { mutableStateOf(false) }
+    var showArriveByDialog by remember { mutableStateOf(false) }
     val context = LocalContext.current
     val shareTitle = stringResource(R.string.estimate_share_title)
     val successResult = viewModel.displayResult as? RouteEstimateResult.Success
@@ -201,6 +207,16 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
         if (showAlertDialog) {
             DepartureAlertDialog(viewModel, successResult, onDismiss = { showAlertDialog = false })
         }
+        if (showArriveByDialog) {
+            ArriveByDialog(
+                initial = viewModel.arriveBy,
+                onConfirm = {
+                    showArriveByDialog = false
+                    viewModel.planArrivingBy(it)
+                },
+                onDismiss = { showArriveByDialog = false },
+            )
+        }
         viewModel.alternatives?.let { state ->
             AlternativesDialog(
                 state,
@@ -269,6 +285,17 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
                 }
             }
             item {
+                ArriveByBar(
+                    arriveBy = viewModel.arriveBy,
+                    outcome = viewModel.arriveByOutcome,
+                    hasConnection = successResult != null,
+                    countedAtDoor = viewModel.route?.finish != null,
+                    enabled = !viewModel.isLoading,
+                    onOpen = { showArriveByDialog = true },
+                    onClear = viewModel::clearArriveBy,
+                )
+            }
+            item {
                 ServiceNoticesCard(
                     viewModel.serviceNotices,
                     noConnection = viewModel.displayResult is RouteEstimateResult.Failure,
@@ -300,6 +327,12 @@ fun EstimateScreen(routeId: Long, onBack: () -> Unit, onPlanAgain: () -> Unit = 
                         modifier = Modifier.padding(top = 16.dp),
                     )
                 }
+            }
+            item {
+                androidx.compose.material3.TextButton(
+                    onClick = onOpenDelayHistory,
+                    modifier = Modifier.padding(top = 8.dp),
+                ) { Text(stringResource(R.string.estimate_delay_history)) }
             }
         }
     }

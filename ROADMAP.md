@@ -63,7 +63,8 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] "Create the way back" produces a route that really works in the other direction,
       including the changes and the start/finish addresses
 - [x] "Arrive by" picks a connection that arrives in time, and says so clearly when none does
-- [x] Delay history fills up over a few days and the numbers look believable
+- [ ] Delay history fills up over a few days and the numbers look believable (the screen
+      itself works; this one can only be judged after a week of normal use)
 - [ ] Departure alert: permission prompt, notification on time, moves later when delayed,
       "connection changed" when a later leg is a different trip, survives a reboot
 - [x] Widget: shows the first pinned route, refresh button, rolls on after departure,

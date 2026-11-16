@@ -222,6 +222,8 @@ fun EstimateScreen(
                 state,
                 lineColors = viewModel.lineColors,
                 onUse = viewModel::useAlternative,
+                onEarlier = viewModel::showEarlierAlternatives,
+                onLater = viewModel::showLaterAlternatives,
                 onDismiss = viewModel::dismissAlternatives,
             )
         }

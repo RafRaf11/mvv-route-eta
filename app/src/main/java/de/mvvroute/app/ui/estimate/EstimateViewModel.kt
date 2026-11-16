@@ -32,6 +32,15 @@ import kotlinx.coroutines.launch
 
 private val HH_MM: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
+/** How many onward connections one page of the alternatives sheet shows. */
+private const val ALTERNATIVES_PAGE_SIZE = 6
+
+/**
+ * How far back "earlier" steps. Half an hour covers a page of a frequent line without skipping
+ * over connections on a sparse one, where the planner will simply return what it finds after it.
+ */
+private const val ALTERNATIVES_STEP_MINUTES = 30L
+
 class EstimateViewModel(
     private val routeId: Long,
     private val routeRepository: PreferredRouteRepository,
@@ -60,10 +69,22 @@ class EstimateViewModel(
         val isLoading: Boolean = true,
         val options: List<de.mvvroute.app.data.repository.AlternativeConnection> = emptyList(),
         val failed: Boolean = false,
-    )
+        val fromStopId: String = "",
+        val destinationStopId: String = "",
+        /** The departure time this page was asked for. */
+        val after: LocalDateTime = LocalDateTime.MIN,
+        /** The earliest time worth asking about: a connection already gone can't be caught. */
+        val earliestAfter: LocalDateTime = LocalDateTime.MIN,
+    ) {
+        /** False on the first page, which already starts as early as the rider can manage. */
+        val canGoEarlier: Boolean get() = after.isAfter(earliestAfter)
+    }
 
     var alternatives by mutableStateOf<AlternativesState?>(null)
         private set
+
+    /** Pages in flight; a slow one that has been superseded must not overwrite the new page. */
+    private var alternativesRequest = 0
 
     /**
      * Other ways on to the destination from where leg [legIndex] boards, leaving once the rider
@@ -76,22 +97,56 @@ class EstimateViewModel(
         val arrivedAt = estimate.legEstimates.getOrNull(legIndex - 1)?.effectiveArrival
         val now = LocalDateTime.now(MUNICH_ZONE)
         val after = listOfNotNull(arrivedAt, now).max()
-        alternatives = AlternativesState(leg.leg.boardStopName, legIndex)
+        alternatives = AlternativesState(
+            fromStopName = leg.leg.boardStopName,
+            legIndex = legIndex,
+            fromStopId = leg.leg.boardStopId,
+            destinationStopId = destination,
+            after = after,
+            earliestAfter = after,
+        )
+        loadAlternatives(after)
+    }
+
+    /**
+     * The next page of onward connections, starting just after the latest one on screen.
+     *
+     * Paged by departure rather than by a count, because that is what MVG's planner takes: it
+     * answers "ways on from this moment", so stepping means moving the moment.
+     */
+    fun showLaterAlternatives() {
+        val state = alternatives ?: return
+        val latest = state.options.maxOfOrNull { it.departure } ?: return
+        loadAlternatives(latest.plusMinutes(1))
+    }
+
+    /** The page before the one on screen, never earlier than the rider could get there. */
+    fun showEarlierAlternatives() {
+        val state = alternatives ?: return
+        if (!state.canGoEarlier) return
+        val earliest = state.options.minOfOrNull { it.departure } ?: state.after
+        val target = maxOf(earliest.minusMinutes(ALTERNATIVES_STEP_MINUTES), state.earliestAfter)
+        loadAlternatives(target)
+    }
+
+    private fun loadAlternatives(after: LocalDateTime) {
+        val state = alternatives ?: return
+        val token = ++alternativesRequest
+        alternatives = state.copy(isLoading = true, failed = false, after = after)
         viewModelScope.launch {
-            val options = estimationRepository.alternativesFrom(leg.leg.boardStopId, destination, after)
-            if (alternatives?.fromStopName == leg.leg.boardStopName) {
-                alternatives = AlternativesState(
-                    fromStopName = leg.leg.boardStopName,
-                    legIndex = legIndex,
-                    isLoading = false,
-                    options = options.orEmpty(),
-                    failed = options == null,
-                )
-            }
+            val options = estimationRepository.alternativesFrom(state.fromStopId, state.destinationStopId, after)
+            // Only the newest page may write; an older one landing late would replace it.
+            if (token != alternativesRequest) return@launch
+            alternatives = alternatives?.copy(
+                isLoading = false,
+                options = options.orEmpty().take(ALTERNATIVES_PAGE_SIZE),
+                failed = options == null,
+            )
         }
     }
 
     fun dismissAlternatives() {
+        alternativesRequest++
         alternatives = null
     }
 

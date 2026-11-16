@@ -247,22 +247,56 @@ internal fun AlternativesDialog(
     state: EstimateViewModel.AlternativesState,
     lineColors: Map<String, String>,
     onUse: (de.mvvroute.app.data.repository.AlternativeConnection) -> Unit,
+    onEarlier: () -> Unit,
+    onLater: () -> Unit,
     onDismiss: () -> Unit,
 ) {
     androidx.compose.material3.AlertDialog(
         onDismissRequest = onDismiss,
         title = { Text(stringResource(R.string.alternatives_title, state.fromStopName)) },
         text = {
-            when {
-                state.isLoading -> Row(verticalAlignment = Alignment.CenterVertically) {
-                    CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
-                    Text(stringResource(R.string.alternatives_loading), modifier = Modifier.padding(start = 12.dp))
+            Column {
+                when {
+                    // Only the very first load takes over the sheet. Paging keeps the page you
+                    // are on underneath, so the list doesn't blink out and back on every step.
+                    state.isLoading && state.options.isEmpty() -> Row(verticalAlignment = Alignment.CenterVertically) {
+                        CircularProgressIndicator(modifier = Modifier.size(18.dp), strokeWidth = 2.dp)
+                        Text(stringResource(R.string.alternatives_loading), modifier = Modifier.padding(start = 12.dp))
+                    }
+                    state.failed -> Text(stringResource(R.string.alternatives_failed))
+                    state.options.isEmpty() -> Text(stringResource(R.string.alternatives_none))
+                    else -> Column(
+                        modifier = Modifier
+                            .weight(1f, fill = false)
+                            .verticalScroll(androidx.compose.foundation.rememberScrollState()),
+                    ) {
+                        for (option in state.options) {
+                            AlternativeOptionRow(option, lineColors, onUse)
+                        }
+                    }
                 }
-                state.failed -> Text(stringResource(R.string.alternatives_failed))
-                state.options.isEmpty() -> Text(stringResource(R.string.alternatives_none))
-                else -> Column(modifier = Modifier.verticalScroll(androidx.compose.foundation.rememberScrollState())) {
-                    for (option in state.options.take(6)) {
-                        AlternativeOptionRow(option, lineColors, onUse)
+                if (state.isLoading && state.options.isNotEmpty()) {
+                    androidx.compose.material3.LinearProgressIndicator(
+                        modifier = Modifier.fillMaxWidth().padding(vertical = 4.dp),
+                    )
+                }
+                if (!state.failed) {
+                    Row(
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        modifier = Modifier.fillMaxWidth().padding(top = 8.dp),
+                    ) {
+                        OutlinedButton(
+                            onClick = onEarlier,
+                            enabled = state.canGoEarlier && !state.isLoading,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(R.string.estimate_earlier), maxLines = 1) }
+                        OutlinedButton(
+                            onClick = onLater,
+                            enabled = state.options.isNotEmpty() && !state.isLoading,
+                            contentPadding = PaddingValues(horizontal = 8.dp),
+                            modifier = Modifier.weight(1f),
+                        ) { Text(stringResource(R.string.estimate_later), maxLines = 1) }
                     }
                 }
             }

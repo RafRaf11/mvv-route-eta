@@ -43,7 +43,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 264 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 267 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus lint, the debug and release builds, and (on an emulator) the migration test on every push.
 
 - **Tooling and code health** (Nov 2026, build 1.1.120 confirmed on a device): README, version
@@ -129,6 +129,7 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
       a normal notification but is not promoted: the app never appears under Live notifications
 - [ ] Refresh on the estimate screen updates the connection shown without jumping to a later one
 - [ ] Tapping an alternative connection anywhere on its row switches the trip to it
+- [ ] Earlier / Later in the alternatives sheet page through the onward connections
 - [x] Settings shows "Downloaded N days ago" under the timetable
 - [ ] A timetable in its last week (or past it) shows a red note in Settings and on the estimate
       screen
@@ -247,6 +248,18 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **The countdown alone is ambiguous**, so the notification also carries the delay in minutes
   and the time it was last refreshed. A departure that keeps slipping holds "in 1 min" for
   minutes on end and looks exactly like a frozen notification - the bug report that led here.
+
+### Alternatives sheet
+- **Paged by departure time, not by offset.** MVG's planner only answers "ways on from this
+  moment", so Earlier and Later move the moment: Later asks from a minute after the latest
+  connection shown, Earlier from `ALTERNATIVES_STEP_MINUTES` before the earliest. There is no
+  page number to keep.
+- **Earlier stops at `earliestAfter`**, the moment the rider can first be at that stop (their
+  arrival on the previous leg, or now). Below that it would be offering connections that have
+  already gone, so the button is disabled instead.
+- **A superseded page must not land.** `alternativesRequest` is bumped per page and checked
+  before writing, because a slow earlier request returning after a newer one would otherwise
+  replace the page on screen with the wrong one.
 
 ### Live data
 - **"Now" re-plans, "Refresh" doesn't.** `estimateNow` moves the lower bound to the present, so

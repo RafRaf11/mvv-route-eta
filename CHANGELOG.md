@@ -301,6 +301,15 @@ optionally adjusted with live delay data.
     label instead. A cancelled connection, or one the planner returned no rides for, stays
     inert - there would be nothing to put on screen in its place.
 
+51. **Earlier / Later in the alternatives sheet.** The onward connections are no longer a fixed
+    first page of six: Earlier and Later step through them. Paging is by departure time rather
+    than by a count, because that is what MVG's planner takes - it answers "ways on from this
+    moment", so stepping means moving the moment. Later starts just after the latest connection
+    shown; Earlier steps back half an hour, never past the point the rider could actually get
+    to the stop, and is disabled on the first page for that reason. A page being fetched leaves
+    the one on screen in place under a thin progress bar instead of blanking the sheet, and a
+    slow page that has been superseded can no longer overwrite a newer one.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from
@@ -342,7 +351,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-264 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+267 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

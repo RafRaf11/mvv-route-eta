@@ -324,6 +324,14 @@ optionally adjusted with live delay data.
     picks the path, and `sameTripAs` keeps the notification from being redrawn for a connection
     it is already showing.
 
+53. **Earlier in the alternatives sheet reaches into the past.** It used to stop at the moment
+    the rider could first be at the stop, on the reasoning that a connection already gone can't
+    be caught. But the sheet is also opened from a train you are sitting on, to see what you are
+    actually riding and what ran just before it, and a page that starts at the present can show
+    neither. Earlier now has no floor. The step back is the page's own span rather than a fixed
+    half hour, so pages join up instead of skipping connections on a frequent line and repeating
+    them on a sparse one.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from

@@ -266,9 +266,11 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   moment", so Earlier and Later move the moment: Later asks from a minute after the latest
   connection shown, Earlier from `ALTERNATIVES_STEP_MINUTES` before the earliest. There is no
   page number to keep.
-- **Earlier stops at `earliestAfter`**, the moment the rider can first be at that stop (their
-  arrival on the previous leg, or now). Below that it would be offering connections that have
-  already gone, so the button is disabled instead.
+- **Earlier has no floor, on purpose.** It once stopped at the moment the rider could first be
+  at the stop. That is right if the sheet is only ever a way to catch something, but it is also
+  opened from a train already being ridden, to see which connection that is and what went
+  before it - neither of which a page starting at the present can show. The step back is the
+  page's own span, so pages join up on lines of any frequency.
 - **A superseded page must not land.** `alternativesRequest` is bumped per page and checked
   before writing, because a slow earlier request returning after a newer one would otherwise
   replace the page on screen with the wrong one.

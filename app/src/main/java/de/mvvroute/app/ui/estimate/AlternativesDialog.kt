@@ -287,7 +287,7 @@ internal fun AlternativesDialog(
                     ) {
                         OutlinedButton(
                             onClick = onEarlier,
-                            enabled = state.canGoEarlier && !state.isLoading,
+                            enabled = !state.isLoading,
                             contentPadding = PaddingValues(horizontal = 8.dp),
                             modifier = Modifier.weight(1f),
                         ) { Text(stringResource(R.string.estimate_earlier), maxLines = 1) }

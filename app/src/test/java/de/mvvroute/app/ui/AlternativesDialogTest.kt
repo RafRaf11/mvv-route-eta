@@ -59,7 +59,6 @@ class AlternativesDialogTest {
 
     private fun show(
         options: List<AlternativeConnection>,
-        canGoEarlier: Boolean = false,
         isLoading: Boolean = false,
         onUse: (AlternativeConnection) -> Unit = {},
         onEarlier: () -> Unit = {},
@@ -72,9 +71,7 @@ class AlternativesDialogTest {
                         fromStopName = "Klinikum Großhadern",
                         isLoading = isLoading,
                         options = options,
-                        // canGoEarlier is after > earliestAfter; MIN for both means "first page".
-                        after = if (canGoEarlier) at(19, 0) else LocalDateTime.MIN,
-                        earliestAfter = LocalDateTime.MIN,
+                        after = at(18, 15),
                     ),
                     lineColors = emptyMap(),
                     onUse = onUse,
@@ -116,7 +113,6 @@ class AlternativesDialogTest {
         var later = 0
         show(
             listOf(option(at(18, 18), at(18, 59))),
-            canGoEarlier = true,
             onEarlier = { earlier++ },
             onLater = { later++ },
         )
@@ -129,10 +125,10 @@ class AlternativesDialogTest {
     }
 
     @Test
-    fun `earlier is not offered on the first page, which already starts as early as possible`() {
-        show(listOf(option(at(18, 18), at(18, 59))), canGoEarlier = false)
+    fun `earlier stays available on the first page, for a train already being ridden`() {
+        show(listOf(option(at(18, 18), at(18, 59))))
 
-        compose.onNodeWithText(label(R.string.estimate_earlier)).assertIsNotEnabled()
+        compose.onNodeWithText(label(R.string.estimate_earlier)).assertIsEnabled()
         compose.onNodeWithText(label(R.string.estimate_later)).assertIsEnabled()
     }
 

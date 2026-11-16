@@ -36,10 +36,10 @@ private val HH_MM: java.time.format.DateTimeFormatter = java.time.format.DateTim
 private const val ALTERNATIVES_PAGE_SIZE = 6
 
 /**
- * How far back "earlier" steps. Half an hour covers a page of a frequent line without skipping
- * over connections on a sparse one, where the planner will simply return what it finds after it.
+ * The least "earlier" steps back, for when the page on screen spans almost nothing - a handful
+ * of connections within a couple of minutes of each other, which one tap should still get past.
  */
-private const val ALTERNATIVES_STEP_MINUTES = 30L
+private const val ALTERNATIVES_MIN_STEP_MINUTES = 20L
 
 class EstimateViewModel(
     private val routeId: Long,
@@ -74,12 +74,7 @@ class EstimateViewModel(
         val destinationStopId: String = "",
         /** The departure time this page was asked for. */
         val after: LocalDateTime = LocalDateTime.MIN,
-        /** The earliest time worth asking about: a connection already gone can't be caught. */
-        val earliestAfter: LocalDateTime = LocalDateTime.MIN,
-    ) {
-        /** False on the first page, which already starts as early as the rider can manage. */
-        val canGoEarlier: Boolean get() = after.isAfter(earliestAfter)
-    }
+    )
 
     var alternatives by mutableStateOf<AlternativesState?>(null)
         private set
@@ -104,7 +99,6 @@ class EstimateViewModel(
             fromStopId = leg.leg.boardStopId,
             destinationStopId = destination,
             after = after,
-            earliestAfter = after,
         )
         loadAlternatives(after)
     }
@@ -121,13 +115,22 @@ class EstimateViewModel(
         loadAlternatives(latest.plusMinutes(1))
     }
 
-    /** The page before the one on screen, never earlier than the rider could get there. */
+    /**
+     * The page before the one on screen, including connections that have already left.
+     *
+     * Deliberately not floored at "the earliest the rider could be at this stop". The sheet is
+     * also opened from a train you are sitting on, to see what you are actually riding and what
+     * went just before it, and a page that starts at the present can't show either.
+     *
+     * The step back is the page's own span, so pages join up instead of being a fixed half hour
+     * that skips connections on a frequent line and repeats them on a sparse one.
+     */
     fun showEarlierAlternatives() {
         val state = alternatives ?: return
-        if (!state.canGoEarlier) return
         val earliest = state.options.minOfOrNull { it.departure } ?: state.after
-        val target = maxOf(earliest.minusMinutes(ALTERNATIVES_STEP_MINUTES), state.earliestAfter)
-        loadAlternatives(target)
+        val latest = state.options.maxOfOrNull { it.departure } ?: state.after
+        val span = java.time.Duration.between(earliest, latest).toMinutes()
+        loadAlternatives(earliest.minusMinutes(span.coerceAtLeast(ALTERNATIVES_MIN_STEP_MINUTES)))
     }
 
     private fun loadAlternatives(after: LocalDateTime) {

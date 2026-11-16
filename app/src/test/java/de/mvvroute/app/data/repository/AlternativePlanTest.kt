@@ -6,6 +6,7 @@ import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.domain.model.RouteEstimate
 import java.time.LocalDateTime
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -34,6 +35,28 @@ class AlternativePlanTest {
             AlternativeRide("odeonsplatz", "Odeonsplatz", "U6", "Garching", "garching", "Garching", at(9, 20), at(9, 52), null, null),
         ),
     )
+
+    @Test
+    fun `a trip taken from the alternatives sheet is not the saved route any more`() {
+        assertTrue(estimate.followsSavedRoute)
+
+        val applied = AlternativePlan.apply(estimate, fromLegIndex = 1, alternative = viaHbf)!!
+
+        // This is what tells the live-trip notification it cannot re-plan from the timetable and
+        // has to ask MVG about these exact rides instead.
+        assertFalse(applied.followsSavedRoute)
+        assertTrue(applied.legEstimates.drop(1).all { it.leg.id < 0 })
+    }
+
+    @Test
+    fun `an alternative is a different connection from the one it replaced`() {
+        val applied = AlternativePlan.apply(estimate, fromLegIndex = 1, alternative = viaHbf)!!
+
+        assertFalse(applied.sameTripAs(estimate))
+        assertTrue(applied.sameTripAs(applied))
+        // The leg that was kept keeps its trip; only the rest changed.
+        assertEquals("t1", applied.tripIds.first())
+    }
 
     @Test
     fun `legs before the change stay, the rest are the alternative's rides`() {

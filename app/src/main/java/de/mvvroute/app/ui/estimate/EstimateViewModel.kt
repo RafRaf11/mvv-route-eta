@@ -47,6 +47,7 @@ class EstimateViewModel(
     private val estimationRepository: EstimationRepository,
     private val gtfsSyncRepository: GtfsSyncRepository,
     private val alertStore: DepartureAlertStore? = null,
+    private val liveTripTracker: de.mvvroute.app.alerts.LiveTripTracker? = null,
     private val widgetUpdater: () -> Unit = {},
     private val strings: de.mvvroute.app.ui.Strings = de.mvvroute.app.ui.Strings { id, _ -> "#$id" },
 ) : ViewModel() {
@@ -608,6 +609,10 @@ class EstimateViewModel(
     private suspend fun showResult(estimateResult: RouteEstimateResult) {
         result = estimateResult
         val success = estimateResult as? RouteEstimateResult.Success
+        // A trip being followed in the notification follows the screen: changing the connection
+        // here used to leave the notification describing whichever one was showing when the
+        // train button was pressed.
+        success?.let { liveTripTracker?.retargetIfFollowing(it.estimate) }
         if (success == null || tripIdsOf(success) != stopDetailsTripIds) {
             // Drop the previous connection's map and stops rather than leaving them on screen
             // describing trips that are no longer shown.

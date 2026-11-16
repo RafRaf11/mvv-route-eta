@@ -479,6 +479,42 @@ class EstimationRepository(
     suspend fun endpointWalkPaths(route: PreferredRoute, mapData: RouteMapData?): EndpointWalkPaths = maps.endpointWalkPaths(route, mapData)
 
     /**
+     * [estimate]'s legs with their live times refreshed from MVG's journey planner alone.
+     *
+     * The normal path re-plans from the stored timetable, which needs legs that exist in the
+     * database. A trip taken from the alternatives sheet has none - its legs are MVG's rides,
+     * carrying negative ids precisely so nothing mistakes them for saved ones - so the only way
+     * to keep it up to date is to ask MVG about each ride again. A leg MVG can't match, or has
+     * no live data for, keeps the times it already had.
+     */
+    suspend fun refreshLiveTimes(estimate: RouteEstimate): RouteEstimate = coroutineScope {
+        val legs = estimate.legEstimates.map { legEstimate ->
+            async {
+                val leg = legEstimate.leg
+                val part = maps.mvgPartFor(
+                    lines = leg.lines,
+                    routeType = null,
+                    boardStopId = leg.boardStopId,
+                    alightStopId = leg.alightStopId,
+                    scheduledDeparture = legEstimate.scheduledDeparture,
+                    requireSameDeparture = true,
+                ) ?: return@async legEstimate
+                if (!part.realTime) return@async legEstimate
+                val departureDelay = part.from?.departureDelayInMinutes ?: 0
+                // The delay at the far end can differ from the one at boarding - time is made up
+                // and lost along a line - so the arrival is adjusted by its own.
+                val arrivalDelay = part.to?.arrivalDelayInMinutes ?: part.to?.departureDelayInMinutes ?: departureDelay
+                legEstimate.copy(
+                    liveDelayMinutes = departureDelay,
+                    liveDeparture = legEstimate.scheduledDeparture.plusMinutes(departureDelay.toLong()),
+                    liveArrival = legEstimate.scheduledArrival.plusMinutes(arrivalDelay.toLong()),
+                )
+            }
+        }.awaitAll()
+        estimate.copy(legEstimates = legs)
+    }
+
+    /**
      * Live detail for each leg's exact trip from MVG's journey planner: the real line label and a
      * live delay per stop. Null for a leg MVG couldn't match to the same departure.
      */

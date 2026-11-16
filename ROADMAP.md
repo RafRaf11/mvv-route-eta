@@ -43,7 +43,7 @@ has been worked through:
   "Addresses" below.
 
 Confirmed on a device: real U-Bahn/S-Bahn/bus paths, walking paths, snapped stops, the map style,
-no freeze when expanding stops, and the overnight batch. 267 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
+no freeze when expanding stops, and the overnight batch. 269 unit tests pass; CI (`.github/workflows/ci.yml`) runs them
 plus lint, the debug and release builds, and (on an emulator) the migration test on every push.
 
 - **Tooling and code health** (Nov 2026, build 1.1.120 confirmed on a device): README, version
@@ -130,6 +130,8 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [ ] Refresh on the estimate screen updates the connection shown without jumping to a later one
 - [ ] Tapping an alternative connection anywhere on its row switches the trip to it
 - [ ] Earlier / Later in the alternatives sheet page through the onward connections
+- [ ] While following a trip, changing the connection on screen moves the notification with it,
+      including onto an alternative, and it keeps updating afterwards
 - [x] Settings shows "Downloaded N days ago" under the timetable
 - [ ] A timetable in its last week (or past it) shows a red note in Settings and on the estimate
       screen
@@ -245,6 +247,16 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
 - **A reboot or app update drops the followed trip.** A foreground service may not be started
   from `BOOT_COMPLETED` or `MY_PACKAGE_REPLACED`, and a notification that cannot update itself
   is worse than none. By the time a phone has restarted the trip is over anyway.
+- **What is followed is the connection on screen, not the route.** `retargetIfFollowing` is
+  called from `EstimateViewModel.showResult`, so Later/Earlier/refresh/alternative all move the
+  notification with them. Before that it only stored a route id and a departure, and would
+  happily describe a trip the screen had left behind.
+- **An alternative cannot be re-planned, only re-asked.** Its legs are MVG's rides with negative
+  ids and no rows in `leg_trip_candidates`, so `estimateFor` has nothing to work from and would
+  silently answer with the saved route. `RouteEstimate.followsSavedRoute` picks the path and
+  `EstimationRepository.refreshLiveTimes` handles that case through the journey planner. The
+  in-memory `followedTrip` is what makes this possible; after a process kill only the saved
+  route can be recovered from preferences, which is the accepted limit.
 - **The countdown alone is ambiguous**, so the notification also carries the delay in minutes
   and the time it was last refreshed. A departure that keeps slipping holds "in 1 min" for
   minutes on end and looks exactly like a frozen notification - the bug report that led here.

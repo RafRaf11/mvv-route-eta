@@ -310,6 +310,20 @@ optionally adjusted with live delay data.
     the one on screen in place under a thin progress bar instead of blanking the sheet, and a
     slow page that has been superseded can no longer overwrite a newer one.
 
+52. **The followed trip follows the screen.** The live-trip notification only ever knew a route
+    id and a departure time, so changing the connection on screen - Later, Earlier, a refresh,
+    or taking an alternative - left it describing whichever trip was showing when the train
+    button was pressed. That is how it came to name a change ("change to 50 at Alte Heide") the
+    screen no longer had. `LiveTripTracker.retargetIfFollowing` now re-points it at each new
+    connection shown for the route being followed.
+    A trip taken from the alternatives sheet also could not be kept up to date at all: its legs
+    are MVG's rides with negative ids, so there are no stored timetable rows to re-plan from,
+    and every refresh quietly fell back to the saved route. `EstimationRepository.refreshLiveTimes`
+    refreshes exactly those rides from MVG's journey planner instead, adjusting each leg's
+    arrival by its own delay rather than its boarding delay. `RouteEstimate.followsSavedRoute`
+    picks the path, and `sameTripAs` keeps the notification from being redrawn for a connection
+    it is already showing.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from
@@ -351,7 +365,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-267 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+269 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

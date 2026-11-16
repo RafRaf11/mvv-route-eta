@@ -128,6 +128,7 @@ fun EstimateScreen(
             container.estimationRepository,
             container.gtfsSyncRepository,
             container.departureAlertStore,
+            container.liveTripTracker,
             container.widgetUpdater,
             container.strings,
         )

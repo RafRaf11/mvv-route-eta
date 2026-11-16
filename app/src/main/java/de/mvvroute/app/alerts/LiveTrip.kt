@@ -46,6 +46,29 @@ class LiveTripTracker(private val context: Context) {
 
     private val departureEpochMillis: Long get() = prefs.getLong(KEY_DEPARTURE, 0)
 
+    /**
+     * The exact trip being followed, kept in memory so a connection that isn't the saved route
+     * - one picked from the alternatives sheet - can be followed at all. The route id and
+     * departure in [prefs] are the fallback after the process has been killed, which can only
+     * describe the saved route.
+     */
+    private var followedTrip: RouteEstimate? = null
+
+    /**
+     * Re-points the notification at [estimate] when it is the route already being followed.
+     *
+     * Changing the connection on screen - Later, Earlier, a refresh, or taking an alternative -
+     * used to leave the notification describing the trip that was being followed when the button
+     * was first pressed, which is how it came to name a change the screen no longer showed.
+     */
+    fun retargetIfFollowing(estimate: RouteEstimate) {
+        if (_followedRouteId.value != estimate.route.id) return
+        if (followedTrip?.sameTripAs(estimate) == true) return
+        prefs.edit { putLong(KEY_DEPARTURE, estimate.scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli()) }
+        followedTrip = estimate
+        show(estimate)
+    }
+
     /** Starts following [estimate]'s connection and shows it at once. */
     fun start(estimate: RouteEstimate) {
         val departure = estimate.scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli()
@@ -54,6 +77,7 @@ class LiveTripTracker(private val context: Context) {
             putLong(KEY_DEPARTURE, departure)
         }
         _followedRouteId.value = estimate.route.id
+        followedTrip = estimate
         // Drawn before the service starts: a foreground service has to hand the system a
         // notification within a few seconds, and this is the one it uses.
         show(estimate)
@@ -94,6 +118,7 @@ class LiveTripTracker(private val context: Context) {
             remove(KEY_DEPARTURE)
         }
         _followedRouteId.value = null
+        followedTrip = null
         lastNotification = null
         LiveTripService.stop(context)
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
@@ -103,12 +128,26 @@ class LiveTripTracker(private val context: Context) {
     internal suspend fun refresh() {
         val routeId = _followedRouteId.value ?: return
         val container = (context.applicationContext as MvvRouteApplication).container
-        val route = container.routeRepository.getRoute(routeId) ?: return stop()
-        val departure = LocalDateTime.ofInstant(Instant.ofEpochMilli(departureEpochMillis), MUNICH_ZONE)
-        val result = withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
-            container.estimationRepository.estimateFor(route, useLiveData = true, departure = departure)
-        } as? RouteEstimateResult.Success
-        if (result == null) return
+        val followed = followedTrip
+        val estimate = if (followed != null && !followed.followsSavedRoute) {
+            // Not the saved route, so there are no stored timetable rows to re-plan from: MVG
+            // is asked about these exact rides instead.
+            withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
+                container.estimationRepository.refreshLiveTimes(followed)
+            }
+        } else {
+            val route = container.routeRepository.getRoute(routeId) ?: return stop()
+            val departure = followed?.scheduledDeparture
+                ?: LocalDateTime.ofInstant(Instant.ofEpochMilli(departureEpochMillis), MUNICH_ZONE)
+            (
+                withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
+                    container.estimationRepository.estimateFor(route, useLiveData = true, departure = departure)
+                } as? RouteEstimateResult.Success
+                )?.estimate
+        }
+        if (estimate == null) return
+        followedTrip = estimate
+        val result = RouteEstimateResult.Success(estimate)
         // Platforms come from a second MVG lookup; the trip still shows without them.
         val details = withTimeoutOrNull(DETAILS_TIMEOUT_MILLIS) {
             runCatching { container.estimationRepository.liveLegDetails(result.estimate) }.getOrNull()

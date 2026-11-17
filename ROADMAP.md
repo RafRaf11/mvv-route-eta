@@ -123,14 +123,14 @@ plus lint, the debug and release builds, and (on an emulator) the migration test
 - [x] Long-press the app icon: a shortcut per favourite, opening that route
 - [x] Dark map in dark mode looks right (water blue, labels readable); Settings switch turns it off
 - [ ] targetSdk 37: alerts, both widgets, location and the share sheet still work on Android 17
-- [ ] Live trip: the train button asks for notifications, the notification's text and bar move
+- [x] Live trip: the train button asks for notifications, the notification's text and bar move
       every 10 seconds and keep moving with the screen off, the "updated" time stays current,
       Stop and arrival remove it. On a Galaxy S23 (One UI 9, Android 17) it shows as
       a normal notification but is not promoted: the app never appears under Live notifications
-- [ ] Refresh on the estimate screen updates the connection shown without jumping to a later one
-- [ ] Tapping an alternative connection anywhere on its row switches the trip to it
-- [ ] Earlier / Later in the alternatives sheet page through the onward connections
-- [ ] While following a trip, changing the connection on screen moves the notification with it,
+- [x] Refresh on the estimate screen updates the connection shown without jumping to a later one
+- [x] Tapping an alternative connection anywhere on its row switches the trip to it
+- [x] Earlier / Later in the alternatives sheet page through the onward connections
+- [x] While following a trip, changing the connection on screen moves the notification with it,
       including onto an alternative, and it keeps updating afterwards
 - [x] Settings shows "Downloaded N days ago" under the timetable
 - [ ] A timetable in its last week (or past it) shows a red note in Settings and on the estimate

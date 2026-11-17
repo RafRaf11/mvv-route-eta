@@ -32,12 +32,22 @@ import kotlinx.coroutines.launch
 
 private val HH_MM: java.time.format.DateTimeFormatter = java.time.format.DateTimeFormatter.ofPattern("HH:mm")
 
+/** How many onward connections one page of the alternatives sheet shows. */
+private const val ALTERNATIVES_PAGE_SIZE = 6
+
+/**
+ * The least "earlier" steps back, for when the page on screen spans almost nothing - a handful
+ * of connections within a couple of minutes of each other, which one tap should still get past.
+ */
+private const val ALTERNATIVES_MIN_STEP_MINUTES = 20L
+
 class EstimateViewModel(
     private val routeId: Long,
     private val routeRepository: PreferredRouteRepository,
     private val estimationRepository: EstimationRepository,
     private val gtfsSyncRepository: GtfsSyncRepository,
     private val alertStore: DepartureAlertStore? = null,
+    private val liveTripTracker: de.mvvroute.app.alerts.LiveTripTracker? = null,
     private val widgetUpdater: () -> Unit = {},
     private val strings: de.mvvroute.app.ui.Strings = de.mvvroute.app.ui.Strings { id, _ -> "#$id" },
 ) : ViewModel() {
@@ -60,10 +70,17 @@ class EstimateViewModel(
         val isLoading: Boolean = true,
         val options: List<de.mvvroute.app.data.repository.AlternativeConnection> = emptyList(),
         val failed: Boolean = false,
+        val fromStopId: String = "",
+        val destinationStopId: String = "",
+        /** The departure time this page was asked for. */
+        val after: LocalDateTime = LocalDateTime.MIN,
     )
 
     var alternatives by mutableStateOf<AlternativesState?>(null)
         private set
+
+    /** Pages in flight; a slow one that has been superseded must not overwrite the new page. */
+    private var alternativesRequest = 0
 
     /**
      * Other ways on to the destination from where leg [legIndex] boards, leaving once the rider
@@ -76,22 +93,64 @@ class EstimateViewModel(
         val arrivedAt = estimate.legEstimates.getOrNull(legIndex - 1)?.effectiveArrival
         val now = LocalDateTime.now(MUNICH_ZONE)
         val after = listOfNotNull(arrivedAt, now).max()
-        alternatives = AlternativesState(leg.leg.boardStopName, legIndex)
+        alternatives = AlternativesState(
+            fromStopName = leg.leg.boardStopName,
+            legIndex = legIndex,
+            fromStopId = leg.leg.boardStopId,
+            destinationStopId = destination,
+            after = after,
+        )
+        loadAlternatives(after)
+    }
+
+    /**
+     * The next page of onward connections, starting just after the latest one on screen.
+     *
+     * Paged by departure rather than by a count, because that is what MVG's planner takes: it
+     * answers "ways on from this moment", so stepping means moving the moment.
+     */
+    fun showLaterAlternatives() {
+        val state = alternatives ?: return
+        val latest = state.options.maxOfOrNull { it.departure } ?: return
+        loadAlternatives(latest.plusMinutes(1))
+    }
+
+    /**
+     * The page before the one on screen, including connections that have already left.
+     *
+     * Deliberately not floored at "the earliest the rider could be at this stop". The sheet is
+     * also opened from a train you are sitting on, to see what you are actually riding and what
+     * went just before it, and a page that starts at the present can't show either.
+     *
+     * The step back is the page's own span, so pages join up instead of being a fixed half hour
+     * that skips connections on a frequent line and repeats them on a sparse one.
+     */
+    fun showEarlierAlternatives() {
+        val state = alternatives ?: return
+        val earliest = state.options.minOfOrNull { it.departure } ?: state.after
+        val latest = state.options.maxOfOrNull { it.departure } ?: state.after
+        val span = java.time.Duration.between(earliest, latest).toMinutes()
+        loadAlternatives(earliest.minusMinutes(span.coerceAtLeast(ALTERNATIVES_MIN_STEP_MINUTES)))
+    }
+
+    private fun loadAlternatives(after: LocalDateTime) {
+        val state = alternatives ?: return
+        val token = ++alternativesRequest
+        alternatives = state.copy(isLoading = true, failed = false, after = after)
         viewModelScope.launch {
-            val options = estimationRepository.alternativesFrom(leg.leg.boardStopId, destination, after)
-            if (alternatives?.fromStopName == leg.leg.boardStopName) {
-                alternatives = AlternativesState(
-                    fromStopName = leg.leg.boardStopName,
-                    legIndex = legIndex,
-                    isLoading = false,
-                    options = options.orEmpty(),
-                    failed = options == null,
-                )
-            }
+            val options = estimationRepository.alternativesFrom(state.fromStopId, state.destinationStopId, after)
+            // Only the newest page may write; an older one landing late would replace it.
+            if (token != alternativesRequest) return@launch
+            alternatives = alternatives?.copy(
+                isLoading = false,
+                options = options.orEmpty().take(ALTERNATIVES_PAGE_SIZE),
+                failed = options == null,
+            )
         }
     }
 
     fun dismissAlternatives() {
+        alternativesRequest++
         alternatives = null
     }
 
@@ -434,6 +493,39 @@ class EstimateViewModel(
     /** Drops the deadline and goes back to the next connection from now. */
     fun clearArriveBy() = estimateNow()
 
+    /**
+     * The connection already on screen, re-estimated with fresh live data.
+     *
+     * Deliberately not the same as "Now": a delay that has grown since the screen was drawn
+     * usually means the walk or the boarding buffer no longer fits, so "Now" moves on to a later
+     * connection - correct when you are still deciding, useless when you are already on your way
+     * to a train you intend to catch. This keeps the connection and only updates its times.
+     *
+     * Any arrival deadline is kept, since the trip it was chosen for hasn't changed.
+     */
+    fun refresh() {
+        val reference = currentDeparture() ?: return estimateNow()
+        val deadline = arriveBy
+        // Asked for explicitly, so the cached live departures are exactly what we don't want.
+        estimationRepository.invalidateLiveCaches()
+        runEstimate(arriveByTarget = deadline) { route, live ->
+            val refreshed = estimationRepository.estimateFor(route, live, reference)
+            if (deadline != null) arriveByOutcome = outcomeAgainst(refreshed, deadline)
+            refreshed
+        }
+    }
+
+    /** How [result] does against [deadline], by the same yardstick the arrive-by search used. */
+    private fun outcomeAgainst(result: RouteEstimateResult?, deadline: LocalDateTime): ArriveByOutcome {
+        val estimate = (result as? RouteEstimateResult.Success)?.estimate
+            ?: return ArriveByOutcome(makesIt = false, slackMinutes = 0)
+        val arrival = DoorToDoor.arrivalAtDestination(estimate)
+        return ArriveByOutcome(
+            makesIt = !arrival.isAfter(deadline),
+            slackMinutes = java.time.Duration.between(arrival, deadline).toMinutes(),
+        )
+    }
+
     /** The next connection after the one on screen. */
     fun showLater() {
         val reference = currentDeparture() ?: return
@@ -520,6 +612,10 @@ class EstimateViewModel(
     private suspend fun showResult(estimateResult: RouteEstimateResult) {
         result = estimateResult
         val success = estimateResult as? RouteEstimateResult.Success
+        // A trip being followed in the notification follows the screen: changing the connection
+        // here used to leave the notification describing whichever one was showing when the
+        // train button was pressed.
+        success?.let { liveTripTracker?.retargetIfFollowing(it.estimate) }
         if (success == null || tripIdsOf(success) != stopDetailsTripIds) {
             // Drop the previous connection's map and stops rather than leaving them on screen
             // describing trips that are no longer shown.

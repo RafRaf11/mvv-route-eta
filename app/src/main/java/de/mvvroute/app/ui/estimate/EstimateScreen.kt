@@ -128,6 +128,7 @@ fun EstimateScreen(
             container.estimationRepository,
             container.gtfsSyncRepository,
             container.departureAlertStore,
+            container.liveTripTracker,
             container.widgetUpdater,
             container.strings,
         )
@@ -222,6 +223,8 @@ fun EstimateScreen(
                 state,
                 lineColors = viewModel.lineColors,
                 onUse = viewModel::useAlternative,
+                onEarlier = viewModel::showEarlierAlternatives,
+                onLater = viewModel::showLaterAlternatives,
                 onDismiss = viewModel::dismissAlternatives,
             )
         }
@@ -238,7 +241,23 @@ fun EstimateScreen(
                     verticalAlignment = Alignment.CenterVertically,
                 ) {
                     Text(stringResource(R.string.estimate_live_delay_label))
-                    Switch(checked = viewModel.useLiveData, onCheckedChange = viewModel::toggleLiveData)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        // Next to the live-data switch because that is what it re-fetches, and
+                        // because the Earlier/Now/Later row is about choosing a *different*
+                        // connection - this one keeps the one you are already looking at.
+                        if (viewModel.useLiveData) {
+                            IconButton(
+                                onClick = viewModel::refresh,
+                                enabled = !viewModel.isLoading && successResult != null,
+                            ) {
+                                Icon(
+                                    painterResource(R.drawable.ic_refresh),
+                                    contentDescription = stringResource(R.string.estimate_refresh_cd),
+                                )
+                            }
+                        }
+                        Switch(checked = viewModel.useLiveData, onCheckedChange = viewModel::toggleLiveData)
+                    }
                 }
             }
             viewModel.timetableAge?.let { age ->

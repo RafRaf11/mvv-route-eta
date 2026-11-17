@@ -80,9 +80,11 @@ class MvvRouteApplication : Application() {
         container = AppContainer(this)
         // Alarms are dropped when the app is force-stopped; re-arm pending departure alerts.
         runCatching { container.departureAlertStore.rescheduleAll() }
-        // Pick up a trip being followed (the minute tick is lost on force-stop).
+        // A force-stop kills the service that keeps a followed trip up to date. Starting one
+        // again is only allowed while the app is in the foreground, which is the case when the
+        // user has just opened it - and refused otherwise, which LiveTripService.start absorbs.
         if (container.liveTripTracker.followedRouteId.value != null) {
-            sendBroadcast(android.content.Intent(this, de.mvvroute.app.alerts.LiveTripReceiver::class.java).setAction(de.mvvroute.app.alerts.LiveTripTracker.ACTION_TICK))
+            de.mvvroute.app.alerts.LiveTripService.start(this)
         }
         // Keep the widget's background refresh scheduled while one is on the home screen.
         if (de.mvvroute.app.widget.RouteWidgetUpdater.hasWidgets(this)) {

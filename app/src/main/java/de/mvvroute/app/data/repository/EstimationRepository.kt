@@ -216,6 +216,20 @@ class EstimationRepository(
     }
 
     /**
+     * Drops the short-lived live caches, so the next estimate really asks MVG again.
+     *
+     * Live departures are normally reused for [DEPARTURES_CACHE_MILLIS] so that Earlier/Later
+     * and the automatic live pass don't refetch the same board several times. An explicit
+     * refresh is the one case where that is wrong: the rider is asking precisely because they
+     * think the times have moved since, and handing back the cached answer would look like the
+     * button did nothing.
+     */
+    fun invalidateLiveCaches() {
+        departuresCache.clear()
+        maps.invalidateLiveCaches()
+    }
+
+    /**
      * The connection whose first leg leaves at [departure] (or the next one after it), with live
      * data - used to re-check a connection an alert was set for.
      */
@@ -281,7 +295,7 @@ class EstimationRepository(
             val estimate = (engine.estimate(route, candidatesByLeg, anchor, noLive) as? RouteEstimateResult.Success)
                 ?.estimate ?: break
             if (firstPossible == null) firstPossible = estimate
-            if (doorArrival(estimate).isAfter(arriveBy)) break
+            if (DoorToDoor.arrivalAtDestination(estimate).isAfter(arriveBy)) break
             latestInTime = estimate
             // A minute past this departure, so the same connection can't be found again.
             anchor = engine.anchorFor(route, estimate.scheduledDeparture.plusMinutes(1))
@@ -290,17 +304,13 @@ class EstimationRepository(
         val chosen = latestInTime ?: firstPossible
         val finalAnchor = chosen?.let { engine.anchorFor(route, it.scheduledDeparture) } ?: earliest
         val result = estimateWithLive(engine, route, candidatesByLeg, finalAnchor, useLiveData)
-        val arrival = (result as? RouteEstimateResult.Success)?.estimate?.let(::doorArrival)
+        val arrival = (result as? RouteEstimateResult.Success)?.estimate?.let(DoorToDoor::arrivalAtDestination)
         return ArriveByResult(
             result = result,
             makesIt = arrival != null && !arrival.isAfter(arriveBy),
             slackMinutes = arrival?.let { Duration.between(it, arriveBy).toMinutes() } ?: 0L,
         )
     }
-
-    /** When the rider is actually where they were going: at the door with a finish address. */
-    private fun doorArrival(estimate: RouteEstimate): LocalDateTime =
-        DoorToDoor.times(estimate).atDoor ?: estimate.effectiveArrival
 
     /** Legs of [route] whose line stops running soon, or hardly runs on some days this week. */
     suspend fun serviceNotices(route: PreferredRoute): List<de.mvvroute.app.domain.model.LegServiceNotice> {
@@ -467,6 +477,42 @@ class EstimationRepository(
         maps.walkBetweenPointAndStop(point, stopId, towardsStop)
     suspend fun withEndpointWalks(route: PreferredRoute, force: Boolean = false): PreferredRoute = maps.withEndpointWalks(route, force)
     suspend fun endpointWalkPaths(route: PreferredRoute, mapData: RouteMapData?): EndpointWalkPaths = maps.endpointWalkPaths(route, mapData)
+
+    /**
+     * [estimate]'s legs with their live times refreshed from MVG's journey planner alone.
+     *
+     * The normal path re-plans from the stored timetable, which needs legs that exist in the
+     * database. A trip taken from the alternatives sheet has none - its legs are MVG's rides,
+     * carrying negative ids precisely so nothing mistakes them for saved ones - so the only way
+     * to keep it up to date is to ask MVG about each ride again. A leg MVG can't match, or has
+     * no live data for, keeps the times it already had.
+     */
+    suspend fun refreshLiveTimes(estimate: RouteEstimate): RouteEstimate = coroutineScope {
+        val legs = estimate.legEstimates.map { legEstimate ->
+            async {
+                val leg = legEstimate.leg
+                val part = maps.mvgPartFor(
+                    lines = leg.lines,
+                    routeType = null,
+                    boardStopId = leg.boardStopId,
+                    alightStopId = leg.alightStopId,
+                    scheduledDeparture = legEstimate.scheduledDeparture,
+                    requireSameDeparture = true,
+                ) ?: return@async legEstimate
+                if (!part.realTime) return@async legEstimate
+                val departureDelay = part.from?.departureDelayInMinutes ?: 0
+                // The delay at the far end can differ from the one at boarding - time is made up
+                // and lost along a line - so the arrival is adjusted by its own.
+                val arrivalDelay = part.to?.arrivalDelayInMinutes ?: part.to?.departureDelayInMinutes ?: departureDelay
+                legEstimate.copy(
+                    liveDelayMinutes = departureDelay,
+                    liveDeparture = legEstimate.scheduledDeparture.plusMinutes(departureDelay.toLong()),
+                    liveArrival = legEstimate.scheduledArrival.plusMinutes(arrivalDelay.toLong()),
+                )
+            }
+        }.awaitAll()
+        estimate.copy(legEstimates = legs)
+    }
 
     /**
      * Live detail for each leg's exact trip from MVG's journey planner: the real line label and a

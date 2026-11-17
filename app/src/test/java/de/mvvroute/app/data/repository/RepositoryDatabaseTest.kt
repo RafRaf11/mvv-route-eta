@@ -262,6 +262,27 @@ class RepositoryDatabaseTest {
     }
 
     @Test
+    fun `refreshing keeps the connection on screen where Later moves on`() = runBlocking {
+        val today = LocalDate.now(MUNICH_ZONE)
+        val route = tenMinuteService()
+
+        val shown = (estimation.estimateFor(route, useLiveData = false, departure = today.atTime(LocalTime.of(10, 0)))
+            as RouteEstimateResult.Success).estimate
+        assertEquals(today.atTime(10, 0), shown.scheduledDeparture)
+
+        // A refresh re-estimates the *same* departure, however much time has passed since - this
+        // is what "Now" cannot do, because its lower bound has moved past the train by then.
+        val refreshed = (estimation.estimateFor(route, useLiveData = false, departure = shown.scheduledDeparture)
+            as RouteEstimateResult.Success).estimate
+        assertEquals(shown.scheduledDeparture, refreshed.scheduledDeparture)
+        assertEquals(shown.scheduledArrival, refreshed.scheduledArrival)
+
+        val later = (estimation.estimateLaterThan(route, useLiveData = false, reference = shown.scheduledDeparture)
+            as RouteEstimateResult.Success).estimate
+        assertEquals(today.atTime(10, 10), later.scheduledDeparture)
+    }
+
+    @Test
     fun `observed delays are recorded once per departure and read back per leg`() = runBlocking {
         val today = LocalDate.now(MUNICH_ZONE)
         val route = tenMinuteService()

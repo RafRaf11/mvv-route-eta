@@ -269,6 +269,69 @@ optionally adjusted with live delay data.
       its legs, not by pooling every leg, so a four-leg route can't look punctual just because
       three of its legs were fine.
 
+49. **Refresh, and a live trip that is actually live.** Two fixes to the same complaint - the
+    times on screen not keeping up:
+    - **Refresh** on the estimate screen re-estimates the connection already shown instead of
+      re-planning from the present, which is what "Now" does and why a delay that had grown
+      since the screen was drawn pushed it on to a later connection. It also drops the
+      30-second live caches first, so the button really re-asks MVG rather than handing back
+      what was already fetched. `DoorToDoor.arrivalAtDestination` now holds the "where the
+      rider has to be" rule in one place, shared by the arrive-by search and the refreshed
+      deadline banner.
+    - **"Follow this trip" runs as a foreground service** (`LiveTripService`) instead of a
+      chain of alarms, ticking every 10 seconds. The alarms had two failure modes on a real
+      phone: `setExactAndAllowWhileIdle` is rate-limited once the device enters Doze, so the
+      "live" notification could be ten minutes stale in a pocket, and because each tick only
+      armed the next one at the end, a single tick whose process was killed mid-flight ended
+      the chain for good - leaving a notification frozen at whatever it last said. A foreground
+      service has neither problem. The tick only redraws; MVG is re-asked when the repository's
+      own 30-second cache expires, so 10 seconds costs at most one fetch per stop per half
+      minute. A reboot or app update now drops a followed trip rather than trying to resurrect
+      it, since a foreground service may not be started from those broadcasts.
+    - The notification **spells the delay out** ("departs in 1 min (5 late)") and carries the
+      time it was last updated. A departure that keeps slipping holds its countdown at "in 1
+      min" for minutes on end, which from the outside is indistinguishable from a notification
+      that has stopped updating - which is exactly the doubt that sends you to the app to check.
+
+50. **Tapping an alternative picks it.** The whole row in "Onward from ..." is the button now,
+    rather than a separate "Use for this trip" link underneath it: the list is read by scanning
+    times and lines, and having to come back down to a link to act on the one you just chose was
+    a step for nothing. The label stays, because without it a tappable row reads as a list entry,
+    but it is no longer a click target of its own and carries the row's accessibility click
+    label instead. A cancelled connection, or one the planner returned no rides for, stays
+    inert - there would be nothing to put on screen in its place.
+
+51. **Earlier / Later in the alternatives sheet.** The onward connections are no longer a fixed
+    first page of six: Earlier and Later step through them. Paging is by departure time rather
+    than by a count, because that is what MVG's planner takes - it answers "ways on from this
+    moment", so stepping means moving the moment. Later starts just after the latest connection
+    shown; Earlier steps back half an hour, never past the point the rider could actually get
+    to the stop, and is disabled on the first page for that reason. A page being fetched leaves
+    the one on screen in place under a thin progress bar instead of blanking the sheet, and a
+    slow page that has been superseded can no longer overwrite a newer one.
+
+52. **The followed trip follows the screen.** The live-trip notification only ever knew a route
+    id and a departure time, so changing the connection on screen - Later, Earlier, a refresh,
+    or taking an alternative - left it describing whichever trip was showing when the train
+    button was pressed. That is how it came to name a change ("change to 50 at Alte Heide") the
+    screen no longer had. `LiveTripTracker.retargetIfFollowing` now re-points it at each new
+    connection shown for the route being followed.
+    A trip taken from the alternatives sheet also could not be kept up to date at all: its legs
+    are MVG's rides with negative ids, so there are no stored timetable rows to re-plan from,
+    and every refresh quietly fell back to the saved route. `EstimationRepository.refreshLiveTimes`
+    refreshes exactly those rides from MVG's journey planner instead, adjusting each leg's
+    arrival by its own delay rather than its boarding delay. `RouteEstimate.followsSavedRoute`
+    picks the path, and `sameTripAs` keeps the notification from being redrawn for a connection
+    it is already showing.
+
+53. **Earlier in the alternatives sheet reaches into the past.** It used to stop at the moment
+    the rider could first be at the stop, on the reasoning that a connection already gone can't
+    be caught. But the sheet is also opened from a train you are sitting on, to see what you are
+    actually riding and what ran just before it, and a page that starts at the present can show
+    neither. Earlier now has no floor. The step back is the page's own span rather than a fixed
+    half hour, so pages join up instead of skipping connections on a frequent line and repeating
+    them on a sparse one.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from
@@ -310,7 +373,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-255 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+269 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),

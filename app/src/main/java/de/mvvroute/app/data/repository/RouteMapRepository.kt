@@ -280,6 +280,14 @@ class RouteMapRepository(
     /** MVG journeys per (from, to, time, modes), briefly shared by the map, walks and live stop times. */
     private val mvgRoutesCache = ConcurrentHashMap<String, Pair<Long, Deferred<List<de.mvvroute.app.data.mvg.MvgConnection>?>>>()
 
+    /**
+     * Forgets the cached journey-planner answers, so the next lookup really asks MVG.
+     *
+     * Only the live ones: the line geometry and walking paths beside them are cached on disk
+     * because they don't change, and throwing those away would redraw the map for nothing.
+     */
+    fun invalidateLiveCaches() = mvgRoutesCache.clear()
+
     private suspend fun mvgRoutes(
         from: String,
         to: String,

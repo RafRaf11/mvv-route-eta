@@ -44,6 +44,19 @@ data class RouteEstimate(
     val effectiveTotalDuration: Duration get() = Duration.between(effectiveDeparture, effectiveArrival)
 
     val hasLiveData: Boolean get() = legEstimates.any { it.liveDelayMinutes != null }
+
+    /** The trip chosen for each leg, in order - what identifies this connection from any other. */
+    val tripIds: List<String> get() = legEstimates.map { it.tripId }
+
+    /** True when [other] is the same connection: the same trips, in the same order. */
+    fun sameTripAs(other: RouteEstimate): Boolean = tripIds == other.tripIds
+
+    /**
+     * True when every leg is one of the saved route's own, so this connection can be re-planned
+     * from the stored timetable. False for a trip taken from the alternatives sheet, whose legs
+     * are MVG's rides and carry negative ids on purpose.
+     */
+    val followsSavedRoute: Boolean get() = legEstimates.all { it.leg.id > 0 }
 }
 
 /** Why no estimate could be produced for a leg (and therefore the whole route). */

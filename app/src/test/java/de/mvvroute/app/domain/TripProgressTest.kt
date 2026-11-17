@@ -32,6 +32,41 @@ class TripProgressTest {
         ),
     )
 
+    /** The first leg running [delay] minutes late, with everything else as scheduled. */
+    private fun delayedFirstLeg(delay: Int) = RouteEstimate(
+        PreferredRoute(name = "Work", legs = legs, start = home),
+        listOf(
+            LegEstimate(legs[0], "t1", "Freising", at(8, 9), at(8, 21), delay, at(8, 9).plusMinutes(delay.toLong()), at(8, 21).plusMinutes(delay.toLong())),
+            LegEstimate(legs[1], "t2", "Am Hart", at(8, 36), at(8, 43), null, null, null),
+        ),
+    )
+
+    @Test
+    fun `a departure that keeps slipping keeps the walk stage open`() {
+        // 08:13, bus five minutes late: still "walking to the stop", and it leaves in a minute.
+        val fiveLate = TripProgress.of(delayedFirstLeg(5)).stageAt(at(8, 13))
+        assertTrue(fiveLate is TripProgress.WalkToStop)
+        assertEquals(at(8, 14), (fiveLate as TripProgress.WalkToStop).end)
+
+        // Two real minutes later the delay has grown to seven, so the stage end has moved with
+        // it and the countdown reads "in 1 min" all over again. That is why the notification
+        // spells the delay out: the countdown alone cannot be told apart from a frozen one.
+        val sevenLate = TripProgress.of(delayedFirstLeg(7)).stageAt(at(8, 15))
+        assertTrue(sevenLate is TripProgress.WalkToStop)
+        assertEquals(at(8, 16), (sevenLate as TripProgress.WalkToStop).end)
+        assertEquals(1, TripProgress.minutesBetween(at(8, 13), fiveLate.end))
+        assertEquals(1, TripProgress.minutesBetween(at(8, 15), sevenLate.end))
+    }
+
+    @Test
+    fun `once the delayed departure has gone the ride stage takes over`() {
+        val progress = TripProgress.of(delayedFirstLeg(5))
+        // 08:14 departure, 08:26 arrival: a minute later the rider is aboard.
+        val stage = progress.stageAt(at(8, 15))
+        assertTrue(stage is TripProgress.Ride)
+        assertEquals("S1", (stage as TripProgress.Ride).line)
+    }
+
     @Test
     fun `door to door trip has walk, ride, change, ride, walk`() {
         val p = TripProgress.of(estimate(PreferredRoute(name = "Work", legs = legs, start = home, finish = office)))

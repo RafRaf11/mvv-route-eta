@@ -357,4 +357,5 @@
     <string name="live_walk_to_stop_late">Walk to %1$s · %2$s departs in %3$d min (%4$d late)</string>
     <string name="live_before_start_late">%1$s to %2$s departs in %3$d min (%4$d late)</string>
     <string name="live_arrives_updated">Arrive %1$s · updated %2$s</string>
+    <string name="live_replaced">%1$s cancelled · now %2$s</string>
 </resources>

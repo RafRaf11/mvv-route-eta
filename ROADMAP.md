@@ -237,6 +237,13 @@ Ticket purchase and service-alert banners need parts of MVG's system this app ca
   tick only armed the next one once it had finished, so one tick whose process was killed
   mid-flight (a `goAsync` broadcast only holds the process for a few seconds) stopped the trip
   updating for good. Don't go back to alarms for this.
+- **The anchor never moves on its own.** Each tick re-plans the saved route from the departure
+  stored when Follow was pressed (`live_trip` prefs), not from the previous tick's result - the
+  latter made the anchor a ratchet, so one re-plan that landed elsewhere switched the followed
+  connection permanently. `FollowedTrip.reconcile` then decides what the result is: the same
+  departure, the replacement for a departure live data reported cancelled (adopted, stored, and
+  named in the notification text), or something unrelated, which is dropped. Only
+  `start`/`retargetIfFollowing` - the rider's own actions - may change what is followed.
 - **The tick is 10 seconds, the network is not.** The loop only rebuilds the notification;
   `EstimationRepository`'s own 30-second cache decides when MVG is actually re-asked, so the
   countdown is smooth without polling an unofficial API six times a minute. Changing

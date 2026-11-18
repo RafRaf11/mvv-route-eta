@@ -14,6 +14,7 @@ import de.mvvroute.app.MainActivity
 import de.mvvroute.app.MvvRouteApplication
 import de.mvvroute.app.R
 import de.mvvroute.app.data.repository.MUNICH_ZONE
+import de.mvvroute.app.domain.model.FollowedTrip
 import de.mvvroute.app.domain.model.RouteEstimate
 import de.mvvroute.app.domain.model.RouteEstimateResult
 import de.mvvroute.app.domain.model.TripProgress
@@ -66,6 +67,7 @@ class LiveTripTracker(private val context: Context) {
         if (followedTrip?.sameTripAs(estimate) == true) return
         prefs.edit { putLong(KEY_DEPARTURE, estimate.scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli()) }
         followedTrip = estimate
+        replacedChosenDeparture = null
         show(estimate)
     }
 
@@ -78,6 +80,7 @@ class LiveTripTracker(private val context: Context) {
         }
         _followedRouteId.value = estimate.route.id
         followedTrip = estimate
+        replacedChosenDeparture = null
         // Drawn before the service starts: a foreground service has to hand the system a
         // notification within a few seconds, and this is the one it uses.
         show(estimate)
@@ -94,6 +97,12 @@ class LiveTripTracker(private val context: Context) {
     fun currentNotification(): android.app.Notification? = lastNotification.takeIf { isFollowing }
 
     private var lastNotification: android.app.Notification? = null
+
+    /**
+     * Set when the chosen departure was cancelled and the next one took its place, so the
+     * notification can say that rather than appearing to have changed its mind.
+     */
+    private var replacedChosenDeparture: LocalDateTime? = null
 
     /**
      * Why the system won't show the trip as a Live Update, or null when it can (or the phone is
@@ -120,6 +129,7 @@ class LiveTripTracker(private val context: Context) {
         _followedRouteId.value = null
         followedTrip = null
         lastNotification = null
+        replacedChosenDeparture = null
         LiveTripService.stop(context)
         NotificationManagerCompat.from(context).cancel(NOTIFICATION_ID)
     }
@@ -131,19 +141,43 @@ class LiveTripTracker(private val context: Context) {
         val followed = followedTrip
         val estimate = if (followed != null && !followed.followsSavedRoute) {
             // Not the saved route, so there are no stored timetable rows to re-plan from: MVG
-            // is asked about these exact rides instead.
+            // is asked about these exact rides instead. That path keeps the same trips by
+            // construction, so there is nothing to reconcile afterwards.
             withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
                 container.estimationRepository.refreshLiveTimes(followed)
             }
         } else {
             val route = container.routeRepository.getRoute(routeId) ?: return stop()
-            val departure = followed?.scheduledDeparture
-                ?: LocalDateTime.ofInstant(Instant.ofEpochMilli(departureEpochMillis), MUNICH_ZONE)
-            (
+            // The anchor is the departure chosen when Follow was pressed, read back from
+            // storage every time. It used to be taken from the last estimate instead, which
+            // meant one tick that came back with a later connection moved the anchor with it -
+            // and from then on the notification followed that one, for good.
+            val anchor = LocalDateTime.ofInstant(Instant.ofEpochMilli(departureEpochMillis), MUNICH_ZONE)
+            val replanned = (
                 withTimeoutOrNull(CHECK_TIMEOUT_MILLIS) {
-                    container.estimationRepository.estimateFor(route, useLiveData = true, departure = departure)
+                    container.estimationRepository.estimateFor(route, useLiveData = true, departure = anchor)
                 } as? RouteEstimateResult.Success
                 )?.estimate
+            when (val outcome = replanned?.let { FollowedTrip.reconcile(anchor, it) }) {
+                is FollowedTrip.Outcome.Same -> outcome.estimate
+                is FollowedTrip.Outcome.Replaced -> {
+                    prefs.edit {
+                        putLong(
+                            KEY_DEPARTURE,
+                            outcome.estimate.scheduledDeparture.atZone(MUNICH_ZONE).toInstant().toEpochMilli(),
+                        )
+                    }
+                    replacedChosenDeparture = anchor
+                    outcome.estimate
+                }
+                // Keep showing the trip being followed; its countdown still runs, and the next
+                // tick asks again.
+                FollowedTrip.Outcome.Unrelated -> {
+                    followed?.let { show(it) }
+                    return
+                }
+                null -> null
+            }
         }
         if (estimate == null) return
         followedTrip = estimate
@@ -178,7 +212,11 @@ class LiveTripTracker(private val context: Context) {
     ): android.app.Notification {
         val stage = progress.stageAt(now)
         val minutesLeft = stage?.let { TripProgress.minutesBetween(now, it.end).coerceAtLeast(0) } ?: 0
-        val text = stage?.let { withPlatform(describe(it, now, estimate), it, now, details) } ?: context.getString(R.string.live_arrives, progress.end.format(timeFormat))
+        val described = stage?.let { withPlatform(describe(it, now, estimate), it, now, details) }
+            ?: context.getString(R.string.live_arrives, progress.end.format(timeFormat))
+        val text = replacedChosenDeparture?.let {
+            context.getString(R.string.live_replaced, it.format(timeFormat), described)
+        } ?: described
 
         val ride = context.getColor(R.color.live_ride)
         val idle = context.getColor(R.color.live_idle)

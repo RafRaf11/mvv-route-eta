@@ -332,6 +332,17 @@ optionally adjusted with live delay data.
     half hour, so pages join up instead of skipping connections on a frequent line and repeating
     them on a sparse one.
 
+54. **The followed trip stops drifting onto a later connection.** Every tick re-planned the
+    saved route and then took whatever came back, anchoring the *next* tick on that result. So a
+    single re-plan that landed on a different departure moved the anchor with it, and from then
+    on the notification followed a connection the rider never chose - which is how it came to
+    quietly show a later one. The anchor is now the departure stored when Follow was pressed,
+    read back from storage every time, and a re-planned result is reconciled against it
+    (`FollowedTrip.reconcile`): the same departure is used, a departure that replaced the chosen
+    one because live data reported it cancelled is adopted *and* named in the notification
+    ("08:09 cancelled - now ..."), and anything else is thrown away so the trip being followed
+    stays on screen with its countdown running until the next tick.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from
@@ -373,7 +384,7 @@ installed, plus a JDK 17+.
 
 ## Test coverage
 
-269 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
+274 unit tests, all passing as of the last build, covering: GTFS CSV parsing edge cases (quoting,
 CRLF, BOM, EOF handling), GTFS time parsing (including past-midnight `25:xx:xx` rollover), the
 service-calendar exception logic, the route-estimation engine's leg-chaining and live-delay
 re-routing, the Connection Scan Algorithm (direct/transfer/minimum-buffer/earliest-arrival cases),
@@ -381,7 +392,8 @@ the MVG live API client (against real captured JSON, not invented fixtures), the
 conditional-update check and error handling (against a mock server), the intermediate-stop-sequence
 and route_type resolution used for the map view, the OSRM road-routing and OpenStreetMap
 relation clients (against a mock server), the route-geometry stitching/slicing math, transfer
-distance/walk-time/slack math, and line-color resolution.
+distance/walk-time/slack math, line-color resolution, and reconciling a re-planned estimate
+ against the connection a live notification is following.
 UI correctness is also verified on a real device after each build; CI runs the instrumented
 migration test on an emulator. Repository-level classes that wrap Room
 DAOs are covered by `RepositoryDatabaseTest` on an in-memory Room database through Robolectric;

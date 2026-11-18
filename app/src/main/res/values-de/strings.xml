@@ -355,4 +355,5 @@
     <string name="live_walk_to_stop_late">Zu Fuß nach %1$s · %2$s fährt in %3$d Min. (%4$d Min. Verspätung)</string>
     <string name="live_before_start_late">%1$s Richtung %2$s fährt in %3$d Min. (%4$d Min. Verspätung)</string>
     <string name="live_arrives_updated">An %1$s · aktualisiert %2$s</string>
+    <string name="live_replaced">%1$s f&#228;llt aus &#183; jetzt %2$s</string>
 </resources>

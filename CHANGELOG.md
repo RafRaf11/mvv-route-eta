@@ -348,6 +348,10 @@ optionally adjusted with live delay data.
     where known (`WidgetRouteRow.travelMinutes`). Station to station on purpose, not door to
     door, so it stays the time spent on the network even for routes with addresses. (55 is the
     Munich-first search, PR #40.)
+57. **New launcher icon.** An amber clock above a teal route line on a dark navy gradient,
+    matching the owner's Wattline app instead of the old blue "MVV" wordmark. The themed-icon
+    layer is now its own drawable (`ic_launcher_monochrome`), because the colour foreground has
+    gradients and overlapping shapes that would turn into one blob when tinted.
 
 ## Known limitations (be aware of these)
 

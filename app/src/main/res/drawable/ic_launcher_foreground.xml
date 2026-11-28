@@ -1,29 +1,47 @@
 <?xml version="1.0" encoding="utf-8"?>
-<!-- "MVV" wordmark drawn as strokes (vector drawables can't use fonts), above a route line from
-     a boarding stop (ring) to an arrival stop (dot). Everything sits inside the adaptive icon's
-     66dp safe zone so no launcher mask clips it. -->
+<!-- An amber clock (the ETA) above a teal route line from a boarding stop (ring) to an arrival
+     stop (dot), with a soft fill under the route. Everything sits inside the adaptive icon's 66dp
+     safe zone so no launcher mask clips it. -->
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
+    xmlns:aapt="http://schemas.android.com/aapt"
     android:width="108dp"
     android:height="108dp"
     android:viewportWidth="108"
     android:viewportHeight="108">
+    <path android:pathData="M32,74 C40,74 44,64 54,64 C64,64 68,71 76,71 L76,78 L32,78 Z">
+        <aapt:attr name="android:fillColor">
+            <gradient
+                android:type="linear"
+                android:startX="0"
+                android:startY="64"
+                android:endX="0"
+                android:endY="78"
+                android:startColor="#804FD1C5"
+                android:endColor="#104FD1C5" />
+        </aapt:attr>
+    </path>
     <path
-        android:pathData="M31,53 L31,33 L38,47 L45,33 L45,53 M49,33 L56,53 L63,33 M67,33 L74,53 L81,33"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="5"
-        android:strokeLineCap="round"
-        android:strokeLineJoin="round" />
-    <path
-        android:pathData="M34,73 C46,73 52,64 62,66 C68,67 70,70 74,70"
-        android:strokeColor="#AAC7FF"
-        android:strokeWidth="4.5"
+        android:pathData="M32,74 C40,74 44,64 54,64 C64,64 68,71 76,71"
+        android:strokeColor="#FF4FD1C5"
+        android:strokeWidth="3"
         android:strokeLineCap="round" />
     <path
-        android:pathData="M29,73 a5,5 0 1,0 10,0 a5,5 0 1,0 -10,0"
-        android:fillColor="#003A78"
-        android:strokeColor="#FFFFFF"
-        android:strokeWidth="3" />
+        android:pathData="M28,74 a4,4 0 1,0 8,0 a4,4 0 1,0 -8,0"
+        android:fillColor="#FF0B1626"
+        android:strokeColor="#FF4FD1C5"
+        android:strokeWidth="2.5" />
     <path
-        android:pathData="M70,70 a6,6 0 1,0 12,0 a6,6 0 1,0 -12,0"
-        android:fillColor="#FFFFFF" />
+        android:pathData="M71.5,71 a4.5,4.5 0 1,0 9,0 a4.5,4.5 0 1,0 -9,0"
+        android:fillColor="#FF4FD1C5" />
+    <path
+        android:pathData="M40,44 a14,14 0 1,0 28,0 a14,14 0 1,0 -28,0"
+        android:fillColor="#FFFFC542"
+        android:strokeColor="#FF0B1626"
+        android:strokeWidth="2" />
+    <path
+        android:pathData="M54,35 L54,44 L60.5,48"
+        android:strokeColor="#FF0B1626"
+        android:strokeWidth="3"
+        android:strokeLineCap="round"
+        android:strokeLineJoin="round" />
 </vector>

@@ -343,6 +343,15 @@ optionally adjusted with live delay data.
     ("08:09 cancelled - now ..."), and anything else is thrown away so the trip being followed
     stays on screen with its countdown running until the next tick.
 
+55. **Search offers Munich's stop first.** Stations were listed alphabetically and only four
+    were kept once addresses arrived, so "Marienplatz" showed Bad Aibling, Dorfen, Ebersberg and
+    Freising, and Munich's own Marienplatz flashed up and vanished. Stations are now ranked by
+    match (exact, then starts with, then a word starts with, then contains), Munich (`de:09162:`)
+    ahead of other towns at the same match. Every typed word must appear, so "Marienplatz
+    Freising" finds Freising's. Addresses list Munich first and drop places outside the MVV area
+    (55 km from Marienplatz) unless a town or postcode was typed. `SearchRanking`, tested in
+    `SearchRankingTest`.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from

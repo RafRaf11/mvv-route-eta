@@ -25,24 +25,29 @@ class StopSearchRepository(
         return saved + found
     }
 
+    /** Stations matching every typed word, best match and Munich first (see [SearchRanking]). */
     suspend fun search(query: String): List<StationStop> {
         if (query.isBlank()) return emptyList()
-        return dao.searchStations(query.trim()).map { StationStop(it.stationId, it.name, it.lat, it.lon) }
+        val found = dao.searchStations(SearchRanking.databaseWord(query))
+            .map { StationStop(it.stationId, it.name, it.lat, it.lon) }
+        return SearchRanking.rankStations(found, query).take(MAX_STATION_RESULTS)
     }
 
     /**
      * Street addresses and places matching [query], from MVG (the timetable has no addresses),
      * each with its postcode and town. A postcode or town typed after the house number
-     * ("Hauptstraße 1, 85748") narrows the results, which MVG itself can't do. Empty when MVG
-     * can't be reached or the query is too short to be useful.
+     * ("Hauptstraße 1, 85748") narrows the results, which MVG itself can't do. Munich comes
+     * first, and places outside the MVV area only once a town or postcode was typed. Empty when
+     * MVG can't be reached or the query is too short to be useful.
      */
     suspend fun searchAddresses(query: String): List<AddressSuggestion> {
         val client = mvgApiClient ?: return emptyList()
         if (query.trim().length < MIN_ADDRESS_QUERY_LENGTH) return emptyList()
         val parsed = AddressQuery.parse(query)
         if (parsed.street.length < MIN_ADDRESS_QUERY_LENGTH) return emptyList()
-        return runCatching { client.searchAddresses(parsed.street, addressesOnly = parsed.isNarrowed) }.getOrNull().orEmpty()
+        val found = runCatching { client.searchAddresses(parsed.street, addressesOnly = parsed.isNarrowed) }.getOrNull().orEmpty()
             .filter(parsed::accepts)
+        return SearchRanking.rankAddresses(found, narrowed = parsed.isNarrowed)
             .mapNotNull { location ->
                 val endpoint = location.toEndpoint() ?: return@mapNotNull null
                 AddressSuggestion(endpoint, area = location.area(), fullAddress = location.fullAddress())
@@ -59,6 +64,7 @@ class StopSearchRepository(
     private companion object {
         const val MIN_ADDRESS_QUERY_LENGTH = 3
         const val MAX_ADDRESS_RESULTS = 6
+        const val MAX_STATION_RESULTS = 30
     }
 }
 

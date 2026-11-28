@@ -174,6 +174,9 @@
     <string name="widget_countdown_leave">Leave in %s</string>
     <string name="widget_countdown_departs">Departs in %s</string>
     <string name="widget_updated">Updated %1$s</string>
+    <string name="widget_lines_duration">%1$s  ·  %2$s</string>
+    <string name="widget_duration_minutes">%1$d min</string>
+    <string name="widget_duration_hours">%1$d h %2$d min</string>
     <string name="widget_refresh_cd">Refresh</string>
     <string name="estimate_leg_cancelled">%1$s at %2$s is cancelled – next train shown</string>
     <string name="estimate_platform">Platform %1$s</string>

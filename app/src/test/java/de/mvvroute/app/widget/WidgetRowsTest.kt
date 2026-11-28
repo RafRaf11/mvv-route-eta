@@ -49,6 +49,8 @@ class WidgetRowsTest {
         // Rolls on once the (live) train has left.
         assertEquals(toMillis(at(9, 1)), row.setOffEpochMillis)
         assertTrue(row.hasConnection)
+        // Live 09:01 at Laim to the timetabled 09:49 at Garching.
+        assertEquals(48L, row.travelMinutes)
     }
 
     @Test
@@ -61,6 +63,8 @@ class WidgetRowsTest {
         assertEquals("Boltzmannstraße 3", row.arrivalPlace)
         // Rolls on once it's too late to leave home for this train.
         assertEquals(toMillis(at(8, 56)), row.setOffEpochMillis)
+        // Station to station, not door to door.
+        assertEquals(48L, row.travelMinutes)
     }
 
     @Test

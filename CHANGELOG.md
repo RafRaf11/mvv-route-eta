@@ -343,6 +343,12 @@ optionally adjusted with live delay data.
     ("08:09 cancelled - now ..."), and anything else is thrown away so the trip being followed
     stays on screen with its countdown running until the next tick.
 
+56. **Widgets show the total travel time.** The lines row now ends with how long the ride takes
+    ("50 › U6 › 266 · 1 h 11 min"): from leaving the first stop to arriving at the last one, live
+    where known (`WidgetRouteRow.travelMinutes`). Station to station on purpose, not door to
+    door, so it stays the time spent on the network even for routes with addresses. (55 is the
+    Munich-first search, PR #40.)
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from

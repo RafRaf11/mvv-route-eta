@@ -4,6 +4,7 @@ import de.mvvroute.app.data.gtfs.isAnySBahn
 import de.mvvroute.app.domain.model.DoorToDoor
 import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.domain.model.RouteEstimate
+import java.time.Duration
 import java.time.LocalDateTime
 import java.time.format.DateTimeFormatter
 
@@ -28,6 +29,8 @@ data class WidgetRouteRow(
     val arrivalDelay: Int? = null,
     /** The last stop, or the finish address when the route has one. */
     val arrivalPlace: String? = null,
+    /** Minutes from boarding at the first stop to getting off at the last, live where known. */
+    val travelMinutes: Long? = null,
     /** Epoch millis of when the rider sets off, to roll the widget on afterwards. */
     val setOffEpochMillis: Long? = null,
 ) {
@@ -58,6 +61,7 @@ object WidgetRows {
             arrivalTime = (atDoor ?: last.scheduledArrival).format(timeFormat),
             arrivalDelay = if (atDoor != null) null else last.liveDelayMinutes,
             arrivalPlace = if (atDoor != null) finish?.label else last.leg.alightStopName,
+            travelMinutes = Duration.between(first.effectiveDeparture, last.effectiveArrival).toMinutes(),
             setOffEpochMillis = toEpochMillis(DoorToDoor.setOffTime(estimate)),
         )
     }

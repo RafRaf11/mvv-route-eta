@@ -27,6 +27,12 @@ connection that still gets you there by a given time. The app also quietly recor
 departure really was - on the phone, from live data it had already fetched - and shows the
 resulting punctuality per route and per leg.
 
+<p align="center">
+  <img src="docs/screenshots/route-live.png" width="260" alt="A saved route with live delay data: the next departure, the U4 leg and the change at Odeonsplatz">
+  <img src="docs/screenshots/new-route.png" width="260" alt="Creating a new route: picking a start and end stop">
+  <img src="docs/screenshots/fastest-route.png" width="260" alt="The fastest connections found for the new route">
+</p>
+
 ## Features
 
 - **Your route, not the planner's**: legs of board stop → line → alight stop, optionally from and

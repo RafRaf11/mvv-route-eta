@@ -368,6 +368,10 @@ optionally adjusted with live delay data.
     (no more riding the U2 one stop the wrong way and back). Tests in `ConnectionScanRouterTest`
     and `GtfsImporterTest`.
 
+60. **Screenshots in the README.** Three phone screenshots under `docs/screenshots/`: a saved
+    route with live delays, the new-route form, and the fastest connections it found. Made with a
+    demo route (Hauptbahnhof → Olympiazentrum) and cropped below the status bar.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from

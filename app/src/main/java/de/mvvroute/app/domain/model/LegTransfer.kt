@@ -3,6 +3,12 @@ package de.mvvroute.app.domain.model
 import kotlin.math.ceil
 import kotlin.math.roundToInt
 
+/**
+ * How far apart two differently named stations may be for the route planner to offer walking
+ * between them, e.g. an U-Bahn station and the bus stop at one of its exits.
+ */
+const val MAX_FOOTPATH_METRES = 400.0
+
 /** Below this much slack a transfer is worth flagging - you'd have to move promptly to make it. */
 const val TIGHT_TRANSFER_MINUTES = 2L
 
@@ -12,7 +18,7 @@ const val TIGHT_TRANSFER_MINUTES = 2L
  * feed carries no walking-route data at all, so both this pace and the straight-line distance it
  * is applied to are estimates, not measurements.
  */
-private const val TRANSFER_WALK_METRES_PER_SECOND = 1.1
+const val TRANSFER_WALK_METRES_PER_SECOND = 1.1
 
 /** The gap between two consecutive legs: where you change, how far you walk, and how much slack is left. */
 data class LegTransfer(
@@ -34,8 +40,8 @@ data class LegTransfer(
 
 /**
  * Builds a [LegTransfer], estimating the walk only when the two legs genuinely use different
- * stops and both have known coordinates. Same-station changes carry no distance - the router only
- * ever plans those, but a hand-built route can connect two different stops.
+ * stops and both have known coordinates. Same-station changes carry no distance; a planned walk
+ * to a nearby station or a hand-built route connects two different stops.
  */
 fun legTransfer(
     toStopName: String,

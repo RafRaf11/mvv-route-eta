@@ -357,6 +357,17 @@ optionally adjusted with live delay data.
     test data were replaced with made-up ones throughout the history; the earlier history and
     its pull requests live on in a private copy.
 
+59. **Planner changes between nearby stops with different names.** The route search used to
+    change only at the same station, so Frankfurter Ring (U2) → Korbinianplatz (bus 50) had to be
+    built by hand. `GtfsImporter.buildFootpaths` now links every pair of stations within 400 m
+    (straight line at 1.1 m/s plus the 2-minute change buffer), and `ConnectionScanRouter` walks
+    them between two rides. Journeys never start or end with a walk. Two router bugs found on
+    the same commute are fixed too: a leg now starts where its trip was first boarded (Hbf →
+    Gertrud-Grunow-Straße came out as U2 → 12 → 50 although the U2 meets the same bus 50 at
+    Frankfurter Ring), and an option is dropped when a later departure arrives just as early
+    (no more riding the U2 one stop the wrong way and back). Tests in `ConnectionScanRouterTest`
+    and `GtfsImporterTest`.
+
 ## Known limitations (be aware of these)
 
 - **No GTFS shape data**: the MVV feed's `shapes.txt` is empty, so line geometry comes from

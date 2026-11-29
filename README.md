@@ -1,4 +1,20 @@
-# MVV Route ETA
+<p align="center">
+  <img src="docs/icon.svg" width="112" alt="MVV Route ETA icon: an amber clock above a teal route line">
+</p>
+
+<h1 align="center">MVV Route ETA</h1>
+
+<p align="center">
+  <b>Door-to-door arrival times for the Munich routes you already ride.</b><br>
+  An Android app for the MVV network, with live delays.
+</p>
+
+<p align="center">
+  <a href="https://github.com/RafRaf11/mvv-route-eta/actions/workflows/ci.yml"><img src="https://github.com/RafRaf11/mvv-route-eta/actions/workflows/ci.yml/badge.svg" alt="CI"></a>
+  <a href="LICENSE"><img src="https://img.shields.io/badge/license-GPL--3.0-blue" alt="License: GPL-3.0"></a>
+  <img src="https://img.shields.io/badge/Android-9%2B-3DDC84?logo=android&logoColor=white" alt="Android 9+">
+  <img src="https://img.shields.io/badge/Kotlin-Jetpack%20Compose-7F52FF?logo=kotlin&logoColor=white" alt="Kotlin and Jetpack Compose">
+</p>
 
 An Android app (Kotlin, Jetpack Compose) that gives a reliable arrival time for a route **you
 already know** through Munich's MVV network, instead of recomputing its own route each time.
@@ -11,9 +27,17 @@ connection that still gets you there by a given time. The app also quietly recor
 departure really was - on the phone, from live data it had already fetched - and shows the
 resulting punctuality per route and per leg.
 
-Features include favourites, departure alerts (one-off and repeating), two home-screen widgets,
-an itinerary map, alternative onward connections, saved places, backup export/import and an
-English/German UI.
+## Features
+
+- **Your route, not the planner's**: legs of board stop → line → alight stop, optionally from and
+  to a street address, with several lines allowed per leg.
+- **Live door-to-door estimate** with delays, walking times and the connection actually taken.
+- **Way back in one tap** and **Arrive by** for the latest connection that still makes it.
+- **Punctuality history** per route and per leg, recorded on the phone.
+- **Two home-screen widgets** showing the next departures and the total travel time.
+- **Departure alerts**, one-off or repeating, and a live notification for the trip you're on.
+- **Itinerary map**, alternative onward connections, saved places, favourites.
+- **Backup** export/import and an English/German UI.
 
 ## Data sources
 
@@ -78,3 +102,8 @@ actions up to date.
   reasoning behind non-obvious decisions. Read it before changing the database, map geometry or
   the estimate loading flow.
 - [`CLAUDE.md`](CLAUDE.md): how changes get made, tested and merged when working with Claude Code.
+
+## License
+
+[GPL-3.0](LICENSE). You may use, change and share the code; versions you distribute must be
+GPL-3.0 as well.

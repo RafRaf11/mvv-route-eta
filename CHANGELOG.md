@@ -352,6 +352,10 @@ optionally adjusted with live delay data.
     matching the owner's Wattline app instead of the old blue "MVV" wordmark. The themed-icon
     layer is now its own drawable (`ic_launcher_monochrome`), because the colour foreground has
     gradients and overlapping shapes that would turn into one blob when tinted.
+58. **Public repository.** The code is now public under GPL-3.0 (`LICENSE`), the README opens with
+    the icon, badges and a feature list. Before publishing, real addresses in the recorded MVG
+    test data were replaced with made-up ones throughout the history; the earlier history and
+    its pull requests live on in a private copy.
 
 ## Known limitations (be aware of these)
 

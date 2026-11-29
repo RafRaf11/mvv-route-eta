@@ -356,6 +356,8 @@ optionally adjusted with live delay data.
     the icon, badges and a feature list. Before publishing, real addresses in the recorded MVG
     test data were replaced with made-up ones throughout the history; the earlier history and
     its pull requests live on in a private copy.
+59. **CI can be started by hand** (`workflow_dispatch`), from the Actions tab or
+    `gh workflow run ci.yml`, e.g. to rerun main without a new commit.
 
 ## Known limitations (be aware of these)
 

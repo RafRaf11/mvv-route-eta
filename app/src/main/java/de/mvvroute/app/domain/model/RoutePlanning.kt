@@ -83,9 +83,16 @@ object ConnectionScanRouter {
         var earliestDeparture = startSeconds
 
         repeat(maxJourneys) {
-            val legs = scan(sorted, originStationId, destinationStationId, earliestDeparture, footpaths)
+            var legs = scan(sorted, originStationId, destinationStationId, earliestDeparture, footpaths)
             if (legs.isNullOrEmpty()) return journeys
-            journeys += PlannedJourney(legs)
+            // Leave as late as still arrives this early: otherwise an option can ride one stop
+            // the wrong way and back just to catch the same train a direct departure would.
+            while (true) {
+                val later = scan(sorted, originStationId, destinationStationId, legs!!.first().departureSeconds + 1, footpaths)
+                if (later.isNullOrEmpty() || later.last().arrivalSeconds != legs.last().arrivalSeconds) break
+                legs = later
+            }
+            journeys += PlannedJourney(legs!!)
             // The next option has to leave strictly later, or the same journey repeats forever.
             earliestDeparture = legs.first().departureSeconds + 1
         }
@@ -105,14 +112,16 @@ object ConnectionScanRouter {
         val inConnection = HashMap<String, Connection>()
         val walkReady = HashMap<String, Int>()
         val walkedFrom = HashMap<String, String>()
-        val tripReached = HashSet<String>()
+        // Where each trip was first boarded: the stop the rider actually gets on, whatever
+        // other ride happens to reach a later stop of that trip sooner.
+        val tripEntered = HashMap<String, Connection>()
         earliestArrival[originStationId] = startSeconds
 
         for (c in sorted) {
-            val canBoard = tripReached.contains(c.tripId) || isBoardable(c, earliestArrival, inConnection, walkReady)
+            val canBoard = tripEntered.containsKey(c.tripId) || isBoardable(c, earliestArrival, inConnection, walkReady)
             if (!canBoard) continue
 
-            tripReached += c.tripId
+            tripEntered.putIfAbsent(c.tripId, c)
             val currentBest = earliestArrival[c.toStationId]
             if (currentBest == null || c.arrivalSeconds < currentBest) {
                 earliestArrival[c.toStationId] = c.arrivalSeconds
@@ -129,7 +138,7 @@ object ConnectionScanRouter {
         }
 
         if (!earliestArrival.containsKey(destinationStationId)) return null
-        return backtraceAndMergeLegs(destinationStationId, originStationId, inConnection, earliestArrival, walkReady, walkedFrom)
+        return backtraceLegs(destinationStationId, originStationId, inConnection, tripEntered, earliestArrival, walkReady, walkedFrom)
     }
 
     private fun isBoardable(
@@ -147,50 +156,38 @@ object ConnectionScanRouter {
         return readyAt + buffer <= connection.departureSeconds
     }
 
-    private fun backtraceAndMergeLegs(
+    private fun backtraceLegs(
         destinationStationId: String,
         originStationId: String,
         inConnection: Map<String, Connection>,
+        tripEntered: Map<String, Connection>,
         earliestArrival: Map<String, Int>,
         walkReady: Map<String, Int>,
         walkedFrom: Map<String, String>,
     ): List<PlannedLeg> {
-        val hops = mutableListOf<Connection>()
+        val legs = mutableListOf<PlannedLeg>()
         var cursor = destinationStationId
         while (cursor != originStationId) {
-            val c = inConnection[cursor] ?: error("Inconsistent search state: no path to $cursor")
-            hops += c
-            cursor = c.fromStationId
+            val exit = inConnection[cursor] ?: error("Inconsistent search state: no path to $cursor")
+            val enter = tripEntered.getValue(exit.tripId)
+            legs += PlannedLeg(
+                boardStationId = enter.fromStationId,
+                lineShortName = exit.lineShortName,
+                alightStationId = exit.toStationId,
+                departureSeconds = enter.departureSeconds,
+                arrivalSeconds = exit.arrivalSeconds,
+            )
+            cursor = enter.fromStationId
             if (cursor == originStationId) break
-            // The trip was boarded here. If no ride got here in time to make that boarding (with
-            // the change buffer), the rider must have walked in from a nearby station instead.
-            val boardedAt = c.departureSeconds
+            // If no ride got here in time to make that boarding (with the change buffer), the
+            // rider walked in from a nearby station instead.
             val rodeIn = earliestArrival[cursor]
             val walkedIn = walkReady[cursor]
-            val sameTripBefore = inConnection[cursor]?.tripId == c.tripId
-            val rideWorks = rodeIn != null && (sameTripBefore || rodeIn + MIN_TRANSFER_SECONDS <= boardedAt)
-            if (!rideWorks && walkedIn != null && walkedIn <= boardedAt) {
+            val rideWorks = rodeIn != null && rodeIn + MIN_TRANSFER_SECONDS <= enter.departureSeconds
+            if (!rideWorks && walkedIn != null && walkedIn <= enter.departureSeconds) {
                 cursor = walkedFrom.getValue(cursor)
             }
         }
-        hops.reverse()
-
-        val legs = mutableListOf<PlannedLeg>()
-        var i = 0
-        while (i < hops.size) {
-            val tripId = hops[i].tripId
-            val board = hops[i].fromStationId
-            var j = i
-            while (j + 1 < hops.size && hops[j + 1].tripId == tripId) j++
-            legs += PlannedLeg(
-                boardStationId = board,
-                lineShortName = hops[i].lineShortName,
-                alightStationId = hops[j].toStationId,
-                departureSeconds = hops[i].departureSeconds,
-                arrivalSeconds = hops[j].arrivalSeconds,
-            )
-            i = j + 1
-        }
-        return legs
+        return legs.reversed()
     }
 }

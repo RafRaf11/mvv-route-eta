@@ -270,4 +270,41 @@ class ConnectionScanRouterTest {
 
         assertEquals(listOf(legShape("A", "U2", "FR"), legShape("FR", "U3", "D")), result.shape())
     }
+
+    @Test
+    fun `boards a trip where it was first reached, not where another ride gets there sooner`() {
+        // Hbf -> Scheidplatz -> 12 -> Domagkstrasse vs. Hbf -> Frankfurter Ring, where bus 50
+        // stops before Domagkstrasse: the same bus, so one change is enough.
+        val connections = listOf(
+            conn("U", "U2", "HBF", "SCH", "13:58:00", "14:05:00"),
+            conn("U", "U2", "SCH", "FR", "14:05:00", "14:10:00"),
+            conn("T", "12", "SCH", "DOM", "14:09:00", "14:15:00"),
+            conn("B", "50", "FR", "DOM", "14:14:00", "14:20:00"),
+            conn("B", "50", "DOM", "GGS", "14:20:00", "14:21:00"),
+        )
+
+        val result = ConnectionScanRouter.findFastestRoute(connections, "HBF", "GGS", toSeconds("13:55:00"))
+
+        assertEquals(listOf(legShape("HBF", "U2", "FR"), legShape("FR", "50", "GGS")), result.shape())
+        assertEquals(toSeconds("14:14:00"), result!![1].departureSeconds)
+    }
+
+    @Test
+    fun `skips an option that a later departure arrives just as early with`() {
+        // At 14:02 the only way to the 14:24 bus is one stop the wrong way and back; the direct
+        // 14:08 train catches the same bus, so only that one is offered.
+        val connections = listOf(
+            conn("U1", "U2", "HBF", "FR", "13:58:00", "14:10:00"),
+            conn("B1", "50", "FR", "GGS", "14:14:00", "14:21:00"),
+            conn("S", "U2", "HBF", "ST", "14:02:00", "14:04:00"),
+            conn("R", "U2", "ST", "HBF", "14:06:00", "14:08:00"),
+            conn("R", "U2", "HBF", "FR", "14:08:00", "14:20:00"),
+            conn("B2", "50", "FR", "GGS", "14:24:00", "14:31:00"),
+        )
+
+        val journeys = ConnectionScanRouter.findJourneys(connections, "HBF", "GGS", toSeconds("13:55:00"))
+
+        assertEquals(listOf(toSeconds("13:58:00"), toSeconds("14:08:00")), journeys.map { it.departureSeconds })
+        assertEquals(listOf(legShape("HBF", "U2", "FR"), legShape("FR", "50", "GGS")), journeys[1].legs.shape())
+    }
 }

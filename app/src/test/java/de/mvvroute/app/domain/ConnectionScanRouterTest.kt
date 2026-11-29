@@ -2,6 +2,7 @@ package de.mvvroute.app.domain
 
 import de.mvvroute.app.domain.model.Connection
 import de.mvvroute.app.domain.model.ConnectionScanRouter
+import de.mvvroute.app.domain.model.Footpath
 import de.mvvroute.app.domain.model.PlannedLeg
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertNull
@@ -217,5 +218,56 @@ class ConnectionScanRouterTest {
         val result = ConnectionScanRouter.findFastestRoute(connections, "A", "C", toSeconds("07:00:00"))
 
         assertEquals(listOf(legShape("A", "U3", "B"), legShape("B", "19", "C")), result.shape())
+    }
+
+    @Test
+    fun `changes by walking to a nearby station with another name`() {
+        // U2 to "FR" (Frankfurter Ring), walk 2.5 min to "KP" (Korbinianplatz), bus 50 to "D".
+        val connections = listOf(
+            conn("U", "U2", "A", "FR", "07:00:00", "07:10:00"),
+            conn("B", "50", "KP", "D", "07:14:00", "07:30:00"),
+        )
+        val footpaths = mapOf("FR" to listOf(Footpath("KP", 150)), "KP" to listOf(Footpath("FR", 150)))
+
+        val without = ConnectionScanRouter.findFastestRoute(connections, "A", "D", toSeconds("07:00:00"))
+        val with = ConnectionScanRouter.findFastestRoute(connections, "A", "D", toSeconds("07:00:00"), footpaths)
+
+        assertNull(without)
+        assertEquals(listOf(legShape("A", "U2", "FR"), legShape("KP", "50", "D")), with.shape())
+    }
+
+    @Test
+    fun `misses the bus when the walk takes longer than the gap`() {
+        val connections = listOf(
+            conn("U", "U2", "A", "FR", "07:00:00", "07:10:00"),
+            conn("B", "50", "KP", "D", "07:12:00", "07:30:00"),
+        )
+        val footpaths = mapOf("FR" to listOf(Footpath("KP", 150)))
+
+        assertNull(ConnectionScanRouter.findFastestRoute(connections, "A", "D", toSeconds("07:00:00"), footpaths))
+    }
+
+    @Test
+    fun `never starts or ends a journey with a walk`() {
+        val footpaths = mapOf("A" to listOf(Footpath("A2", 60)), "B" to listOf(Footpath("B2", 60)))
+        val startsElsewhere = listOf(conn("T1", "U1", "A2", "B", "07:05:00", "07:15:00"))
+        val endsElsewhere = listOf(conn("T1", "U1", "A", "B", "07:05:00", "07:15:00"))
+
+        assertNull(ConnectionScanRouter.findFastestRoute(startsElsewhere, "A", "B", toSeconds("07:00:00"), footpaths))
+        assertNull(ConnectionScanRouter.findFastestRoute(endsElsewhere, "A", "B2", toSeconds("07:00:00"), footpaths))
+    }
+
+    @Test
+    fun `prefers a same-station change when it is in time`() {
+        val connections = listOf(
+            conn("U", "U2", "A", "FR", "07:00:00", "07:10:00"),
+            conn("B", "50", "KP", "D", "07:14:00", "07:30:00"),
+            conn("T", "U3", "FR", "D", "07:13:00", "07:20:00"),
+        )
+        val footpaths = mapOf("FR" to listOf(Footpath("KP", 150)))
+
+        val result = ConnectionScanRouter.findFastestRoute(connections, "A", "D", toSeconds("07:00:00"), footpaths)
+
+        assertEquals(listOf(legShape("A", "U2", "FR"), legShape("FR", "U3", "D")), result.shape())
     }
 }

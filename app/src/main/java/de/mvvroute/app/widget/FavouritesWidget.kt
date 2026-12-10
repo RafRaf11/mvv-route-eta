@@ -84,7 +84,7 @@ object FavouritesWidget {
         views.setViewVisibility(R.id.row_lines, visibility)
         views.setViewVisibility(R.id.row_arrival, visibility)
         if (row.hasConnection) {
-            views.setTextViewText(R.id.row_lines, row.lines)
+            views.setTextViewText(R.id.row_lines, WidgetText.lines(context, row))
             views.setTextViewText(R.id.row_arrival, WidgetText.arrival(row))
         }
         WidgetText.bindCountdown(context, views, R.id.row_countdown, row)

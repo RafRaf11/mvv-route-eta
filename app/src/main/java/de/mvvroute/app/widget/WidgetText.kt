@@ -26,6 +26,17 @@ object WidgetText {
         }
     }
 
+    /** "50 › U6 › 266 · 1 h 15 min" - the lines, then the time from first stop to last. */
+    fun lines(context: Context, row: WidgetRouteRow): CharSequence {
+        val minutes = row.travelMinutes ?: return row.lines.orEmpty()
+        val duration = if (minutes < 60) {
+            context.getString(R.string.widget_duration_minutes, minutes)
+        } else {
+            context.getString(R.string.widget_duration_hours, minutes / 60, minutes % 60)
+        }
+        return context.getString(R.string.widget_lines_duration, row.lines.orEmpty(), duration)
+    }
+
     /** "→ 08:45  Beispielweg 4". */
     fun arrival(row: WidgetRouteRow): CharSequence = SpannableStringBuilder().apply {
         append("→ ")

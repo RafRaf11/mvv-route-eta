@@ -3,6 +3,12 @@ package de.mvvroute.app.data.gtfs
 import de.mvvroute.app.domain.model.CalendarException
 import de.mvvroute.app.domain.model.CalendarRule
 import de.mvvroute.app.domain.model.Connection
+import de.mvvroute.app.domain.model.ConnectionScanRouter
+import de.mvvroute.app.domain.model.Footpath
+import de.mvvroute.app.domain.model.MAX_FOOTPATH_METRES
+import de.mvvroute.app.domain.model.MapPoint
+import de.mvvroute.app.domain.model.TRANSFER_WALK_METRES_PER_SECOND
+import de.mvvroute.app.domain.model.metresBetween
 import de.mvvroute.app.domain.model.GtfsTime
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.LegTripCandidate
@@ -11,6 +17,8 @@ import java.io.File
 import java.io.FileInputStream
 import java.io.InputStreamReader
 import java.time.LocalDate
+import kotlin.math.ceil
+import kotlin.math.floor
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
@@ -585,6 +593,50 @@ class GtfsImporter {
             }
         }
         connections
+    }
+
+    /**
+     * Walking transfers between nearby stations that have different IDs, such as an U-Bahn
+     * station and the bus stop at one of its exits that carries another name. Straight-line
+     * distance at [TRANSFER_WALK_METRES_PER_SECOND], plus the router's usual change buffer.
+     * Keyed by the station walked from; each pair appears in both directions.
+     */
+    suspend fun buildFootpaths(
+        gtfsDir: File,
+        maxMetres: Double = MAX_FOOTPATH_METRES,
+    ): Map<String, List<Footpath>> = withContext(Dispatchers.IO) {
+        // A station's own row gives its position; a stop without a parent stands for itself.
+        val points = HashMap<String, MapPoint>()
+        reader(gtfsDir, "stops.txt").use { table ->
+            table.forEachRow { row ->
+                if (row["parent_station"].orEmpty().isNotEmpty()) return@forEachRow
+                val lat = row["stop_lat"]?.toDoubleOrNull() ?: return@forEachRow
+                val lon = row["stop_lon"]?.toDoubleOrNull() ?: return@forEachRow
+                points[row["stop_id"].orEmpty()] = MapPoint(lat, lon)
+            }
+        }
+
+        // Grid cells larger than maxMetres, so every neighbour is in the 3x3 block around a cell.
+        val cellDegrees = maxMetres / 111_000.0 * 2
+        fun cellOf(p: MapPoint) = Pair(floor(p.lat / cellDegrees).toInt(), floor(p.lon / cellDegrees).toInt())
+        val grid = HashMap<Pair<Int, Int>, MutableList<String>>()
+        for ((id, p) in points) grid.getOrPut(cellOf(p)) { mutableListOf() } += id
+
+        val footpaths = HashMap<String, MutableList<Footpath>>()
+        for ((id, p) in points) {
+            val (cy, cx) = cellOf(p)
+            for (dy in -1..1) for (dx in -1..1) {
+                for (other in grid[Pair(cy + dy, cx + dx)].orEmpty()) {
+                    if (other == id) continue
+                    val metres = metresBetween(p, points.getValue(other))
+                    if (metres > maxMetres) continue
+                    val seconds = ceil(metres / TRANSFER_WALK_METRES_PER_SECOND).toInt() +
+                        ConnectionScanRouter.MIN_TRANSFER_SECONDS
+                    footpaths.getOrPut(id) { mutableListOf() } += Footpath(other, seconds)
+                }
+            }
+        }
+        footpaths
     }
 
     /**

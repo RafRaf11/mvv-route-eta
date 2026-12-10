@@ -351,6 +351,36 @@ optionally adjusted with live delay data.
     Freising" finds Freising's. Addresses list Munich first and drop places outside the MVV area
     (55 km from Marienplatz) unless a town or postcode was typed. `SearchRanking`, tested in
     `SearchRankingTest`.
+56. **Widgets show the total travel time.** The lines row now ends with how long the ride takes
+    ("50 › U6 › 266 · 1 h 11 min"): from leaving the first stop to arriving at the last one, live
+    where known (`WidgetRouteRow.travelMinutes`). Station to station on purpose, not door to
+    door, so it stays the time spent on the network even for routes with addresses. (55 is the
+    Munich-first search, PR #40.)
+57. **New launcher icon.** An amber clock above a teal route line on a dark navy gradient,
+    matching the owner's Wattline app instead of the old blue "MVV" wordmark. The themed-icon
+    layer is now its own drawable (`ic_launcher_monochrome`), because the colour foreground has
+    gradients and overlapping shapes that would turn into one blob when tinted.
+58. **Public repository.** The code is now public under GPL-3.0 (`LICENSE`), the README opens with
+    the icon, badges and a feature list. Before publishing, real addresses in the recorded MVG
+    test data were replaced with made-up ones throughout the history; the earlier history and
+    its pull requests live on in a private copy.
+59. **CI can be started by hand** (`workflow_dispatch`), from the Actions tab or
+    `gh workflow run ci.yml`, e.g. to rerun main without a new commit.
+
+60. **Planner changes between nearby stops with different names.** The route search used to
+    change only at the same station, so Frankfurter Ring (U2) → Korbinianplatz (bus 50) had to be
+    built by hand. `GtfsImporter.buildFootpaths` now links every pair of stations within 400 m
+    (straight line at 1.1 m/s plus the 2-minute change buffer), and `ConnectionScanRouter` walks
+    them between two rides. Journeys never start or end with a walk. Two router bugs found on
+    the same commute are fixed too: a leg now starts where its trip was first boarded (Hbf →
+    Gertrud-Grunow-Straße came out as U2 → 12 → 50 although the U2 meets the same bus 50 at
+    Frankfurter Ring), and an option is dropped when a later departure arrives just as early
+    (no more riding the U2 one stop the wrong way and back). Tests in `ConnectionScanRouterTest`
+    and `GtfsImporterTest`.
+
+61. **Screenshots in the README.** Three phone screenshots under `docs/screenshots/`: a saved
+    route with live delays, the new-route form, and the fastest connections it found. Made with a
+    demo route (Hauptbahnhof → Olympiazentrum) and cropped below the status bar.
 
 ## Known limitations (be aware of these)
 

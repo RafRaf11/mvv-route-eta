@@ -230,6 +230,23 @@ class GtfsImporterTest {
     }
 
     @Test
+    fun `builds no footpaths between stations kilometres apart`() = runTest {
+        // The fixture's stations are ~13 km apart from each other.
+        assertTrue(importer.buildFootpaths(gtfsDir).isEmpty())
+    }
+
+    @Test
+    fun `builds footpaths both ways between nearby stations`() = runTest {
+        val footpaths = importer.buildFootpaths(gtfsDir, maxMetres = 20_000.0)
+
+        val ab = footpaths["STA"].orEmpty().single { it.toStationId == "STB" }
+        val ba = footpaths["STB"].orEmpty().single { it.toStationId == "STA" }
+        assertEquals(ab.seconds, ba.seconds)
+        // Platforms belong to their station and never get footpaths of their own.
+        assertTrue(footpaths.keys.none { it.startsWith("P") })
+    }
+
+    @Test
     fun `combined planning pass includes todays connections`() = runTest {
         val calendar = importer.readCalendar(gtfsDir).toServiceCalendar()
 

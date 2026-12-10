@@ -200,7 +200,7 @@ class RouteWidgetWorker(context: Context, params: WorkerParameters) : CoroutineW
         views.setViewVisibility(R.id.widget_lines, visibility)
         views.setViewVisibility(R.id.widget_arrival, visibility)
         if (row.hasConnection) {
-            views.setTextViewText(R.id.widget_lines, row.lines)
+            views.setTextViewText(R.id.widget_lines, WidgetText.lines(context, row))
             views.setTextViewText(R.id.widget_arrival, WidgetText.arrival(row))
         }
         WidgetText.bindCountdown(context, views, R.id.widget_countdown, row)

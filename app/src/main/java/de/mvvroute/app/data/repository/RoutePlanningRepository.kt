@@ -8,6 +8,7 @@ import de.mvvroute.app.data.mvg.MvgPlace
 import de.mvvroute.app.domain.model.RouteEndpoint
 import de.mvvroute.app.domain.model.ConnectionScanRouter
 import de.mvvroute.app.domain.model.Connection
+import de.mvvroute.app.domain.model.Footpath
 import de.mvvroute.app.domain.model.Leg
 import de.mvvroute.app.domain.model.PlannedLeg
 import de.mvvroute.app.domain.model.ServiceCalendar
@@ -52,7 +53,8 @@ sealed interface PlanPlace {
 /**
  * Plans a journey across the whole network when the caller doesn't already know which lines to
  * take - the fallback for [GtfsSyncRepository.importCandidatesFor], which only matches legs the
- * user has already specified. Scoped to same-day, same-station transfers only; see
+ * user has already specified. Scoped to same-day journeys; transfers happen at the same station
+ * or by a short walk to a nearby one ([GtfsImporter.buildFootpaths]). See
  * [de.mvvroute.app.domain.model.ConnectionScanRouter] for the search itself.
  */
 class RoutePlanningRepository(
@@ -70,6 +72,7 @@ class RoutePlanningRepository(
     private data class ConnectionsCacheKey(val date: LocalDate, val feedImportedAtEpochMillis: Long)
     private var cachedKey: ConnectionsCacheKey? = null
     private var cachedConnections: List<Connection>? = null
+    private var cachedFootpaths: Pair<Long, Map<String, List<Footpath>>>? = null
 
     suspend fun planJourneys(
         originStationId: String,
@@ -91,6 +94,7 @@ class RoutePlanningRepository(
             destinationStationId,
             startSeconds = now.toLocalTime().toSecondOfDay(),
             maxJourneys = maxOptions,
+            footpaths = footpaths(),
         )
         if (journeys.isEmpty()) return RoutePlanResult.NotFound
 
@@ -182,6 +186,15 @@ class RoutePlanningRepository(
         cachedKey = key
         cachedConnections = connections
         return connections
+    }
+
+    /** Depends only on stops.txt, so it is kept until the next timetable update. */
+    private suspend fun footpaths(): Map<String, List<Footpath>> {
+        val feedImportedAt = cacheDao.getFeedMeta()?.importedAtEpochMillis ?: 0L
+        cachedFootpaths?.let { (key, value) -> if (key == feedImportedAt) return value }
+        val footpaths = importer.buildFootpaths(extractedDir)
+        cachedFootpaths = feedImportedAt to footpaths
+        return footpaths
     }
 
     private suspend fun resolveStationNames(

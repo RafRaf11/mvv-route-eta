@@ -152,6 +152,16 @@ device checks above.
 
 Optional follow-ups: none left; the last ones are done (CHANGELOG 44-46).
 
+### Open pull requests (as of 2026-12-07)
+
+- **#1 Rank search results: Munich's stop first** (carried over from the private repo's
+  #40): waiting for the owner to confirm on the phone that search ranks Munich's stop first
+  and keeps addresses within MVV reach. Merge once confirmed.
+- **#2 CI: allow starting a run by hand** (`workflow_dispatch`): waiting for the owner's OK.
+- The archive repo `mvv-route-eta-private` still has five Dependabot PRs (#33, #36-#39).
+  Nothing is developed there any more; close them, and let Dependabot raise the same bumps
+  here if wanted.
+
 ### Not buildable with the data available
 
 Ticket purchase and service-alert banners need parts of MVG's system this app can't reach.

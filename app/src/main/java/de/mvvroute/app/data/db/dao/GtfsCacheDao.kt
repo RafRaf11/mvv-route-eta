@@ -52,7 +52,9 @@ interface GtfsCacheDao {
         insertStations(stations)
     }
 
-    @Query("SELECT * FROM station_stops WHERE name LIKE '%' || :query || '%' ORDER BY name ASC LIMIT 30")
+    // Generous on purpose: the results are ranked afterwards (SearchRanking), and an alphabetical
+    // cut here would drop Munich's stop behind other towns' stops of the same name.
+    @Query("SELECT * FROM station_stops WHERE name LIKE '%' || :query || '%' ORDER BY name ASC LIMIT 400")
     suspend fun searchStations(query: String): List<StationStopEntity>
 
     @Query("SELECT name FROM station_stops WHERE stationId = :stationId")

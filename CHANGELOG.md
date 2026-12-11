@@ -343,6 +343,14 @@ optionally adjusted with live delay data.
     ("08:09 cancelled - now ..."), and anything else is thrown away so the trip being followed
     stays on screen with its countdown running until the next tick.
 
+55. **Search offers Munich's stop first.** Stations were listed alphabetically and only four
+    were kept once addresses arrived, so "Marienplatz" showed Bad Aibling, Dorfen, Ebersberg and
+    Freising, and Munich's own Marienplatz flashed up and vanished. Stations are now ranked by
+    match (exact, then starts with, then a word starts with, then contains), Munich (`de:09162:`)
+    ahead of other towns at the same match. Every typed word must appear, so "Marienplatz
+    Freising" finds Freising's. Addresses list Munich first and drop places outside the MVV area
+    (55 km from Marienplatz) unless a town or postcode was typed. `SearchRanking`, tested in
+    `SearchRankingTest`.
 56. **Widgets show the total travel time.** The lines row now ends with how long the ride takes
     ("50 › U6 › 266 · 1 h 11 min"): from leaving the first stop to arriving at the last one, live
     where known (`WidgetRouteRow.travelMinutes`). Station to station on purpose, not door to
@@ -359,7 +367,7 @@ optionally adjusted with live delay data.
 59. **CI can be started by hand** (`workflow_dispatch`), from the Actions tab or
     `gh workflow run ci.yml`, e.g. to rerun main without a new commit.
 
-59. **Planner changes between nearby stops with different names.** The route search used to
+60. **Planner changes between nearby stops with different names.** The route search used to
     change only at the same station, so Frankfurter Ring (U2) → Korbinianplatz (bus 50) had to be
     built by hand. `GtfsImporter.buildFootpaths` now links every pair of stations within 400 m
     (straight line at 1.1 m/s plus the 2-minute change buffer), and `ConnectionScanRouter` walks
@@ -370,7 +378,7 @@ optionally adjusted with live delay data.
     (no more riding the U2 one stop the wrong way and back). Tests in `ConnectionScanRouterTest`
     and `GtfsImporterTest`.
 
-60. **Screenshots in the README.** Three phone screenshots under `docs/screenshots/`: a saved
+61. **Screenshots in the README.** Three phone screenshots under `docs/screenshots/`: a saved
     route with live delays, the new-route form, and the fastest connections it found. Made with a
     demo route (Hauptbahnhof → Olympiazentrum) and cropped below the status bar.
 

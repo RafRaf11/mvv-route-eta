@@ -65,5 +65,7 @@ fun MvvRouteTheme(themeMode: ThemeMode = ThemeMode.SYSTEM, content: @Composable 
         ThemeMode.LIGHT -> false
         ThemeMode.DARK -> true
     }
-    MaterialTheme(colorScheme = if (useDarkColors) DarkColors else LightColors, content = content)
+    CompactScale {
+        MaterialTheme(colorScheme = if (useDarkColors) DarkColors else LightColors, typography = compactTypography(), content = content)
+    }
 }

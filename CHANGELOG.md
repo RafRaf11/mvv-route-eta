@@ -438,3 +438,8 @@ migration test on an emulator. Repository-level classes that wrap Room
 DAOs are covered by `RepositoryDatabaseTest` on an in-memory Room database through Robolectric;
 `EstimationRepository`'s live-data flow is the least tested part and is best checked on-device.
 Compose UI tests (`AppUiTest`, `AppUiGermanTest`, `RouteListSwipeTest`) also run on Robolectric.
+
+62. **Compact UI, like the owner's other apps.** `ui/theme/Compact.kt`: `CompactScale` scales the
+    whole Compose tree (dp × 0.88, text × 0.77 via `LocalDensity`) and `compactTypography()` sets
+    line height to 1.3 em instead of Material's fixed values. Same numbers as Homeping, Transcodr
+    and Wattline, at the owner's wish (2026-12-13).

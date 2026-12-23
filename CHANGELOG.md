@@ -443,3 +443,9 @@ Compose UI tests (`AppUiTest`, `AppUiGermanTest`, `RouteListSwipeTest`) also run
     whole Compose tree (dp × 0.88, text × 0.77 via `LocalDensity`) and `compactTypography()` sets
     line height to 1.3 em instead of Material's fixed values. Same numbers as Homeping, Transcodr
     and Wattline, at the owner's wish (2026-12-13).
+
+63. **Launcher icon on the Nightline v2 grid** (2026-12-22). Same clock over the same route, now in
+    the grid all the owner's apps share: the clock sits in the 28-unit hero box (centre 54,42) with a
+    navy halo drawn under it, the route in the line band with a 3-unit stroke.
+    `ic_launcher_background.xml` is now the byte-identical copy every Nightline app uses (same
+    colours as before), and `docs/icon.svg` shows the launcher crop.

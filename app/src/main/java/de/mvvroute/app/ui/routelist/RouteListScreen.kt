@@ -57,8 +57,6 @@ import androidx.compose.material3.ListItem
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.Text
-import androidx.compose.material3.TopAppBar
-import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
@@ -66,12 +64,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.res.painterResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.unit.dp
+import androidx.compose.foundation.layout.statusBarsPadding
+import de.mvvroute.app.AppBar
 import de.mvvroute.app.R
 import de.mvvroute.app.domain.model.PreferredRoute
 import de.mvvroute.app.ui.appViewModel
-import de.mvvroute.app.ui.components.BottomTab
 import de.mvvroute.app.ui.components.LegLineBadges
-import de.mvvroute.app.ui.components.MvvBottomNavBar
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -197,17 +195,7 @@ fun RouteListScreen(
 
     Scaffold(
         topBar = {
-            TopAppBar(
-                title = { Text(stringResource(R.string.routes_title)) },
-                colors = TopAppBarDefaults.topAppBarColors(
-                    containerColor = MaterialTheme.colorScheme.background,
-                    titleContentColor = MaterialTheme.colorScheme.onSurface,
-                    actionIconContentColor = MaterialTheme.colorScheme.primary,
-                ),
-            )
-        },
-        bottomBar = {
-            MvvBottomNavBar(selected = BottomTab.ROUTES, onSelect = { if (it == BottomTab.SETTINGS) onOpenSettings() })
+            AppBar(stringResource(R.string.routes_title), onOpenSettings, Modifier.statusBarsPadding())
         },
         snackbarHost = { SnackbarHost(snackbarHostState) },
         floatingActionButton = {

@@ -11,8 +11,6 @@
     <string name="cd_collapse_stops">Hide stops along the way</string>
 
     <!-- Bottom nav -->
-    <string name="nav_routes">Routes</string>
-    <string name="nav_settings">Settings</string>
 
     <!-- Route list -->
     <string name="routes_title">My Routes</string>
@@ -55,11 +53,6 @@
     <string name="estimate_leg_no_live_data">No live data - scheduled time shown</string>
 
     <!-- Settings screen -->
-    <string name="settings_title">Settings</string>
-    <string name="settings_appearance_header">Appearance</string>
-    <string name="theme_mode_system">System</string>
-    <string name="theme_mode_light">Light</string>
-    <string name="theme_mode_dark">Dark</string>
     <string name="settings_timetable_data_header">Timetable data</string>
     <string name="settings_update_timetable">Update timetable</string>
     <string name="settings_timetable_description">This downloads MVV\'s official full-network timetable (~20 MB) over your current connection. MVV updates it every few weeks; you only need to do this again if your routes stop finding departures.</string>
@@ -266,12 +259,6 @@
     <string name="alternatives_name_via">via %1$s</string>
     <string name="share_leave">Leave %1$s at %2$s (%3$d min walk)</string>
     <string name="share_walk_to">%1$d min walk -> %2$s %3$s</string>
-    <string name="settings_language_header">Language</string>
-    <string name="settings_language_description">"System" follows your phone\'s language. The phone\'s app-language settings offer the same choice.</string>
-    <string name="settings_language_description_restart">"System" follows your phone\'s language. Widgets and notifications switch after the app restarts.</string>
-    <string name="language_system">System</string>
-    <string name="language_english" translatable="false">English</string>
-    <string name="language_german" translatable="false">Deutsch</string>
     <string name="estimate_now">Now</string>
     <string name="routes_deleted">Deleted \"%1$s\"</string>
     <string name="routes_undo">Undo</string>
@@ -361,4 +348,6 @@
     <string name="live_before_start_late">%1$s to %2$s departs in %3$d min (%4$d late)</string>
     <string name="live_arrives_updated">Arrive %1$s · updated %2$s</string>
     <string name="live_replaced">%1$s cancelled · now %2$s</string>
+    <string name="settings_map_header">Map</string>
+    <string name="settings_walking_title">How fast you walk</string>
 </resources>

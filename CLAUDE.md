@@ -22,3 +22,5 @@ device checks still open, and the reasons behind non-obvious decisions) and `CHA
   `+refs/heads/<branch>:refs/remotes/origin/<branch>` to `remote.origin.fetch` so it is tracked.
 - Maven Central sometimes answers 429 (rate limit); wait a minute and rerun Gradle.
 - Force-pushing is blocked: update a stale branch by merging `main` into it, not by rebasing.
+- Colours, theme, top bar and settings page are in `Nightline.kt`, the same file in all of the owner's Compose apps: change it
+  everywhere or not at all. Its few texts use `tr(en, de)` (`Lang.kt`); all others stay in `strings.xml`.

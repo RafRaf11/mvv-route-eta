@@ -18,7 +18,7 @@ const val UI_SCALE = 0.88f
 fun compactTypography(): Typography = Typography().run {
     fun TextStyle.c() = copy(lineHeight = TextUnit(1.3f, TextUnitType.Em))
     copy(displayLarge.c(), displayMedium.c(), displaySmall.c(), headlineLarge.c(), headlineMedium.c(), headlineSmall.c(),
-        titleLarge.c(), titleMedium.c(), titleSmall.c(), bodyLarge.c(), bodyMedium.c(), bodySmall.c(),
+        titleLarge.c().copy(fontWeight = androidx.compose.ui.text.font.FontWeight.Bold), titleMedium.c(), titleSmall.c(), bodyLarge.c(), bodyMedium.c(), bodySmall.c(),
         labelLarge.c(), labelMedium.c(), labelSmall.c())
 }
 

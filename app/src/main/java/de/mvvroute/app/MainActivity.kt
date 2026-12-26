@@ -3,13 +3,9 @@ package de.mvvroute.app
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
-import androidx.compose.foundation.isSystemInDarkTheme
-import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.setValue
-import androidx.core.view.WindowCompat
-import de.mvvroute.app.data.preferences.ThemeMode
 import de.mvvroute.app.ui.AppNavHost
 import de.mvvroute.app.ui.theme.MvvRouteTheme
 
@@ -29,26 +25,12 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: android.os.Bundle?) {
         super.onCreate(savedInstanceState)
         if (savedInstanceState == null) routeToOpen = intent.routeIdExtra()
+        Lang.load(this)
         enableEdgeToEdge()
         val container = (application as MvvRouteApplication).container
         setContent {
-            val themeMode by container.themePreferences.themeMode.collectAsState()
-            val useDarkColors = when (themeMode) {
-                ThemeMode.SYSTEM -> isSystemInDarkTheme()
-                ThemeMode.LIGHT -> false
-                ThemeMode.DARK -> true
-            }
-            // enableEdgeToEdge() alone only reacts to the system's own dark-mode setting, not
-            // this app's manual Settings > Appearance override - without this, picking "Dark"
-            // while the system is in light mode (or vice versa) left the status/navigation bar
-            // icons in the wrong contrast for our actual background.
-            LaunchedEffect(useDarkColors) {
-                val insetsController = WindowCompat.getInsetsController(window, window.decorView)
-                insetsController.isAppearanceLightStatusBars = !useDarkColors
-                insetsController.isAppearanceLightNavigationBars = !useDarkColors
-            }
             val darkMap by container.themePreferences.darkMap.collectAsState()
-            MvvRouteTheme(themeMode = themeMode) {
+            MvvRouteTheme {
                 androidx.compose.runtime.CompositionLocalProvider(de.mvvroute.app.ui.components.LocalDarkMapEnabled provides darkMap) {
                     AppNavHost(routeToOpen = routeToOpen, onRouteOpened = { routeToOpen = null })
                 }

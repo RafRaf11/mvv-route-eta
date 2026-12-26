@@ -29,7 +29,6 @@ import androidx.compose.material3.Text
 import androidx.compose.material3.TopAppBar
 import androidx.compose.material3.TopAppBarDefaults
 import androidx.compose.runtime.Composable
-import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.produceState
 import androidx.compose.ui.Alignment
@@ -70,14 +69,13 @@ class RouteWidgetConfigureActivity : ComponentActivity() {
         val hadChoice = store.hasChoice(appWidgetId)
         val current = store.routeFor(appWidgetId)
         setContent {
-            val themeMode by container.themePreferences.themeMode.collectAsState()
             val routes by produceState<List<PreferredRoute>?>(null) {
                 container.routeRepository.observeRoutes().collect { value = it }
             }
             val lineColors by produceState(emptyMap<String, String>()) {
                 value = container.gtfsSyncRepository.lineColors()
             }
-            MvvRouteTheme(themeMode = themeMode) {
+            MvvRouteTheme {
                 RouteChooser(
                     routes = routes,
                     lineColors = lineColors,

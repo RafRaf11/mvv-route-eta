@@ -79,15 +79,7 @@ fun AppNavHost(routeToOpen: Long? = null, onRouteOpened: () -> Unit = {}) {
             DelayHistoryScreen(routeId = routeId, onBack = { navController.popBackStack() })
         }
         composable(SETTINGS) {
-            SettingsScreen(
-                onBack = { navController.popBackStack() },
-                onNavigateToRoutes = {
-                    navController.navigate(ROUTE_LIST) {
-                        popUpTo(ROUTE_LIST) { inclusive = false }
-                        launchSingleTop = true
-                    }
-                },
-            )
+            SettingsScreen(onBack = { navController.popBackStack() })
         }
     }
 }

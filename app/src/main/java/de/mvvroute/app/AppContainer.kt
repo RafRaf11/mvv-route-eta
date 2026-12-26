@@ -77,6 +77,8 @@ class MvvRouteApplication : Application() {
 
     override fun onCreate() {
         super.onCreate()
+        de.mvvroute.app.data.preferences.ThemePreferences.moveOldChoice(this)
+        Look.load(this)
         container = AppContainer(this)
         // Alarms are dropped when the app is force-stopped; re-arm pending departure alerts.
         runCatching { container.departureAlertStore.rescheduleAll() }

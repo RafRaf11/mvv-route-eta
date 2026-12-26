@@ -5,7 +5,6 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
-import de.mvvroute.app.data.preferences.ThemeMode
 import de.mvvroute.app.data.preferences.ThemePreferences
 import de.mvvroute.app.data.repository.GtfsRefreshProgress
 import de.mvvroute.app.data.repository.GtfsRefreshResult
@@ -161,9 +160,7 @@ class SettingsViewModel(
         viewModelScope.launch { savedPlaceRepository?.delete(place.id) }
     }
 
-    val themeMode: StateFlow<ThemeMode> = themePreferences.themeMode
 
-    fun setThemeMode(mode: ThemeMode) = themePreferences.setThemeMode(mode)
 
     val darkMap: StateFlow<Boolean> = themePreferences.darkMap
 

@@ -449,3 +449,8 @@ Compose UI tests (`AppUiTest`, `AppUiGermanTest`, `RouteListSwipeTest`) also run
     navy halo drawn under it, the route in the line band with a 3-unit stroke.
     `ic_launcher_background.xml` is now the byte-identical copy every Nightline app uses (same
     colours as before), and `docs/icon.svg` shows the launcher crop.
+
+64. **The look the owner's apps share** (2026-12-26). Colours, theme, top bar and settings page come from
+    `Nightline.kt`. Settings opens from the top right; the bottom bar is gone, so the list has more room.
+    `Look` keeps the light/dark choice (an earlier choice is moved over by `ThemePreferences.moveOldChoice`),
+    `Lang` passes the language on to `AppLocale`.

@@ -11,8 +11,6 @@
     <string name="cd_collapse_stops">Haltestellen unterwegs ausblenden</string>
 
     <!-- Bottom nav -->
-    <string name="nav_routes">Routen</string>
-    <string name="nav_settings">Einstellungen</string>
 
     <!-- Route list -->
     <string name="routes_title">Meine Routen</string>
@@ -55,11 +53,6 @@
     <string name="estimate_leg_no_live_data">Keine Echtzeitdaten – Fahrplanzeit angezeigt</string>
 
     <!-- Settings screen -->
-    <string name="settings_title">Einstellungen</string>
-    <string name="settings_appearance_header">Darstellung</string>
-    <string name="theme_mode_system">System</string>
-    <string name="theme_mode_light">Hell</string>
-    <string name="theme_mode_dark">Dunkel</string>
     <string name="settings_timetable_data_header">Fahrplandaten</string>
     <string name="settings_update_timetable">Fahrplan aktualisieren</string>
     <string name="settings_timetable_description">Lädt den offiziellen Gesamtfahrplan des MVV (ca. 20 MB) über die aktuelle Verbindung. Der MVV aktualisiert ihn alle paar Wochen; nötig ist das nur wieder, wenn deine Routen keine Abfahrten mehr finden.</string>
@@ -266,10 +259,6 @@
     <string name="alternatives_name_via">über %1$s</string>
     <string name="share_leave">Los ab %1$s um %2$s (%3$d Min. Fußweg)</string>
     <string name="share_walk_to">%1$d Min. Fußweg -> %2$s %3$s</string>
-    <string name="settings_language_header">Sprache</string>
-    <string name="settings_language_description">„System“ folgt der Sprache deines Telefons. In den App-Spracheinstellungen des Telefons gibt es dieselbe Auswahl.</string>
-    <string name="settings_language_description_restart">„System“ folgt der Sprache deines Telefons. Widgets und Benachrichtigungen wechseln nach einem Neustart der App.</string>
-    <string name="language_system">System</string>
     <string name="estimate_now">Jetzt</string>
     <string name="routes_deleted">„%1$s“ gelöscht</string>
     <string name="routes_undo">Rückgängig</string>
@@ -359,4 +348,6 @@
     <string name="live_before_start_late">%1$s Richtung %2$s fährt in %3$d Min. (%4$d Min. Verspätung)</string>
     <string name="live_arrives_updated">An %1$s · aktualisiert %2$s</string>
     <string name="live_replaced">%1$s f&#228;llt aus &#183; jetzt %2$s</string>
+    <string name="settings_map_header">Karte</string>
+    <string name="settings_walking_title">Wie schnell du gehst</string>
 </resources>

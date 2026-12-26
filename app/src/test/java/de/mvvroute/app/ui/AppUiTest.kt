@@ -3,8 +3,6 @@ package de.mvvroute.app.ui
 import androidx.annotation.StringRes
 import androidx.compose.ui.test.assertIsDisplayed
 import androidx.compose.ui.test.assertIsSelected
-import androidx.compose.ui.test.assertCountEquals
-import androidx.compose.ui.test.onAllNodesWithText
 import androidx.compose.ui.test.junit4.createAndroidComposeRule
 import androidx.compose.ui.test.onNodeWithContentDescription
 import androidx.compose.ui.test.onNodeWithText
@@ -55,12 +53,11 @@ class AppUiTest {
 
     @Test
     fun `settings offer language, appearance, walking pace, saved places and backup`() {
-        compose.onNodeWithText(text(R.string.nav_settings)).performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
         compose.waitForIdle()
-        // "Settings" is both the screen's title and the bottom bar's label.
-        compose.onAllNodesWithText(text(R.string.settings_title)).assertCountEquals(2)
-        compose.onNodeWithText(text(R.string.settings_language_header)).assertIsDisplayed()
-        compose.onNodeWithText(text(R.string.language_german)).assertIsDisplayed()
+        compose.onNodeWithText("Settings").assertIsDisplayed()
+        compose.onNodeWithText("Language").assertIsDisplayed()
+        compose.onNodeWithText("Deutsch").assertIsDisplayed()
         compose.onNodeWithText(text(R.string.settings_walking_header)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(text(R.string.settings_places_header)).performScrollTo().assertIsDisplayed()
         compose.onNodeWithText(text(R.string.settings_backup_header)).performScrollTo().assertIsDisplayed()
@@ -69,7 +66,7 @@ class AppUiTest {
 
     @Test
     fun `choosing a walking pace in settings changes the pace walks are timed at`() {
-        compose.onNodeWithText(text(R.string.nav_settings)).performClick()
+        compose.onNodeWithContentDescription("Settings").performClick()
         compose.waitForIdle()
         compose.onNodeWithText(text(R.string.walking_pace_brisk)).performScrollTo().performClick()
         compose.waitForIdle()
@@ -88,7 +85,7 @@ class AppUiGermanTest {
     fun `on a German phone the app speaks German`() {
         compose.onNodeWithText("Meine Routen").assertIsDisplayed()
         compose.onNodeWithText("Noch kein Fahrplan geladen. Öffne die Einstellungen und tippe auf „Fahrplan aktualisieren“.").assertIsDisplayed()
-        compose.onNodeWithText("Einstellungen").performClick()
+        compose.onNodeWithContentDescription("Einstellungen").performClick()
         compose.waitForIdle()
         compose.onNodeWithText("Sprache").assertIsDisplayed()
         compose.onNodeWithText("Gehtempo").performScrollTo().assertIsDisplayed()

@@ -33,6 +33,13 @@ resulting punctuality per route and per leg.
   <img src="docs/screenshots/fastest-route.png" width="260" alt="The fastest connections found for the new route">
 </p>
 
+<p align="center">
+  <img src="docs/screenshots/tablet-fastest-route.png" width="540" alt="The new route on a tablet held sideways">
+  <img src="docs/screenshots/tall-route-live.png" width="250" alt="The saved route with its map on a tablet held upright">
+</p>
+
+<p align="center"><sub>Phone and tablet, with example routes between public stops. Map © OpenStreetMap contributors.</sub></p>
+
 ## Features
 
 - **Your route, not the planner's**: legs of board stop → line → alight stop, optionally from and

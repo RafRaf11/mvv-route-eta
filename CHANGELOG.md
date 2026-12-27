@@ -454,3 +454,6 @@ Compose UI tests (`AppUiTest`, `AppUiGermanTest`, `RouteListSwipeTest`) also run
     `Nightline.kt`. Settings opens from the top right; the bottom bar is gone, so the list has more room.
     `Look` keeps the light/dark choice (an earlier choice is moved over by `ThemePreferences.moveOldChoice`),
     `Lang` passes the language on to `AppLocale`.
+
+65. **New README pictures** (2026-12-27). Drawn from the current app in phone and tablet size, with example
+    routes between public stops; the old ones still showed the look before entry 64.
